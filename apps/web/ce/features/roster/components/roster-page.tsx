@@ -69,8 +69,8 @@ const ProgramRosterPage = observer(({ openJoinRequests = false }: { openJoinRequ
   return (
     <>
       <PageHead title="Roster" />
-      <div className="roster-surface relative flex h-full min-h-0 w-full flex-col bg-custom-background-100">
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-custom-border-200 px-4 py-2 sm:px-6">
+      <div className="roster-surface @container/roster relative flex h-full min-h-0 w-full flex-col bg-custom-background-100">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-custom-border-200 px-4 py-2 sm:px-6 @4xl/roster:justify-between">
           {canManage && <RosterIssueReport key={projectId} />}
           {!canManage &&
             allowPermissions(
@@ -85,7 +85,11 @@ const ProgramRosterPage = observer(({ openJoinRequests = false }: { openJoinRequ
                 onChange={refetchRoster}
               />
             )}
-          <div className="flex items-center gap-1 overflow-x-auto" role="tablist" aria-label="Roster views">
+          <div
+            className="order-first flex min-w-0 basis-full flex-wrap items-center gap-1 @4xl/roster:order-none @4xl/roster:basis-auto"
+            role="tablist"
+            aria-label="Roster views"
+          >
             {tabs.map((tab, index) => (
               <Button
                 key={tab.key}
@@ -118,7 +122,7 @@ const ProgramRosterPage = observer(({ openJoinRequests = false }: { openJoinRequ
                   document.getElementById(`roster-tab-${tabs[next].key}`)?.focus();
                 }}
                 className={cn(
-                  "flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium text-custom-text-300 hover:bg-custom-background-90 hover:text-custom-text-100",
+                  "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-medium text-custom-text-300 hover:bg-custom-background-90 hover:text-custom-text-100 @4xl/roster:gap-2 @4xl/roster:px-3",
                   rosterTab === tab.key && "bg-custom-background-80 text-custom-text-100"
                 )}
               >
@@ -138,7 +142,7 @@ const ProgramRosterPage = observer(({ openJoinRequests = false }: { openJoinRequ
               </Button>
             ))}
           </div>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 @4xl/roster:ml-auto @4xl/roster:justify-end @4xl/roster:gap-x-4">
             <Button
               variant="neutral-primary"
               size="sm"
@@ -150,16 +154,19 @@ const ProgramRosterPage = observer(({ openJoinRequests = false }: { openJoinRequ
               Refresh
             </Button>
             {canManage && (
-              <div className="flex items-center gap-4 text-[11px] text-custom-text-300" aria-label="Account summary">
-                <span>
+              <div
+                className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-custom-text-300 @4xl/roster:gap-x-4"
+                aria-label="Account summary"
+              >
+                <span className="whitespace-nowrap">
                   <i className="mr-1.5 inline-block size-1.5 rounded-full bg-emerald-500" />
                   {summary.linked} linked
                 </span>
-                <span>
+                <span className="whitespace-nowrap">
                   <i className="mr-1.5 inline-block size-1.5 rounded-full bg-amber-500" />
                   {summary.requests} requested
                 </span>
-                <span>
+                <span className="whitespace-nowrap">
                   <i className="mr-1.5 inline-block size-1.5 rounded-full bg-custom-text-400" />
                   {summary.unmatched} not linked
                 </span>
