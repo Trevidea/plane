@@ -174,7 +174,7 @@ export const ImportRosterModal = observer(({ isOpen, onClose }: { isOpen?: boole
           try {
             csvText = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
           } catch {
-            // Let SheetJS handle older spreadsheet exports with other encodings.
+            console.error("Failed to decode CSV file as UTF-8. Attempting to decode as ISO-8859-1.");
           }
         }
         const workbook =
