@@ -40,10 +40,10 @@ export const ProjectRosterHeader = observer(() => {
 
   return (
     <>
-      <Header className="roster-surface flex-wrap !gap-y-2">
-        <Header.LeftItem className="min-w-0">
-          <div className="flex items-center gap-2.5">
-            <Breadcrumbs isLoading={loader === "init-loader"} className="flex-grow-0">
+      <Header className="roster-surface min-w-0 flex-wrap !gap-y-2">
+        <Header.LeftItem className="w-full min-w-0 max-w-full grow-0 @md:w-auto @md:max-w-[45%] @5xl:basis-0 @5xl:grow">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Breadcrumbs isLoading={loader === "init-loader"} className="min-w-0 flex-grow-0">
               <CommonProjectBreadcrumbs
                 workspaceSlug={workspaceSlug?.toString() ?? ""}
                 projectId={projectId?.toString() ?? ""}
@@ -54,7 +54,7 @@ export const ProjectRosterHeader = observer(() => {
             <CountChip count={players.length} />
           </div>
         </Header.LeftItem>
-        <Header.RightItem className="min-w-40 flex-1">
+        <Header.RightItem className="w-full min-w-0 @md:w-auto @md:flex-1 @5xl:min-w-40">
           <div className="relative w-full max-w-[28.75rem]">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-custom-text-400" />
             <Input
@@ -66,14 +66,27 @@ export const ProjectRosterHeader = observer(() => {
             />
           </div>
         </Header.RightItem>
-        <Header.RightItem className="flex-wrap gap-2">
-          <div className="flex gap-2">
+        <Header.RightItem className="w-full min-w-0 flex-wrap items-center justify-start gap-2 @5xl:w-auto @5xl:justify-end">
+          <div className="flex flex-wrap items-center gap-2">
             <RosterFilterDropdown
               title="Filter"
               icon={<ListFilter className="size-3.5" />}
-              miniIcon={<ListFilter className="size-3.5" />}
+              miniIcon={
+                <>
+                  <ListFilter className="size-3.5" aria-hidden="true" />
+                  <span className="sr-only">Filter</span>
+                </>
+              }
             />
-            <RosterDisplayDropdown title="Columns" miniIcon={<SlidersHorizontal className="size-3.5" />} />
+            <RosterDisplayDropdown
+              title="Columns"
+              miniIcon={
+                <>
+                  <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                  <span className="sr-only">Columns</span>
+                </>
+              }
+            />
             {canManage && selectedPlayerIds.length ? (
               <>
                 <Button variant="neutral-primary" size="sm" onClick={clearSelectedPlayers}>
@@ -85,7 +98,13 @@ export const ProjectRosterHeader = observer(() => {
           {canManage && <RosterExportDropdown players={allPlayers} projectId={projectId} />}
           {canManage && <RosterAddPlayerActions onAdd={openCreatePlayerModal} onImport={openImportRosterModal} />}
           {canManage ? (
-            <Button variant="neutral-primary" size="sm" prependIcon={<Upload />} onClick={openImportRosterModal}>
+            <Button
+              variant="neutral-primary"
+              size="sm"
+              className="hidden @lg:inline-flex"
+              prependIcon={<Upload />}
+              onClick={openImportRosterModal}
+            >
               Import roster
             </Button>
           ) : null}
