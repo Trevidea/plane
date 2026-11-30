@@ -5,6 +5,7 @@ import {
   buildMediaLibraryUploadJobs,
   FALLBACK_MEDIA_LIBRARY_MAX_FILE_SIZE,
   formatFileSize,
+  getProgramUploadMetadata,
   getUploadStatusLabel,
   getVisibleUploadProgress,
   isActiveUploadStatus,
@@ -19,6 +20,31 @@ const createFile = (name, size, type = "video/mp4") =>
     type,
     lastModified: 1_785_922_733_582,
   });
+
+test("program metadata is saved with a queued upload", () => {
+  const [job] = buildMediaLibraryUploadJobs({
+    workspaceSlug: "school",
+    projectId: "football",
+    files: [createFile("practice.mp4", 4)],
+    meta: {
+      source: "web",
+      ...getProgramUploadMetadata({
+        event_program: " Men ",
+        event_level: "Varsity",
+        event_season: "2026-2027",
+      }),
+    },
+  });
+
+  assert.deepEqual(job.meta, { source: "web", program: "Men", level: "Varsity", season: "2026-2027" });
+});
+
+test("program upload metadata omits unconfigured fields", () => {
+  assert.deepEqual(getProgramUploadMetadata(undefined), {});
+  assert.deepEqual(getProgramUploadMetadata({ event_program: " ", event_level: null, event_season: "2026-2027" }), {
+    season: "2026-2027",
+  });
+});
 
 test("buildMediaLibraryUploadJobs creates queued background upload jobs", () => {
   const file = createFile("clip-01.mp4", 4);
