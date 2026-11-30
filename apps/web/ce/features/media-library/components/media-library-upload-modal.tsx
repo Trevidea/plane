@@ -17,6 +17,7 @@ import {
   FALLBACK_MEDIA_LIBRARY_MAX_FILE_SIZE,
   formatFileSize,
   getFileExtension,
+  getProgramUploadMetadata,
   isActiveUploadStatus,
   readMediaLibraryFileSizeLimit,
   resolveArtifactFormat,
@@ -39,14 +40,14 @@ type TUploadItem = {
   error?: string;
 };
 
-const createDefaultMeta = (createdByMemberId: string | null = null, sport: string | null = null): TMetaFormState => ({
+type TProgramMeta = Pick<TMetaFormState, "program" | "level" | "season">;
+type TUploadMetaDraft = Omit<TMetaFormState, keyof TProgramMeta> & Partial<TProgramMeta>;
+
+const createDefaultMeta = (createdByMemberId: string | null, sport: string | null): TUploadMetaDraft => ({
   category: null,
   location: null,
   createdByMemberId,
   sport,
-  program: null,
-  level: null,
-  season: null,
   startDate: null,
   startTime: null,
   tags: [],
@@ -119,13 +120,15 @@ export const MediaLibraryUploadModal = observer(() => {
   const { workspaceSlug, projectId } = useParams() as { workspaceSlug: string; projectId: string };
   const { config } = useInstance();
   const { getProjectById } = useProject();
-  const projectSport = getProjectById(projectId)?.sport?.trim() || null;
+  const project = getProjectById(projectId);
+  const projectSport = project?.sport?.trim() || null;
+  const programMetadata = getProgramUploadMetadata(project);
   const { data: currentUser } = useUser();
   const currentUserId = currentUser?.id ?? null;
   const [isDragging, setIsDragging] = useState(false);
   const [uploads, setUploads] = useState<TUploadItem[]>([]);
   const [selectionError, setSelectionError] = useState<string | null>(null);
-  const [metaState, setMetaState] = useState<TMetaFormState>(() => createDefaultMeta(currentUserId, projectSport));
+  const [metaDraft, setMetaDraft] = useState(() => createDefaultMeta(currentUserId, projectSport));
   const [workItemResults, setWorkItemResults] = useState<ISearchIssueResponse[]>([]);
   const [workItemQuery, setWorkItemQuery] = useState("");
   const [isWorkItemSelectorEnabled, setIsWorkItemSelectorEnabled] = useState(false);
@@ -147,6 +150,13 @@ export const MediaLibraryUploadModal = observer(() => {
   const failedUploads = uploads.filter((item) => item.status === "failed");
   const uploadTarget: TUploadTarget = selectedWorkItem ? "work-item" : "library";
   const isWorkItemMetaLocked = Boolean(selectedWorkItem);
+  const metaState: TMetaFormState = {
+    program: null,
+    level: null,
+    season: null,
+    ...metaDraft,
+    ...(selectedWorkItem ? {} : programMetadata),
+  };
   const modalUploadJobs = useMemo(() => {
     if (modalUploadJobIds.length === 0) return [];
 
@@ -160,12 +170,12 @@ export const MediaLibraryUploadModal = observer(() => {
 
   useEffect(() => {
     if (!isUploadOpen || !currentUserId || selectedWorkItem) return;
-    setMetaState((prev) => (prev.createdByMemberId ? prev : { ...prev, createdByMemberId: currentUserId }));
+    setMetaDraft((prev) => (prev.createdByMemberId ? prev : { ...prev, createdByMemberId: currentUserId }));
   }, [currentUserId, isUploadOpen, selectedWorkItem]);
 
   useEffect(() => {
     if (!isUploadOpen || !projectSport) return;
-    setMetaState((prev) => (prev.sport === projectSport ? prev : { ...prev, sport: projectSport }));
+    setMetaDraft((prev) => (prev.sport === projectSport ? prev : { ...prev, sport: projectSport }));
   }, [isUploadOpen, metaState.sport, projectSport]);
 
   useEffect(() => {
@@ -198,7 +208,7 @@ export const MediaLibraryUploadModal = observer(() => {
   const mergeIssueIntoMeta = (issueData: Partial<TIssue> | ISearchIssueResponse | null | undefined) => {
     if (!issueData) return;
     const createdByMemberId = "created_by" in issueData ? normalizeInputValue(issueData.created_by) : "";
-    setMetaState({
+    setMetaDraft({
       category: issueData.category ?? "Work items",
       location: null,
       createdByMemberId: createdByMemberId || null,
@@ -233,7 +243,7 @@ export const MediaLibraryUploadModal = observer(() => {
   const handleClearWorkItem = () => {
     setSelectedWorkItem(null);
     setWorkItemQuery("");
-    setMetaState(createDefaultMeta(currentUserId, projectSport));
+    setMetaDraft(createDefaultMeta(currentUserId, projectSport));
     setTagDraft("");
   };
 
@@ -335,7 +345,7 @@ export const MediaLibraryUploadModal = observer(() => {
     setIsDragging(false);
     setSelectionError(null);
     setIsWorkItemSelectorEnabled(false);
-    setMetaState(createDefaultMeta(currentUserId, projectSport));
+    setMetaDraft(createDefaultMeta(currentUserId, projectSport));
     setSelectedWorkItem(null);
     setWorkItemResults([]);
     setIsWorkItemDetailsLoading(false);
@@ -382,7 +392,7 @@ export const MediaLibraryUploadModal = observer(() => {
   };
 
   const updateMetaField: TMetaFieldChange = (field, value) => {
-    setMetaState((prev) => ({ ...prev, [field]: value }));
+    setMetaDraft((prev) => ({ ...prev, [field]: value }));
   };
 
   const updateTagDraft = (value: string) => {
@@ -390,7 +400,7 @@ export const MediaLibraryUploadModal = observer(() => {
   };
 
   const updateMetaTags = (updater: (prev: string[]) => string[]) => {
-    setMetaState((prev) => ({ ...prev, tags: updater(prev.tags) }));
+    setMetaDraft((prev) => ({ ...prev, tags: updater(prev.tags) }));
   };
 
   const handleAddTag = (rawValue: string) => {
@@ -486,7 +496,12 @@ export const MediaLibraryUploadModal = observer(() => {
             }
             meta={metaState}
             isLocked={isWorkItemMetaLocked}
-            isSportLocked={Boolean(projectSport)}
+            lockedFields={{
+              sport: Boolean(projectSport),
+              program: Boolean(programMetadata.program),
+              level: Boolean(programMetadata.level),
+              season: Boolean(programMetadata.season),
+            }}
             onFieldChange={updateMetaField}
             tagDraft={tagDraft}
             onTagDraftChange={updateTagDraft}

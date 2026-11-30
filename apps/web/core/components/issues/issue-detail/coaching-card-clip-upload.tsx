@@ -10,12 +10,14 @@ import {
   FALLBACK_MEDIA_LIBRARY_MAX_FILE_SIZE,
   formatFileSize,
   getFileExtension,
+  getProgramUploadMetadata,
   isActiveUploadStatus,
   readMediaLibraryFileSizeLimit,
 } from "ce/features/media-library/utils/media-library-upload-jobs";
 import { UploadCloud } from "lucide-react";
 import { Button } from "@plane/ui";
 import { useInstance } from "@/hooks/store/use-instance";
+import { useProject } from "@/hooks/store/use-project";
 import type { CoachingCardDetailClip } from "./coaching-card-clips-model";
 
 type Props = {
@@ -28,6 +30,7 @@ type Props = {
 
 const ClipUpload = ({ workspaceSlug, projectId, disabled, onSelect, onPendingChange }: Props) => {
   const { config } = useInstance();
+  const { getProjectById } = useProject();
   const { enqueueUploadBatch, uploadJobs } = useMediaLibrary();
   const [jobId, setJobId] = useState<string>();
   const [error, setError] = useState("");
@@ -70,7 +73,12 @@ const ClipUpload = ({ workspaceSlug, projectId, disabled, onSelect, onPendingCha
       return;
     }
     setError("");
-    const [queued] = enqueueUploadBatch({ workspaceSlug, projectId, files: [file], meta: { source: "web" } });
+    const [queued] = enqueueUploadBatch({
+      workspaceSlug,
+      projectId,
+      files: [file],
+      meta: { source: "web", ...getProgramUploadMetadata(getProjectById(projectId)) },
+    });
     if (queued) {
       onPendingChange(true);
       setJobId(queued.id);

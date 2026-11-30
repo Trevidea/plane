@@ -50,6 +50,8 @@ await writeFile(
   path.join(temp, "store.ts"),
   `export const useIssueDetail = () => ({ issue: { fetchIssue: async () => {} }, fetchActivities: async () => {} });
 export const useInstance = () => ({ config: { media_library_file_size_limit: 1024 * 1024 } });
+export const useProject = () => ({ getProjectById: (id) => id === 'project' ? { event_program: 'Men', event_level: 'Varsity', event_season: '2026-2027' } : undefined });
+export const useUserReadOnly = () => false;
 export const useWorkspace = () => ({ currentWorkspace: { date_format: 'yyyy-MM-dd' } });`
 );
 await writeFile(
@@ -86,15 +88,19 @@ await writeFile(
   path.join(temp, "fixture.tsx"),
   `import { useEffect, useState } from 'react'; import { createRoot } from 'react-dom/client';
 import { CoachingCardClips } from ${JSON.stringify(path.join(web, "core/components/issues/issue-detail/coaching-card-clips.tsx"))};
+import { CoachingCardPeekTabs } from ${JSON.stringify(path.join(web, "core/components/issues/peek-overview/coaching-card/tabs.tsx"))};
 import { MediaLibraryProvider } from ${JSON.stringify(path.join(web, "ce/features/media-library/store/media-library-context.tsx"))};
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 function Fixture() {
  const [issue, setIssue] = useState(null); const [open, setOpen] = useState(true);
  useEffect(() => { if (open) fetch('/data').then((r) => r.json()).then(setIssue); }, [open]);
+ const clips = open && issue && <CoachingCardClips issue={issue} workspaceSlug='team' projectId='project' viewOnly={${viewOnly}} allowAdding={${allowAdding}} />;
  return <main style={{ width: 'min(740px, 100%)', margin: 'auto' }}>
  <button onClick={() => { setOpen(!open); setIssue(null); }}>{open ? 'Close card' : 'Reopen card'}</button>
  <button onClick={() => fetch('/fail', { method: 'POST' })}>Fail next save</button>
- {open && issue && <CoachingCardClips issue={issue} workspaceSlug='team' projectId='project' viewOnly={${viewOnly}} allowAdding={${allowAdding}} />}
+ {${viewOnly && !allowAdding} ? <div id='clip-peek'>
+   <CoachingCardPeekTabs cardId='card' initialTab='coaching-clips' overview={null} discussion={null} clips={clips} audit={null} />
+ </div> : clips}
  </main>;
 } createRoot(document.getElementById('root')).render(<PathnameContext.Provider value='/team/projects/project/issues'>${outsideProject ? "<Fixture />" : "<MediaLibraryProvider><Fixture /></MediaLibraryProvider>"}</PathnameContext.Provider>);`
 );
@@ -116,7 +122,9 @@ const bundle = await build({
     "next/image": path.join(temp, "next-image.ts"),
     "@/hooks/store/use-issue-detail": path.join(temp, "store.ts"),
     "@/hooks/store/use-instance": path.join(temp, "store.ts"),
+    "@/hooks/store/use-project": path.join(temp, "store.ts"),
     "@/hooks/store/use-workspace": path.join(temp, "store.ts"),
+    "@/hooks/use-user-readonly": path.join(temp, "store.ts"),
     "@/services/issue/issue.service": path.join(temp, "services.ts"),
     ...(!uploadVideo ? { "ce/features/media-library/hooks/use-media-library-item": path.join(temp, "media.ts") } : {}),
     "ce/features/media-library/hooks/use-media-library-items": path.join(temp, "media.ts"),
@@ -216,6 +224,8 @@ const { css } = await postcss([
     ...sharedConfig,
     content: [
       path.join(web, "core/components/issues/issue-detail/coaching-card-*.tsx"),
+      path.join(web, "core/components/issues/peek-overview/coaching-card/tabs.tsx"),
+      path.join(web, "core/components/annotation/components/playlist-annotation-overlay.tsx"),
       path.join(web, "../../packages/ui/src/**/*.{ts,tsx}"),
       path.join(web, "../../packages/propel/src/**/*.tsx"),
     ],
@@ -235,6 +245,8 @@ const server = createServer(async (req, res) => {
     assert.equal(form.get("file").name, "Practice upload.mp4");
     assert.equal(form.get("format"), "mp4");
     assert.equal(form.get("action"), "play");
+    const { program, level, season } = JSON.parse(form.get("meta"));
+    assert.deepEqual({ program, level, season }, { program: "Men", level: "Varsity", season: "2026-2027" });
     assert.ok(form.get("file").size > 0);
     if (failUpload) {
       failUpload = false;
@@ -833,6 +845,29 @@ try {
       if (!canvas || !canvas.width || !canvas.height) return false;
       const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
       return pixels.some((value, index) => index % 4 === 3 && value > 0);
+    });
+    const peek = page.locator("#clip-peek");
+    const tabs = peek.getByRole("tablist");
+    const canvas = peek.getByLabel("Video annotations", { exact: true });
+    await peek.evaluate((element) => {
+      element.style.height = "400px";
+      element.style.overflowY = "auto";
+      const tabs = element.querySelector('[role="tablist"]').getBoundingClientRect();
+      const drawing = element.querySelector("canvas").getBoundingClientRect();
+      element.scrollTop = drawing.top + drawing.height * 0.2 - (tabs.top + tabs.height / 2);
+    });
+    const tabsRect = await tabs.boundingBox();
+    const canvasRect = await canvas.boundingBox();
+    const lineY = canvasRect.y + canvasRect.height * 0.2;
+    assert.ok(lineY > tabsRect.y && lineY < tabsRect.y + tabsRect.height, "The saved drawing overlaps the sticky tabs");
+    const tabsWithDrawing = await tabs.screenshot();
+    await canvas.evaluate((element) => (element.style.visibility = "hidden"));
+    const tabsWithoutDrawing = await tabs.screenshot();
+    assert.ok(tabsWithDrawing.equals(tabsWithoutDrawing), "Saved drawing must be painted beneath the sticky tabs");
+    await canvas.evaluate((element) => (element.style.visibility = ""));
+    await peek.evaluate((element) => {
+      element.style.height = "";
+      element.style.overflowY = "";
     });
     await page.evaluate(() => {
       document.querySelector("video").currentTime = 2.5;

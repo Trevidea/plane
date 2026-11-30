@@ -18,7 +18,7 @@ type Props = {
   workItemSelector: ReactNode;
   meta: TMetaFormState;
   isLocked: boolean;
-  isSportLocked: boolean;
+  lockedFields: Record<"sport" | "program" | "level" | "season", boolean>;
   onFieldChange: TMetaFieldChange;
   tagDraft: string;
   onTagDraftChange: (value: string) => void;
@@ -38,7 +38,7 @@ export const MediaLibraryUploadMetaForm = ({
   workItemSelector,
   meta,
   isLocked,
-  isSportLocked,
+  lockedFields,
   onFieldChange,
   tagDraft,
   onTagDraftChange,
@@ -99,12 +99,12 @@ export const MediaLibraryUploadMetaForm = ({
           placeholder="Select sport"
           buttonVariant="border-with-text"
           className="h-8"
-          buttonContainerClassName={getFieldButtonContainerClassName(isLocked || isSportLocked)}
+          buttonContainerClassName={getFieldButtonContainerClassName(isLocked || lockedFields.sport)}
           buttonClassName={getFieldButtonClassName(Boolean(meta.sport))}
           hideIcon
           clearIconClassName="h-3 w-3"
           dropdownClassName="z-[70]"
-          disabled={isLocked || isSportLocked}
+          disabled={isLocked || lockedFields.sport}
         />
       </div>
       <div className={`flex flex-col gap-1 text-[11px] ${UPLOAD_MODAL_TEXT_CLASS.label}`}>
@@ -127,49 +127,52 @@ export const MediaLibraryUploadMetaForm = ({
       <div className={`flex flex-col gap-1 text-[11px] ${UPLOAD_MODAL_TEXT_CLASS.label}`}>
         <span className={FIELD_LABEL_CLASS}>Program</span>
         <ProgramDropdown
+          key={isLocked || lockedFields.program ? "locked" : "editable"}
           value={meta.program}
           onChange={(val) => onFieldChange("program", val)}
           placeholder="Select program"
           buttonVariant="border-with-text"
           className="h-8"
-          buttonContainerClassName={getFieldButtonContainerClassName(isLocked)}
+          buttonContainerClassName={getFieldButtonContainerClassName(isLocked || lockedFields.program)}
           buttonClassName={getFieldButtonClassName(Boolean(meta.program))}
           hideIcon
           clearIconClassName="h-3 w-3"
           dropdownClassName="z-[70]"
-          disabled={isLocked}
+          disabled={isLocked || lockedFields.program}
         />
       </div>
       <div className={`flex flex-col gap-1 text-[11px] ${UPLOAD_MODAL_TEXT_CLASS.label}`}>
         <span className={FIELD_LABEL_CLASS}>Level</span>
         <LevelDropdown
+          key={isLocked || lockedFields.level ? "locked" : "editable"}
           value={meta.level}
           onChange={(val) => onFieldChange("level", val)}
           placeholder="Select level"
           buttonVariant="border-with-text"
           className="h-8"
-          buttonContainerClassName={getFieldButtonContainerClassName(isLocked)}
+          buttonContainerClassName={getFieldButtonContainerClassName(isLocked || lockedFields.level)}
           buttonClassName={getFieldButtonClassName(Boolean(meta.level))}
           hideIcon
           clearIconClassName="h-3 w-3"
           dropdownClassName="z-[70]"
-          disabled={isLocked}
+          disabled={isLocked || lockedFields.level}
         />
       </div>
       <div className={`flex flex-col gap-1 text-[11px] ${UPLOAD_MODAL_TEXT_CLASS.label}`}>
         <span className={FIELD_LABEL_CLASS}>Season</span>
         <YearRangeDropdown
+          key={isLocked || lockedFields.season ? "locked" : "editable"}
           value={meta.season}
           onChange={(val) => onFieldChange("season", val)}
           placeholder="Select season"
           buttonVariant="border-with-text"
           className="h-8"
-          buttonContainerClassName={getFieldButtonContainerClassName(isLocked)}
+          buttonContainerClassName={getFieldButtonContainerClassName(isLocked || lockedFields.season)}
           buttonClassName={getFieldButtonClassName(Boolean(meta.season))}
           hideIcon
           clearIconClassName="h-3 w-3"
           dropdownClassName="z-[70]"
-          disabled={isLocked}
+          disabled={isLocked || lockedFields.season}
         />
       </div>
     </div>
