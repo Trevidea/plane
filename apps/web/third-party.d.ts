@@ -32,9 +32,11 @@ declare module "xlsx" {
   export type ReadOptions = {
     type: "array";
     sheetRows?: number;
+    raw?: boolean;
   };
 
   export function read(data: ArrayBuffer, options: ReadOptions): WorkBook;
+  export function read(data: string, options: Omit<ReadOptions, "type"> & { type: "string" }): WorkBook;
 
   export const utils: {
     book_new(): WorkBook;

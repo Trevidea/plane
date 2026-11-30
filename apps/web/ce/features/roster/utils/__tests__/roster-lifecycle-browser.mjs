@@ -22,12 +22,15 @@ await put(
   "ui",
   `
 import React from 'react';
+export { Header } from ${JSON.stringify(path.join(repo, "packages/ui/src/header/header.tsx"))};
+export { Row } from ${JSON.stringify(path.join(repo, "packages/ui/src/row/row.tsx"))};
 export const cn=(...args)=>args.filter(Boolean).join(' ');
+export const Breadcrumbs=({children,className})=><nav className={className}>{children}</nav>;
 export const ToggleSwitch=({value,onChange,label,disabled})=><button type="button" role="switch" aria-checked={value} aria-label={label} disabled={disabled} onClick={()=>onChange(!value)} />;
 export const Avatar=({name,src})=>src?<img src={src} alt={name}/>:<span aria-hidden="true">{name?.slice(0,1)}</span>;
 export const Button=React.forwardRef(({children,onClick,disabled,type='button',variant,size,loading,unstyled,prependIcon,appendIcon,...props},ref)=><button ref={ref} type={type} onClick={onClick} disabled={disabled||loading} {...props}>{children}</button>);
 export const Checkbox=({checked,onClick,disabled,'aria-label':label})=><input type="checkbox" checked={checked} readOnly onClick={onClick} disabled={disabled} aria-label={label}/>;
-export const CustomMenu=({children,customButton})=><div>{customButton}{children}</div>;
+export const CustomMenu=({children,customButton,label,ariaLabel})=>ariaLabel==='Export roster'||ariaLabel==='More ways to add players'?<button aria-label={ariaLabel}>{customButton||label}</button>:<div>{customButton}{children}</div>;
 CustomMenu.MenuItem=Button;
 export const CustomSelect=({children,label})=><div>{label}{children}</div>; CustomSelect.Option=({children})=><span>{children}</span>;
 export const Input=props=><input {...props}/>; export const TextArea=props=><textarea {...props}/>;
@@ -44,11 +47,18 @@ export const PageHead=()=>null; export const useParams=()=>({workspaceSlug:'scho
 export const usePathname=()=>window.location.pathname;
 export const Dialog={Title:({children})=><h2>{children}</h2>};
 export default function Link({children}){return <span>{children}</span>};
+export const ExtendedAppHeader=({header})=><><button aria-label="Toggle sidebar">☰</button><div className="w-full">{header}</div></>;
+export const CommonProjectBreadcrumbs=()=> <span className="block truncate">NFL football / Roster</span>;
+export const CountChip=({count})=><span className="shrink-0">{count}</span>;
+export const useProject=()=>({loader:undefined});
+export const RosterFilterDropdown=()=> <button aria-label="Filter">Filter</button>;
+export const RosterDisplayDropdown=()=> <button aria-label="Columns">Columns</button>;
 export const EUserPermissions={ADMIN:20,MEMBER:15}; export const EUserPermissionsLevel={WORKSPACE:'workspace',PROJECT:'project'};
 export const API_BASE_URL='';
 export const useUserPermissions=()=>({allowPermissions:(roles)=>roles.includes(15)||window.testRole==='admin'});
 export const useUserReadOnly=()=>false;
 export const getFileURL=(path)=>path||undefined;
+export const cn=(...classes)=>classes.filter(Boolean).join(' ');
 export const TOAST_TYPE={SUCCESS:'success',ERROR:'error'}; export const setToast=(toast)=>{window.lastToast=toast};
 `
 );
@@ -126,11 +136,19 @@ import React,{useState} from 'react';import {createRoot} from 'react-dom/client'
 import {RosterProvider,useRoster} from ${JSON.stringify(path.join(web, "ce/features/roster/store/roster-context.tsx"))};
 import RosterPage from ${JSON.stringify(path.join(web, "ce/features/roster/components/roster-page.tsx"))};
 import {TeamSeasonAdmin} from ${JSON.stringify(path.join(web, "ce/features/programs/team-season-admin.tsx"))};
+import ProjectRosterLayout from ${JSON.stringify(path.join(web, "app/(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/roster/layout.tsx"))};
 window.testRole='member';
 function Controls(){const r=useRoster();return <><input aria-label="Search roster" value={r.searchValue} onChange={e=>r.setSearchValue(e.target.value)}/><button onClick={r.openCreatePlayerModal}>Add fixture player</button><button onClick={()=>{window.emptyRoster();r.refetchRoster()}}>Empty fixture</button><button onClick={()=>{window.addRosterClaim();r.refetchRoster()}}>Add claim fixture</button><button onClick={()=>{window.addDeliveryFixture();r.refetchRoster()}}>Add delivery fixture</button><button onClick={()=>{window.addCorrectionFixture();r.refetchRoster()}}>Add correction fixture</button></>}
 function Fixture(){const [role,setRole]=useState('member'),[teams,setTeams]=useState(false);return <><button onClick={()=>{window.testRole='admin';setRole('admin')}}>Become admin fixture</button><button onClick={()=>setTeams(true)}>Open team admin fixture</button>{teams?<TeamSeasonAdmin/>:<RosterProvider key={role}><Controls/><RosterPage/></RosterProvider>}</>}
-createRoot(document.getElementById('root')).render(<Fixture/>);
+createRoot(document.getElementById('root')).render(location.search === '?layout'
+  ? <main id="roster-layout" className="flex h-screen max-w-full flex-col overflow-hidden"><ProjectRosterLayout><RosterPage openJoinRequests/></ProjectRosterLayout></main>
+  : <Fixture/>);
 `
+);
+await put(
+  "roster-layout-exports",
+  `export { RosterProvider } from ${JSON.stringify(path.join(web, "ce/features/roster/store/roster-context.tsx"))};
+export { ProjectRosterHeader } from ${JSON.stringify(path.join(web, "ce/features/roster/components/project-roster-header.tsx"))};`
 );
 await build({
   entryPoints: [files.fixture],
@@ -146,7 +164,19 @@ await build({
       name: "fixture-boundaries",
       setup(builder) {
         builder.onResolve({ filter: /^@plane\/(ui|propel\/button)$/ }, () => ({ path: files.ui }));
+        builder.onResolve({ filter: /^\.\.\/utils$/ }, ({ importer }) => {
+          if (importer.startsWith(path.join(repo, "packages/ui/src")))
+            return { path: path.join(repo, "packages/ui/src/utils/classname.tsx") };
+        });
         builder.onResolve({ filter: /^@headlessui\/react$/ }, () => ({ path: files.boundaries }));
+        builder.onResolve({ filter: /^@\/plane-web\/features\/roster$/ }, () => ({ path: files["roster-layout-exports"] }));
+        builder.onResolve({ filter: /^@\/components\/core\/(app-header|content-wrapper)$/ }, ({ path: id }) => ({
+          path: path.join(web, `core/${id.slice(2)}.tsx`),
+        }));
+        builder.onResolve(
+          { filter: /^(\.\/roster-dropdowns|@\/hooks\/store\/use-project|@\/components\/common\/count-chip|@\/plane-web\/components\/(breadcrumbs\/common|common\/extended-app-header)|next\/image)$/ },
+          () => ({ path: files.boundaries })
+        );
         builder.onResolve(
           {
             filter:
@@ -166,12 +196,28 @@ await build({
     },
   ],
 });
+const tailwindRequire = createRequire(path.join(repo, "packages/tailwind-config/package.json"));
+const tailwindConfig = tailwindRequire("./tailwind.config.js");
+const postcss = tailwindRequire("postcss");
+const tailwind = tailwindRequire("tailwindcss");
+const { css } = await postcss([
+  tailwind({
+    ...tailwindConfig,
+    content: [
+      files.fixture,
+      path.join(web, "ce/features/roster/components/*.tsx"),
+      path.join(web, "core/components/core/{app-header,content-wrapper}.tsx"),
+      path.join(repo, "packages/ui/src/{header,row}/*.{ts,tsx}"),
+    ],
+  }),
+]).process("@tailwind base; @tailwind utilities;", { from: undefined });
 const server = createServer(async (req, res) => {
   if (req.url === "/app.js") {
     res.setHeader("Content-Type", "text/javascript");
     res.end(await readFile(path.join(temp, "app.js")));
   } else {
-    res.end('<html><body><div id="root"></div><script src="/app.js"></script></body></html>');
+    res.setHeader("Content-Type", "text/html");
+    res.end(`<html><head>${req.url === "/?layout" ? `<style>${css}</style>` : ""}</head><body><div id="root"></div><script src="/app.js"></script></body></html>`);
   }
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -182,6 +228,43 @@ try {
     headless: true,
     args: ["--no-sandbox"],
   });
+  const layout = await browser.newPage();
+  await layout.goto("http://127.0.0.1:" + server.address().port + "/?layout");
+  const panel = layout.locator("#roster-layout");
+  const search = panel.getByRole("textbox", { name: "Search roster", exact: true });
+  const teamLink = panel.getByRole("button", { name: "Team join link", exact: true });
+  const refreshButton = panel.getByRole("button", { name: "Refresh", exact: true });
+  const accountSummary = panel.locator('[aria-label="Account summary"]');
+  const tabs = panel.getByRole("tablist", { name: "Roster views", exact: true });
+  await panel.getByRole("tab", { name: "Join requests (1)", exact: true }).waitFor();
+  const widths = [[320, 320], [360, 360], [697, 697], [1280, 650], [1280, 1280]];
+  for (const [viewport, width] of widths) {
+    await layout.setViewportSize({ width: viewport, height: 960 });
+    await panel.evaluate((root, size) => {
+      root.style.width = `${size}px`;
+    }, width);
+    const headerBounds = await panel.locator(":scope > div").first().boundingBox();
+    const tabsBounds = await tabs.boundingBox();
+    for (const control of [search, teamLink]) {
+      const bounds = await control.boundingBox();
+      assert.ok(
+        bounds.y >= headerBounds.y && bounds.y + bounds.height <= headerBounds.y + headerBounds.height,
+        `header controls must fit within the header at ${width}px`
+      );
+    }
+    assert.ok(tabsBounds.y >= headerBounds.y + headerBounds.height, `tabs must clear the toolbar at ${width}px`);
+    assert.equal(
+      await tabs.evaluate((list) => list.scrollWidth <= list.clientWidth),
+      true,
+      `all roster tabs must fit within the toolbar at ${width}px`
+    );
+    for (const control of [search, teamLink, refreshButton, accountSummary]) {
+      const bounds = await control.boundingBox();
+      assert.ok(bounds.x >= headerBounds.x && bounds.x + bounds.width <= headerBounds.x + width,
+        `header controls must fit the panel width at ${width}px`);
+    }
+  }
+  await layout.close();
   const page = await browser.newPage();
   page.setDefaultTimeout(8000);
   const errors = [];

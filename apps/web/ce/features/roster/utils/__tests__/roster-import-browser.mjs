@@ -215,12 +215,17 @@ try {
   assert.equal(await page.evaluate(() => window.addClicks), 1);
   await moreActions.click();
   await page.getByRole("menuitem", { name: "Import CSV or Excel", exact: true }).click();
+  for (const [label, extension] of [["CSV", "csv"], ["Excel", "xlsx"]]) {
+    const template = page.getByRole("link", { name: `Download ${label} template`, exact: true });
+    assert.equal(await template.getAttribute("href"), `/templates/roster-template.${extension}`);
+    assert.equal(await template.getAttribute("download"), "");
+  }
 
   await page.locator("input[type=file]").setInputFiles({
     name: "roster.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(
-      "First Name,Last Name,Jersey,Email,Grad Year,Position,Height,Weight,Status,Notes\nAda,Lovelace,12,ada@example.com,2028,Guard,6ft,180,active,Returning player\nGrace,Hopper,12,ada@example.com,2029,Forward,6ft,190,active,\nNew,Player,7,new@example.com,2028,Center,6ft,200,active,"
+      'First Name,Last Name,Jersey,Email,Grad Year,Position,Height,Weight,Status,Notes\r\nAda,"Lovelacé, Jr.",12,ada@example.com,2028,Guard,6ft,180,active,"Returning player, ""Varsity"""\r\nGrace,Hopper,12,ada@example.com,2029,Forward,6ft,190,active,\r\nNew,Player,7,new@example.com,2028,Center,6ft,200,active,'
     ),
   });
   await page.getByRole("button", { name: "Map columns", exact: true }).click();
@@ -239,6 +244,7 @@ try {
   await page.getByRole("menuitem", { name: "Notes", exact: true }).click();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: "Review rows", exact: true }).click();
+  assert.equal(await page.getByLabel("Player name for row 2", { exact: true }).inputValue(), "Ada Lovelacé, Jr.");
   // A complete roster template must not push feedback and actions offscreen.
   const reviewRow = page.getByRole("row").filter({ has: page.getByLabel("Email for row 2", { exact: true }) });
   const feedback = page.locator("#roster-import-review-0");
@@ -267,7 +273,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await reviewRow.locator("summary").click();
   await page.getByLabel("Height for row 2", { exact: true }).waitFor();
-  assert.equal(await page.getByLabel("Notes for row 2", { exact: true }).inputValue(), "Returning player");
+  assert.equal(await page.getByLabel("Notes for row 2", { exact: true }).inputValue(), 'Returning player, "Varsity"');
   await reviewRow.locator("summary").click();
   const submit = () => page.getByRole("button", { name: "Import 3 players", exact: true });
   assert.equal(await submit().isDisabled(), true);
@@ -298,7 +304,7 @@ try {
   assert.deepEqual(
     await page.evaluate(() => window.importedRows.map((r) => [r.player_name, r.jersey_number, r.email])),
     [
-      ["Ada Lovelace", "12", "ada@example.com"],
+      ["Ada Lovelacé, Jr.", "12", "ada@example.com"],
       ["Grace Hopper", "13", "grace@example.com"],
       ["New Player", "14", "new@example.com"],
     ]
@@ -309,6 +315,18 @@ try {
     .locator("input[type=file]")
     .setInputFiles({ name: "bad.txt", mimeType: "text/plain", buffer: Buffer.from("not a roster") });
   await page.getByRole("alert").filter({ hasText: "Choose a .csv or .xlsx file." }).waitFor();
+  const excel = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(excel, XLSX.utils.aoa_to_sheet([["Name"], ["Excel Player"]]), "Roster");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "roster.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: XLSX.write(excel, { bookType: "xlsx", type: "buffer" }),
+  });
+  await page.getByRole("button", { name: "Map columns", exact: true }).click();
+  await page.getByRole("button", { name: "Review rows", exact: true }).click();
+  assert.equal(await page.getByLabel("Player name for row 2", { exact: true }).inputValue(), "Excel Player");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Open import", exact: true }).click();
   await page.locator("input[type=file]").setInputFiles({
     name: "same-names.csv",
     mimeType: "text/csv",

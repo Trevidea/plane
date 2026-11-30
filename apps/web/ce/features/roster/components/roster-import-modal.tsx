@@ -164,10 +164,23 @@ export const ImportRosterModal = observer(({ isOpen, onClose }: { isOpen?: boole
       setFileName(file.name);
       setIsParsing(true);
       try {
-        if (!/\.(csv|xlsx)$/i.test(file.name)) throw new Error("Choose a .csv or .xlsx file.");
+        const isCsv = /\.csv$/i.test(file.name);
+        if (!isCsv && !/\.xlsx$/i.test(file.name)) throw new Error("Choose a .csv or .xlsx file.");
         const xlsxModule = await import("xlsx");
         const XLSX = "default" in xlsxModule ? xlsxModule.default : xlsxModule;
-        const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+        const bytes = await file.arrayBuffer();
+        let csvText: string | undefined;
+        if (isCsv) {
+          try {
+            csvText = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+          } catch {
+            console.error("Failed to decode CSV file as UTF-8. Attempting to decode as ISO-8859-1.");
+          }
+        }
+        const workbook =
+          csvText === undefined
+            ? XLSX.read(bytes, { type: "array", raw: isCsv })
+            : XLSX.read(csvText, { type: "string", raw: true });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
         if (!sheet) throw new Error("The file does not contain a readable sheet.");
         const grid = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1, defval: "", raw: false });
@@ -427,7 +440,7 @@ export const ImportRosterModal = observer(({ isOpen, onClose }: { isOpen?: boole
               <Upload className="mb-3 size-7 text-custom-text-100" />
               <h4 className="font-medium text-custom-text-100">Drop a CSV or Excel file here</h4>
               <p className="mt-1 text-sm text-custom-text-100">
-                Use the first sheet, with column names in the first row.
+                Put column names in the first row. For Excel files, use the first sheet.
               </p>
               <input
                 aria-label="Roster file"
@@ -451,13 +464,14 @@ export const ImportRosterModal = observer(({ isOpen, onClose }: { isOpen?: boole
               >
                 Choose file
               </Button>
-              <a
-                href="/templates/roster-template.xlsx"
-                download
-                className="mt-3 text-sm text-custom-primary-100 hover:underline"
-              >
-                Download roster template
-              </a>
+              <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm text-custom-primary-100">
+                <a href="/templates/roster-template.csv" download className="hover:underline">
+                  Download CSV template
+                </a>
+                <a href="/templates/roster-template.xlsx" download className="hover:underline">
+                  Download Excel template
+                </a>
+              </div>
             </div>
             {fileName && (
               <div className="flex items-center gap-3 rounded-lg border border-custom-border-200 p-4">

@@ -43,8 +43,7 @@ App. QR codes are rendered locally with `qrcode.react`.
 
 ## Import players with email
 
-Download the updated Excel template in Import roster, or use
-`public/templates/roster-template.csv`. Add an optional `Email` column (`Email
+Download the CSV or Excel template in Import roster. Add an optional `Email` column (`Email
 Address`, `Player Email`, and `E-mail` also work). Addresses are trimmed and
 lowercased. Existing files without Email work as before.
 
