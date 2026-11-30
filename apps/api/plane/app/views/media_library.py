@@ -1094,7 +1094,7 @@ def _ensure_mp4_faststart(path: Path, artifact_name: str | None = None, force: b
 
 
 def _transcode_service_url(path: str) -> str:
-    base_url = (getattr(settings, "MEDIA_TRANSCODE_SERVICE_URL", "") or "http://thumbnail-service:5000").rstrip("/")
+    base_url = (getattr(settings, "MEDIA_TRANSCODE_SERVICE_URL", "") or "http://media-processing-service:5000").rstrip("/")
     return f"{base_url}/{path.lstrip('/')}"
 
 
