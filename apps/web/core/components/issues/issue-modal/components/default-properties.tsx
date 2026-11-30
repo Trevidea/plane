@@ -58,11 +58,14 @@ type TIssueDefaultPropertiesProps = {
 };
 
 function EventMetadataValue({ label, value, icon }: { label: string; value?: string | null; icon: React.ReactNode }) {
+  const displayValue = value?.trim();
+
   return (
     <div className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded border border-custom-border-200 px-2 py-1 text-xs text-custom-text-200">
       {icon}
       <span className="break-words min-w-0">
-        {label}: {value || "Not set"}
+        <span className={displayValue ? "sr-only" : undefined}>{label}: </span>
+        {displayValue || "Not set"}
       </span>
     </div>
   );
