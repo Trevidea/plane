@@ -1,3 +1,4 @@
+import type { IProject } from "@plane/types";
 import type { TMediaArtifact } from "@/services/media-library.service";
 
 export const MEDIA_LIBRARY_MAX_FILE_SIZE_5_GB = 5 * 1024 * 1024 * 1024;
@@ -65,6 +66,20 @@ export type TMediaLibraryUploadBatchInput = {
   meta: Record<string, unknown>;
   workItemId?: string | null;
   batchName?: string | null;
+};
+
+export const getProgramUploadMetadata = (
+  project?: Pick<IProject, "event_program" | "event_level" | "event_season">
+) => {
+  const program = project?.event_program?.trim();
+  const level = project?.event_level?.trim();
+  const season = project?.event_season?.trim();
+
+  return {
+    ...(program ? { program } : {}),
+    ...(level ? { level } : {}),
+    ...(season ? { season } : {}),
+  };
 };
 
 export const readMediaLibraryFileSizeLimit = (value: unknown) => {

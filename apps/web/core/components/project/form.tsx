@@ -431,11 +431,7 @@ export const ProjectDetailsForm: FC<IProjectDetailsForm> = (props) => {
               )}
             />
           </div>
-          <div className="col-span-full flex flex-col gap-3">
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              <ProjectEventMetadataFields control={control} disabled={!isAdmin} variant="form" lockedValues={project} />
-            </div>
-          </div>
+          <ProjectEventMetadataFields control={control} disabled={!isAdmin} variant="form" lockedValues={project} />
           {project.sport && (
             <div className="flex flex-col gap-1">
               <h4 className="text-sm">Default swimlane view</h4>
@@ -463,7 +459,7 @@ export const ProjectDetailsForm: FC<IProjectDetailsForm> = (props) => {
               <p className="text-xs text-custom-text-300">Used when a coach has not selected a view for this board.</p>
             </div>
           )}
-          <div className="flex flex-col gap-1 col-span-1 sm:col-span-2 xl:col-span-1">
+          <div className={`flex flex-col gap-1 ${project.sport ? "" : "md:col-span-2"}`}>
             <h4 className="text-sm">{t("common.project_timezone")}</h4>
             <Controller
               name="timezone"

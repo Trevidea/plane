@@ -251,7 +251,7 @@ export const CoachingCardClipPlayer = ({
         if (event.key === "Escape" && document.fullscreenElement === containerRef.current) event.stopPropagation();
       }}
     >
-      <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-custom-background-90 [[data-coaching-player]:fullscreen_&]:min-h-0 [[data-coaching-player]:fullscreen_&]:flex-1">
+      <div className="relative isolate aspect-video w-full shrink-0 overflow-hidden bg-custom-background-90 [[data-coaching-player]:fullscreen_&]:min-h-0 [[data-coaching-player]:fullscreen_&]:flex-1">
         {isCoachingClipHls(src) ? (
           <HlsVideo
             key={retryCount}
