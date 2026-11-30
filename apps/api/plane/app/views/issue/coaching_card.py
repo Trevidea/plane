@@ -537,7 +537,7 @@ class CoachingCardBulkCreateEndpoint(BaseAPIView):
                 "primary_clip_title": first_clip["title"],
             },
         }
-        card = Issue.objects.create(
+        card = Issue(
             project=project,
             parent=source_issue,
             state=state,
@@ -552,6 +552,7 @@ class CoachingCardBulkCreateEndpoint(BaseAPIView):
             position_group=position_group or None,
             coaching_card_data=card_data,
         )
+        card.save(created_by_id=request.user.id)
 
         return Response(
             {
@@ -711,7 +712,8 @@ class CoachingCardDetailEndpoint(BaseAPIView):
             card.position_group = group or None
         data["metadata"] = metadata
         card.coaching_card_data = data
-        card.save()
+        card.updated_by = request.user
+        card.save(disable_auto_set_user=True)
         if assignment_changed:
             review_stages = review_stage_ids(config)
             if data.get("recipient_ids") and review_stages and str(card.state_id) == config["initial_stage_id"]:
@@ -931,7 +933,7 @@ class CoachingCardReviewCompleteEndpoint(BaseAPIView):
         data["review"] = review
         data["recipient_ids"] = recipient_ids
         card.coaching_card_data = data
-        card.save(update_fields=["coaching_card_data", "updated_at"])
+        card.save(update_fields=["coaching_card_data", "updated_at"], disable_auto_set_user=True)
         # Legacy programs without a sport have no coaching lifecycle to advance.
         if (card.project.sport or "").strip():
             advance_card_after_review(card, timezone.now())

@@ -137,7 +137,20 @@ def transition_coaching_card(card, target_stage_id, actor, reason=""):
         card.position_group = None
     card.state = target
     card.coaching_card_data = data
-    card.save()
+    card.updated_by = actor
+    # Automated transitions have no request user; never overwrite the author.
+    card.save(
+        update_fields=[
+            "state",
+            "completed_at",
+            "coaching_card_data",
+            "roster_player",
+            "position_group",
+            "updated_by",
+            "updated_at",
+        ],
+        disable_auto_set_user=True,
+    )
     CardStageHistory.objects.create(
         issue=card,
         from_stage_id=previous.id,
