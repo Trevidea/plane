@@ -6,6 +6,7 @@ from django.conf import settings
 from django.core import signing
 from django.db import transaction
 from django.db.models import Q
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
@@ -44,7 +45,7 @@ def event(player, actor, action, previous_status=None):
         status=player.status,
         actor=actor,
     )
-    if action in ("status_changed", "removed") and previous_status != player.status:
+    if action in ("status_changed", "removed", "restored") and previous_status != player.status:
         notify_player(player, RosterNoticeKind.STATUS_CHANGED, log.pk, status=player.status)
     return log
 
@@ -90,6 +91,63 @@ def remove_player(player, actor):
     if not keep:
         # Hard delete only a proven unused identity; the event snapshot remains.
         RosterPlayer.all_objects.filter(pk=player.pk).delete()
+    return player
+
+
+class RosterRestoreConflict(APIException):
+    status_code = 409
+    default_detail = "This removal is no longer available to restore. Refresh the event log."
+
+
+def can_restore_roster_removal(removal, player):
+    return bool(
+        removal.action == "removed"
+        and removal.previous_status in ("active", "inactive", "injured")
+        and player
+        and player.deleted_at is None
+        and player.status == "removed"
+        and not player.account_link_held
+    )
+
+
+@transaction.atomic
+def restore_removed_player(project, removal_id, actor):
+    from plane.utils.player_registration import can_manage_registration
+
+    workspace = get_object_or_404(Workspace.objects.select_for_update(), pk=project.workspace_id)
+    project = get_object_or_404(Project.objects.select_for_update(), pk=project.pk, workspace=workspace)
+    if not can_manage_registration(actor, project):
+        raise PermissionDenied("Roster and workspace permissions are required.")
+
+    removal = get_object_or_404(RosterEvent.objects, project=project, pk=removal_id)
+    player = RosterPlayer.objects.select_for_update().filter(project=project, pk=removal.roster_identity).first()
+    latest_event_id = (
+        RosterEvent.objects.filter(project=project, roster_identity=removal.roster_identity)
+        .values_list("id", flat=True)
+        .first()
+    )
+    if latest_event_id != removal.pk or not can_restore_roster_removal(removal, player):
+        raise RosterRestoreConflict()
+
+    if player.user_id:
+        account_active = User.objects.select_for_update().filter(
+            pk=player.user_id, is_active=True, is_bot=False
+        ).exists()
+        in_workspace = WorkspaceMember.objects.select_for_update().filter(
+            workspace=workspace, member_id=player.user_id, is_active=True
+        ).exists()
+        member = ProjectMember.objects.select_for_update().filter(project=project, member_id=player.user_id).first()
+        if not account_active or not in_workspace or member is None or (not member.is_active and member.role != 1):
+            raise RosterRestoreConflict("The linked account no longer has an eligible program membership.")
+        if not member.is_active:
+            member.is_active = True
+            member.save(update_fields=["is_active", "updated_at"])
+
+    player.status = "active"
+    player.jersey_number = None
+    player.save(update_fields=["status", "jersey_number", "updated_at"])
+    close_jersey_assignments([player.pk])
+    event(player, actor, "restored", "removed")
     return player
 
 

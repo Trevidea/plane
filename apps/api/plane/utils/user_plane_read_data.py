@@ -163,7 +163,12 @@ def sanitize_user_readonly_response(data, request, view):
     if type(view).__name__ == "RosterPlayerViewSet":
 
         def roster(row):
-            return {key: value for key, value in row.items() if key in _ROSTER_FIELDS}
+            result = {key: value for key, value in row.items() if key in _ROSTER_FIELDS}
+            if row.get("status") in ("active", "injured"):
+                result["status"] = "active"
+            elif row.get("status") == "inactive":
+                result["status"] = "inactive"
+            return result
 
         return [roster(row) for row in data] if isinstance(data, list) else roster(data)
     return data

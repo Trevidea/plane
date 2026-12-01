@@ -451,6 +451,8 @@ class WorkspaceFileAssetEndpoint(BaseAPIView):
 class StaticFileAssetEndpoint(BaseAPIView):
     """This endpoint is used to get the signed URL for a static asset."""
 
+    # These public images are also available to signed-in players.
+    user_role_access = True
     permission_classes = [AllowAny]
 
     def get(self, request, asset_id):

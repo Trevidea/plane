@@ -114,7 +114,58 @@ class RosterLifecycleTests(TestCase):
         mistake = RosterPlayer.objects.create(project=self.project, player_name="Mistake")
         self.assertEqual(self.client.delete(self.root + str(mistake.id) + "/").status_code, 200)
         self.assertFalse(RosterPlayer.all_objects.filter(pk=mistake.id).exists())
-        self.assertEqual(self.client.get(self.root + "events/").data[0]["player_name"], "Mistake")
+        removal = self.client.get(self.root + "events/").data[0]
+        self.assertEqual(removal["player_name"], "Mistake")
+        self.assertFalse(removal["can_restore"])
+
+    def test_restore_retained_player_keeps_identity_and_reactivates_membership(self):
+        self.assertEqual(self.client.delete(self.url).status_code, 200)
+        removal = self.client.get(self.root + "events/").data[0]
+        restore = self.root + f"events/{removal['id']}/restore/"
+        self.assertTrue(removal["can_restore"])
+        self.assertEqual(
+            self.client.post(self.root, {"player_name": "Current #12", "jersey_number": "12"}, format="json").status_code,
+            201,
+        )
+        response = self.client.post(restore, {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["id"], str(self.player.id))
+        self.assertEqual(response.json()["status"], "active")
+        self.assertIsNone(response.json()["jersey_number"])
+        self.assertTrue(
+            ProjectMember.objects.filter(project=self.project, member=self.athlete, role=1, is_active=True).exists()
+        )
+        self.assertTrue(user_readonly_projects(self.athlete).filter(pk=self.project.pk).exists())
+        self.card.refresh_from_db()
+        self.assertEqual(self.card.roster_player_id, self.player.id)
+        self.assertEqual(self.card.coaching_card_data, self.data)
+        current = self.client.get(self.root + "events/").data
+        self.assertEqual(current[0]["action"], "restored")
+        self.assertFalse(next(row for row in current if row["id"] == removal["id"])["can_restore"])
+        self.assertEqual(self.client.delete(self.url).status_code, 200)
+        self.assertEqual(self.client.post(restore, {}, format="json").status_code, 409)
+        self.player.refresh_from_db()
+        self.assertEqual(self.player.status, "removed")
+
+    def test_restore_cannot_reinstate_an_athlete_with_inactive_workspace_membership(self):
+        self.assertEqual(self.client.delete(self.url).status_code, 200)
+        removal = self.client.get(self.root + "events/").data[0]
+        restore = self.root + f"events/{removal['id']}/restore/"
+        WorkspaceMember.objects.filter(workspace=self.workspace, member=self.athlete).update(is_active=False)
+        self.assertEqual(self.client.post(restore, {}, format="json").status_code, 409)
+        self.player.refresh_from_db()
+        self.assertEqual(self.player.status, "removed")
+
+    def test_restore_rejects_athletes_and_held_roster_identities(self):
+        self.assertEqual(self.client.delete(self.url).status_code, 200)
+        removal = self.client.get(self.root + "events/").data[0]
+        restore = self.root + f"events/{removal['id']}/restore/"
+        self.client.force_authenticate(self.athlete)
+        self.assertEqual(self.client.post(restore, {}, format="json").status_code, 403)
+        self.client.force_authenticate(self.coach)
+        RosterPlayer.objects.filter(pk=self.player.pk).update(account_link_held=True, user=None, email="")
+        self.assertFalse(self.client.get(self.root + "events/").data[0]["can_restore"])
+        self.assertEqual(self.client.post(restore, {}, format="json").status_code, 409)
 
     def test_member_can_remove_but_cannot_delete_an_account(self):
         member = User.objects.create(email="lifecycle-coach@fixture.test", username="lc-coach")

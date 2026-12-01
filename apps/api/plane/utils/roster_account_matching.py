@@ -1,48 +1,41 @@
 import re
 
-from django.db.models import CharField, Exists, Func, OuterRef, Q, Subquery, Value
-from django.db.models.functions import Lower, Trim
+from django.db.models import Case, CharField, Exists, Func, OuterRef, Q, Subquery, Value, When
+from django.db.models.functions import Coalesce, Lower, Trim
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from plane.db.models import PlayerRegistrationRequest, ProjectMember, RosterPlayer, User, WorkspaceMember
+from plane.db.models import PlayerRegistrationRequest, ProjectMember, RosterEvent, RosterPlayer, User, WorkspaceMember
 from plane.db.models.project import ProjectNetwork
 from plane.utils.player_registration import can_manage_registration
 
 MATCH_LIMIT = 10
+SIMILAR_SURNAME_MAX_LENGTH = 64
 
 
-def returning_account_candidates(project, name, graduation_year, *, previous_program_for=None):
-    name = " ".join((name or "").split())
-    graduation_year = (graduation_year or "").strip()
-    if not name or not re.fullmatch(r"[0-9]{4}", graduation_year):
-        return User.objects.none()
+def _similar_name_pattern(name):
+    leading_names, separator, surname = name.rpartition(" ")
+    if not separator or len(surname) > SIMILAR_SURNAME_MAX_LENGTH or not any(map(str.isalpha, surname)):
+        return None
 
-    # Only previously linked roster records provide evidence of a graduation year.
+    # Keep every input character literal. Only the one edited letter can vary.
+    letter = "[[:alpha:]]"
+    edits = {re.escape(surname[:i]) + letter + re.escape(surname[i:]) for i in range(len(surname) + 1)}
+    for i, character in enumerate(surname):
+        if character.isalpha():
+            before, after = re.escape(surname[:i]), re.escape(surname[i + 1 :])
+            edits.update((before + after, before + letter + after))
+    return rf"\A{re.escape(leading_names)} (?:{'|'.join(sorted(edits))})\Z"
+
+
+def _eligible_accounts_and_prior_roster(project):
     roster = RosterPlayer.objects.filter(
         workspace_id=project.workspace_id,
         project__workspace_id=project.workspace_id,
         project__deleted_at__isnull=True,
         user_id=OuterRef("pk"),
     )
-    prior = (
-        roster.exclude(project_id=project.pk)
-        .filter(status__in=("active", "injured", "inactive", "removed"))
-        .alias(
-            match_name=Lower(
-                Trim(
-                    Func(
-                        "player_name",
-                        Value(r"\s+"),
-                        Value(" "),
-                        Value("g"),
-                        function="regexp_replace",
-                        output_field=CharField(),
-                    )
-                )
-            ),
-            graduation_year=Trim("class_year"),
-        )
-        .filter(match_name=Lower(Value(name)), graduation_year=graduation_year)
+    prior = roster.exclude(project_id=project.pk).filter(
+        status__in=("active", "injured", "inactive", "removed")
     )
     membership = WorkspaceMember.objects.filter(
         workspace_id=project.workspace_id, member_id=OuterRef("pk"), is_active=True, role__in=(1, 5)
@@ -57,40 +50,122 @@ def returning_account_candidates(project, name, graduation_year, *, previous_pro
         User.objects.filter(is_active=True, is_bot=False, email__isnull=False)
         .exclude(email="")
         .filter(
-            Exists(prior),
             Exists(membership),
             ~Exists(roster.filter(project=project)),
             ~Exists(revoked),
             ~Exists(pending_claim),
         )
     )
-    if previous_program_for is not None:
-        permitted_projects = ProjectMember.objects.filter(member=previous_program_for, is_active=True)
-        admin_scope = WorkspaceMember.objects.filter(
-            workspace=project.workspace, member=previous_program_for, is_active=True, role=20
-        )
-        visible_prior = prior.filter(
-            Q(project__network=ProjectNetwork.PUBLIC.value)
-            | Q(project_id__in=permitted_projects.values("project_id"))
-            | Exists(admin_scope)
-        )
-        candidates = candidates.annotate(
-            previous_program=Subquery(visible_prior.order_by("-project__created_at", "pk").values("project__name")[:1])
-        )
-    return candidates
+    return candidates, prior
 
 
-def lock_confirmed_returning_account(project, actor, account_id, *, name, graduation_year, roster_email):
+def _visible_previous_roster(project, prior, actor):
+    permitted_projects = ProjectMember.objects.filter(member=actor, is_active=True)
+    admin_scope = WorkspaceMember.objects.filter(workspace=project.workspace, member=actor, is_active=True, role=20)
+    return prior.filter(
+        Q(project__network=ProjectNetwork.PUBLIC.value)
+        | Q(project_id__in=permitted_projects.values("project_id"))
+        | Exists(admin_scope)
+    ).order_by("-project__created_at", "pk")
+
+
+def returning_account_candidates(project, name, graduation_year, *, previous_program_for=None, include_similar=False):
+    name = " ".join((name or "").split())
+    graduation_year = (graduation_year or "").strip()
+    if not name or not re.fullmatch(r"[0-9]{4}", graduation_year):
+        return User.objects.none()
+
+    # Only previously linked roster records provide evidence of a graduation year.
+    candidates, prior = _eligible_accounts_and_prior_roster(project)
+    prior = prior.alias(
+        match_name=Lower(
+            Trim(
+                Func(
+                    "player_name",
+                    Value(r"\s+"),
+                    Value(" "),
+                    Value("g"),
+                    function="regexp_replace",
+                    output_field=CharField(),
+                )
+            )
+        ),
+        graduation_year=Trim("class_year"),
+    ).filter(graduation_year=graduation_year)
+    exact_name = Q(match_name=Lower(Value(name)))
+    exact_prior = prior.filter(exact_name)
+    if previous_program_for is None:
+        return candidates.filter(Exists(exact_prior))
+
+    visible_prior = _visible_previous_roster(project, prior, previous_program_for)
+    visible_exact = visible_prior.filter(exact_name)
+    if not include_similar:
+        return candidates.filter(Exists(exact_prior)).annotate(
+            previous_program=Subquery(visible_exact.values("project__name")[:1])
+        )
+
+    pattern = _similar_name_pattern(name)
+    visible_similar = visible_prior.filter(match_name__iregex=pattern) if pattern else prior.none()
+    return candidates.filter(Exists(exact_prior) | Exists(visible_similar)).annotate(
+        match_type=Case(When(Exists(exact_prior), then=Value("exact")), default=Value("similar")),
+        player_name=Case(
+            When(match_type="exact", then=Coalesce(Subquery(visible_exact.values("player_name")[:1]), Value(name))),
+            default=Subquery(visible_similar.values("player_name")[:1]),
+        ),
+        previous_program=Case(
+            When(match_type="exact", then=Subquery(visible_exact.values("project__name")[:1])),
+            default=Subquery(visible_similar.values("project__name")[:1]),
+        ),
+    )
+
+
+def returning_account_email_candidates(project, login_email, actor):
+    candidates, prior = _eligible_accounts_and_prior_roster(project)
+    visible_prior = _visible_previous_roster(project, prior, actor)
+    existing_contact = RosterPlayer.objects.filter(project=project, email__iexact=login_email)
+    held_link = RosterEvent.objects.filter(
+        project=project,
+        action="account_link_revoked",
+        previous_account_id=OuterRef("pk"),
+        roster_player__account_link_held=True,
+        roster_player__deleted_at__isnull=True,
+    )
+    return candidates.filter(
+        Exists(visible_prior), ~Exists(existing_contact), ~Exists(held_link), email__iexact=login_email
+    ).annotate(
+        player_name=Subquery(visible_prior.values("player_name")[:1]),
+        previous_program=Subquery(visible_prior.values("project__name")[:1]),
+        match_type=Value("email"),
+    )
+
+
+def lock_confirmed_returning_account(
+    project, actor, account_id, *, name, graduation_year, roster_email, match_type=None
+):
     """The caller holds the workspace and project locks for the roster save."""
     if not can_manage_registration(actor, project):
         raise PermissionDenied("Roster and workspace invitation permissions are required.")
 
-    candidates = returning_account_candidates(project, name, graduation_year).filter(pk=account_id)
-    account = candidates.select_for_update(of=("self",)).first()
-    if account is None or not candidates.exists():
-        raise ValidationError(
-            {"existing_account_id": "No longer a match. Check the name and graduation year, then retry."}
+    require_similar = match_type == "similar"
+    if match_type == "email":
+        if not roster_email:
+            raise ValidationError({"email": "Enter the selected account's login email."})
+        candidates = returning_account_email_candidates(project, roster_email, actor)
+    else:
+        candidates = returning_account_candidates(
+            project,
+            name,
+            graduation_year,
+            previous_program_for=actor if require_similar else None,
+            include_similar=require_similar,
         )
+    candidates = candidates.filter(pk=account_id)
+    account = candidates.select_for_update(of=("self",)).first()
+    if account is not None and require_similar:
+        candidates = candidates.filter(match_type="similar")
+    if account is None or not candidates.exists():
+        match_fields = "login email" if match_type == "email" else "name and graduation year"
+        raise ValidationError({"existing_account_id": f"No longer a match. Check the {match_fields}, then retry."})
     if roster_email and roster_email.casefold() != account.email.strip().casefold():
         raise ValidationError({"email": "Use the selected account's email or leave the roster email blank."})
     return account

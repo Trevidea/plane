@@ -12,7 +12,8 @@ from freezegun import freeze_time
 from rest_framework.test import APIClient
 
 from plane.db.models import (
-    Issue, PlayerRegistrationSession, Project, ProjectMember, RosterPlayer, State, User, Workspace, WorkspaceMember,
+    Issue, PlayerRegistrationRequest, PlayerRegistrationSession, Project, ProjectMember, RosterPlayer, State, User,
+    Workspace, WorkspaceMember,
 )
 
 
@@ -647,6 +648,44 @@ class PlayerRegistrationTests(TestCase):
         self.assertEqual(status(), "pending")
         self.approve(RosterPlayer.objects.get(project=self.project))
         self.assertEqual(status(), "member")
+
+    def test_authenticated_preview_reports_roster_removal_without_reopening_registration(self):
+        user = self.existing()
+        WorkspaceMember.objects.create(workspace=self.workspace, member=user, role=1)
+        membership = ProjectMember.objects.create(project=self.project, member=user, role=1)
+        player = RosterPlayer.objects.create(project=self.project, user=user, player_name="Alex Player", jersey_number="7")
+        ticket = self.generate()
+        payload = {"token": ticket["token"]}
+        preview_url = "/api/player/registration/preview/"
+        self.public.force_login(user)
+        self.assertEqual(self.public.post(preview_url, payload, format="json").json()["enrollment_status"], "member")
+        RosterPlayer.objects.filter(pk=player.pk).update(status="inactive")
+        self.assertEqual(self.public.post(preview_url, payload, format="json").json()["enrollment_status"], "inactive")
+        roster_url = self.management_url.removesuffix("registration/")
+        self.assertEqual(self.client.delete(f"{roster_url}{player.pk}/").status_code, 200)
+        preview = self.public.post(preview_url, payload, format="json")
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(preview.json()["enrollment_status"], "removed")
+        self.assertNotIn("roster_candidates", preview.json())
+        self.assertNotIn("enrollment_status", APIClient().post(preview_url, payload, format="json").json())
+        response = self.accept(ticket, mode="join")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["code"], "registration_access_unavailable")
+        membership.refresh_from_db()
+        self.assertFalse(membership.is_active)
+        self.assertFalse(PlayerRegistrationRequest.objects.filter(project=self.project, user=user).exists())
+
+    def test_authenticated_preview_reports_unavailable_for_revoked_program_membership(self):
+        user = self.existing()
+        WorkspaceMember.objects.create(workspace=self.workspace, member=user, role=1)
+        ProjectMember.objects.create(project=self.project, member=user, role=1, is_active=False)
+        self.public.force_login(user)
+        response = self.public.post(
+            "/api/player/registration/preview/", {"token": self.generate()["token"]}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["enrollment_status"], "unavailable")
+        self.assertNotIn("roster_candidates", response.json())
 
     def test_first_program_join_requires_full_name_without_changing_account_profile(self):
         user = self.existing()
