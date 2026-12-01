@@ -16,6 +16,8 @@ class PlayerAvatarTests(TestCase):
         self.url = "/api/assets/v2/user-assets/"
         storage = self.enterContext(patch("plane.app.views.asset.v2.S3Storage"))
         storage.return_value.generate_presigned_post.return_value = {"url":"https://storage.fixture.test/bucket", "fields":{"key":"photo.jpg"}}
+        self.photo_url = "https://storage.fixture.test/saved-photo.jpg"
+        storage.return_value.generate_presigned_url.return_value = self.photo_url
         self.enterContext(patch("plane.app.views.asset.v2.invalidate_cache_directly"))
         self.enterContext(patch("plane.app.views.asset.v2.get_asset_object_metadata.delay"))
 
@@ -28,6 +30,21 @@ class PlayerAvatarTests(TestCase):
         self.assertEqual(response.status_code, 204, response.data)
         self.user.refresh_from_db()
         self.assertEqual(self.user.avatar_asset_id, asset.pk)
+
+        profile = self.client.get("/api/users/me/")
+        self.assertEqual(profile.status_code, 200)
+        avatar = profile.json()["avatar_url"]
+        self.assertEqual(avatar, self.user.avatar_asset.asset_url)
+        self.assertRedirects(self.client.get(avatar), self.photo_url, fetch_redirect_response=False)
+
+    def test_static_image_endpoint_still_excludes_unfinished_uploads_and_private_files(self):
+        waiting = FileAsset.objects.create(user=self.user, entity_type="USER_AVATAR", asset="waiting.jpg")
+        attachment = FileAsset.objects.create(
+            user=self.user, entity_type="ISSUE_ATTACHMENT", asset="attachment.jpg", is_uploaded=True
+        )
+
+        self.assertEqual(self.client.get(waiting.asset_url).status_code, 404)
+        self.assertEqual(self.client.get(f"/api/assets/v2/static/{attachment.pk}/").status_code, 400)
 
     def test_new_account_can_add_photo_before_any_workspace_approval(self):
         WorkspaceMember.objects.filter(member=self.user).delete()

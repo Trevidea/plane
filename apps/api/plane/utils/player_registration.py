@@ -47,6 +47,10 @@ class RegistrationAccountExists(InvalidRegistration):
     pass
 
 
+class RegistrationAccessUnavailable(InvalidRegistration):
+    pass
+
+
 class InvalidRegistrationToken(InvalidRegistration):
     pass
 
@@ -112,6 +116,26 @@ def can_manage_registration(user, project):
     )
 
 
+def _membership_revoked(membership, model, **scope):
+    if membership is not None:
+        return not membership.is_active
+    return model.all_objects.filter(**scope, deleted_at__isnull=False).exists()
+
+
+def _join_block_status(session, user, player, workspace_member, program_member):
+    if player and player.status in ("removed", "inactive"):
+        return player.status
+    if not user.is_active or user.is_bot or (
+        player and (player.status not in ("active", "injured") or workspace_member is None or program_member is None)
+    ):
+        return "unavailable"
+    if _membership_revoked(workspace_member, WorkspaceMember, workspace=session.workspace, member=user) or (
+        _membership_revoked(program_member, ProjectMember, project=session.project, member=user)
+    ):
+        return "unavailable"
+    return None
+
+
 def session_details(session, *, include_ticket=False, user=None, roster_offset=0, roster_search=""):
     details = {
         "workspace_name": session.workspace.name,
@@ -119,13 +143,21 @@ def session_details(session, *, include_ticket=False, user=None, roster_offset=0
         "expires_at": session.expires_at.isoformat(),
     }
     if user is not None and user.is_authenticated:
-        linked = RosterPlayer.objects.filter(project=session.project, user=user).exists()
-        pending = PlayerRegistrationRequest.objects.filter(
+        player = RosterPlayer.objects.filter(project=session.project, user=user).first()
+        workspace_member = WorkspaceMember.objects.filter(workspace=session.workspace, member=user).first()
+        program_member = ProjectMember.objects.filter(project=session.project, member=user).first()
+        blocked_status = _join_block_status(session, user, player, workspace_member, program_member)
+        if blocked_status:
+            details["enrollment_status"] = blocked_status
+        elif player:
+            details["enrollment_status"] = "member"
+        elif PlayerRegistrationRequest.objects.filter(
             project=session.project, user=user, approved_at__isnull=True, roster_player__deleted_at__isnull=True,
             roster_player__account_link_held=False,
-        ).exists()
-        details["enrollment_status"] = "member" if linked else "pending" if pending else "new"
-        if not linked and not pending and user.is_active and not user.is_bot:
+        ).exists():
+            details["enrollment_status"] = "pending"
+        else:
+            details["enrollment_status"] = "new"
             claimed = PlayerRegistrationRequest.objects.filter(roster_player_id=OuterRef("pk"))
             candidates = (
                 RosterPlayer.objects.filter(
@@ -282,29 +314,14 @@ def accept_registration(request, *, token, name, email, password, mode, roster_p
 
     workspace_member = WorkspaceMember.objects.filter(workspace=session.workspace, member=user).first()
     program_member = ProjectMember.objects.filter(project=session.project, member=user).first()
-    if (workspace_member and not workspace_member.is_active) or (program_member and not program_member.is_active):
-        raise InvalidRegistration()
-    if (
-        workspace_member is None
-        and WorkspaceMember.all_objects.filter(
-            workspace=session.workspace, member=user, deleted_at__isnull=False
-        ).exists()
-    ):
-        raise InvalidRegistration()
-    if (
-        program_member is None
-        and ProjectMember.all_objects.filter(project=session.project, member=user, deleted_at__isnull=False).exists()
-    ):
-        raise InvalidRegistration()
     player = RosterPlayer.objects.filter(project=session.project, user=user).first()
-    if player and player.status not in ("active", "injured"):
+    if _join_block_status(session, user, player, workspace_member, program_member):
+        if current:
+            raise RegistrationAccessUnavailable()
         raise InvalidRegistration()
     if player:
         # Already-approved registrations retain their existing memberships and link.
-        if (
-            workspace_member is None or program_member is None
-            or (roster_player_id and str(player.pk) != str(roster_player_id))
-        ):
+        if roster_player_id and str(player.pk) != str(roster_player_id):
             raise InvalidRegistration()
         request._roster_registration_state = "linked"
     elif PlayerRegistrationRequest.objects.filter(

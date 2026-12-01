@@ -34,7 +34,8 @@ class TestUserPlaneContent:
         assert row["jersey_number"] == "7"
         assert row["height"] == "6ft"
         assert row["weight"] == "190 lbs"
-        assert not set(row) & {"email", "account_email", "account_status", "user", "notes", "status"}
+        assert row["status"] == "active"
+        assert not set(row) & {"email", "account_email", "account_status", "user", "notes"}
 
     def test_shared_issue_detail_sanitizes_recipient_progress(self, session_client, workspace, user_program):
         issue = Issue.objects.create(

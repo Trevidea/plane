@@ -43,6 +43,11 @@ urlpatterns = [
         name="project-roster-events",
     ),
     path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/roster/events/<uuid:pk>/restore/",
+        RosterPlayerViewSet.as_view({"post": "restore"}),
+        name="project-roster-restore",
+    ),
+    path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/roster/account-matches/",
         RosterPlayerViewSet.as_view({"post": "account_matches"}),
         name="project-roster-account-matches",

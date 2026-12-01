@@ -16,6 +16,7 @@ import type {
   TRosterPlayerStatus,
 } from "@plane/types";
 import { useUserPermissions } from "@/hooks/store/user";
+import type { TRosterAccountMatchType } from "@/services/roster.service";
 import { RosterService } from "@/services/roster.service";
 import { isPendingPlayer } from "../utils/roster-presentation";
 import { canDeleteRosterPlayer, getUniqueRosterValues } from "../utils/roster.utils";
@@ -30,6 +31,12 @@ export type TRosterFormState = {
   class_year: string;
   status: TRosterPlayerStatus;
   notes: string;
+};
+
+type TRosterSaveOptions = {
+  keepOpen?: boolean;
+  existingAccountId?: string;
+  existingAccountMatchType?: TRosterAccountMatchType;
 };
 
 type TRosterImportOutcome =
@@ -87,6 +94,7 @@ type TRosterContext = {
   isLoadingEvents: boolean;
   eventsError: string | null;
   refetchEvents: () => Promise<void>;
+  restorePlayer: (removalEventId: string) => Promise<boolean>;
   accountDeletionTarget: TAccountDeletionTarget | null;
   openDeleteAccountModal: (target: TAccountDeletionTarget) => void;
   closeDeleteAccountModal: () => void;
@@ -143,10 +151,7 @@ type TRosterContext = {
   closeDeletePlayerModal: () => void;
   openBulkDeleteModal: () => void;
   closeBulkDeleteModal: () => void;
-  submitPlayer: (
-    payload: TRosterFormState,
-    options?: { keepOpen?: boolean; existingAccountId?: string }
-  ) => Promise<boolean>;
+  submitPlayer: (payload: TRosterFormState, options?: TRosterSaveOptions) => Promise<boolean>;
   deletePlayer: () => Promise<void>;
   deleteSelectedPlayers: () => Promise<void>;
   importPlayers: (players: TRosterImportRow[], importId: string, retry?: boolean) => Promise<TRosterImportOutcome>;
@@ -607,10 +612,7 @@ export const RosterProvider = ({ children }: { children: ReactNode }) => {
     setSubGroupBy(value === groupBy ? "none" : value);
   };
 
-  const submitPlayer = async (
-    payload: TRosterFormState,
-    options?: { keepOpen?: boolean; existingAccountId?: string }
-  ) => {
+  const submitPlayer = async (payload: TRosterFormState, options?: TRosterSaveOptions) => {
     if (!canManage || isSubmitting || !["active", "inactive"].includes(payload.status)) return false;
     if (
       editingPlayer?.registration_status === "pending" ||
@@ -643,7 +645,14 @@ export const RosterProvider = ({ children }: { children: ReactNode }) => {
           projectId,
           {
             ...normalizePayload(payload),
-            ...(options?.existingAccountId ? { existing_account_id: options.existingAccountId } : {}),
+            ...(options?.existingAccountId
+              ? {
+                  existing_account_id: options.existingAccountId,
+                  ...(options.existingAccountMatchType && options.existingAccountMatchType !== "exact"
+                    ? { existing_account_match_type: options.existingAccountMatchType }
+                    : {}),
+                }
+              : {}),
           },
           observed.headers
         );
@@ -747,6 +756,30 @@ export const RosterProvider = ({ children }: { children: ReactNode }) => {
         type: TOAST_TYPE.ERROR,
         title: "Could not delete account",
         message: getErrorMessage(error, "Please try again."),
+      });
+      return false;
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const restorePlayer = async (removalEventId: string) => {
+    if (!canManage || isSubmitting) return false;
+    setIsSubmitting(true);
+    try {
+      await rosterService.restoreRosterPlayer(workspaceSlug, projectId, removalEventId);
+      await Promise.all([refetchRoster(), refetchEvents()]);
+      setToast({
+        type: TOAST_TYPE.SUCCESS,
+        title: "Player restored",
+        message: "The player is back on the active roster.",
+      });
+      return true;
+    } catch (error) {
+      setToast({
+        type: TOAST_TYPE.ERROR,
+        title: "Could not restore player",
+        message: getErrorMessage(error, "Refresh the event log and try again."),
       });
       return false;
     } finally {
@@ -899,6 +932,7 @@ export const RosterProvider = ({ children }: { children: ReactNode }) => {
         isLoadingEvents,
         eventsError,
         refetchEvents,
+        restorePlayer,
         accountDeletionTarget,
         openDeleteAccountModal,
         closeDeleteAccountModal,

@@ -42,14 +42,16 @@ def returning(program, email, *, name=NAME, year=YEAR, role=1, jersey=None):
     return user, row
 
 
-def lookup(client, root, name=NAME, year=YEAR):
-    return client.post(root + "account-matches/", {"player_name": name, "graduation_year": year}, format="json")
+def lookup(client, root, name=NAME, year=YEAR, **options):
+    return client.post(
+        root + "account-matches/", {"player_name": name, "graduation_year": year, **options}, format="json"
+    )
 
 
-def add(client, root, user, *, year=YEAR, email=""):
+def add(client, root, user, *, name=NAME, year=YEAR, email="", **options):
     return client.post(
         root,
-        {"player_name": NAME, "class_year": year, "existing_account_id": str(user.pk), "email": email},
+        {"player_name": name, "class_year": year, "existing_account_id": str(user.pk), "email": email, **options},
         format="json",
     )
 
@@ -115,6 +117,203 @@ def test_scope_year_and_ambiguity_do_not_link_automatically(session_client, prog
     assert add(session_client, root, first, email=second.email).status_code == 400
     assert not RosterPlayer.objects.filter(project=target).exists()
     assert add(session_client, root, second, email=second.email).status_code == 201
+
+
+@pytest.mark.django_db
+def test_add_match_returns_exact_first_and_visible_original_roster_names(session_client, programs):
+    prior, target, root = programs
+    exact, exact_roster = returning(prior, "z@example.test", name="Noah J. CARTER", year="2028")
+    similar, similar_roster = returning(prior, "a@example.test", name="Noah J. Cartier", year="2028")
+    returning(prior, "other-year@example.test", name="Noah J. Cartier", year="2027")
+    returning(prior, "other-middle@example.test", name="Noah Jx Cartier", year="2028")
+    returning(prior, "two-edits@example.test", name="Noah J. Carnerz", year="2028")
+
+    response = lookup(session_client, root, name="noah  j. carter", year="2028", include_similar=True)
+    assert response.status_code == 200, response.data
+    assert response.json() == {
+        "results": [
+            {
+                "id": str(exact.pk),
+                "email": exact.email,
+                "player_name": exact_roster.player_name,
+                "previous_program": prior.name,
+                "match_type": "exact",
+            },
+            {
+                "id": str(similar.pk),
+                "email": similar.email,
+                "player_name": similar_roster.player_name,
+                "previous_program": prior.name,
+                "match_type": "similar",
+            },
+        ],
+        "has_more": False,
+    }
+    legacy = lookup(session_client, root, name="Noah J. Carter", year="2028", include_similar=False)
+    assert legacy.json() == {"results": [{"id": str(exact.pk), "email": exact.email}], "has_more": False}
+    assert not RosterPlayer.objects.filter(project=target).exists()
+
+
+@pytest.mark.django_db
+def test_add_match_hides_private_prior_names_and_revalidates_access_at_save(programs):
+    prior, target, root = programs
+    prior.network = 0
+    prior.save(update_fields=["network"])
+    exact, _ = returning(prior, "exact@example.test", name="JORDAN LEE")
+    similar, _ = returning(prior, "similar@example.test", name="Jordan Leed")
+    coach = User.objects.create(username="other-coach", email="coach@example.test")
+    WorkspaceMember.objects.create(workspace=target.workspace, member=coach, role=15)
+    ProjectMember.objects.create(project=target, member=coach, role=15)
+    client = APIClient()
+    client.force_authenticate(coach)
+
+    response = lookup(client, root, include_similar=True)
+    assert response.status_code == 200, response.data
+    assert response.json()["results"] == [
+        {
+            "id": str(exact.pk),
+            "email": exact.email,
+            "player_name": NAME,
+            "previous_program": None,
+            "match_type": "exact",
+        },
+    ]
+    access = ProjectMember.objects.create(project=prior, member=coach, role=15)
+    response = lookup(client, root, include_similar=True)
+    assert response.json()["results"][1] == {
+        "id": str(similar.pk),
+        "email": similar.email,
+        "player_name": "Jordan Leed",
+        "previous_program": prior.name,
+        "match_type": "similar",
+    }
+    access.is_active = False
+    access.save(update_fields=["is_active"])
+    denied = add(client, root, similar, existing_account_match_type="similar")
+    assert denied.status_code == 400
+    assert not RosterPlayer.objects.filter(project=target).exists()
+
+
+@pytest.mark.django_db
+def test_similar_account_requires_explicit_single_add_confirmation(session_client, programs):
+    prior, target, root = programs
+    account, _ = returning(prior, "similar@example.test", name="Noah Carter", year="2028")
+    row = {"player_name": "Noah Cartel", "class_year": "2028", "existing_account_id": str(account.pk)}
+    match_type = {"existing_account_match_type": "similar"}
+
+    assert session_client.post(root, row, format="json").status_code == 400
+    assert session_client.post(root, {**row, "existing_account_match_type": "exact"}, format="json").status_code == 400
+    assert session_client.post(root, {**row, **match_type, "class_year": "2027"}, format="json").status_code == 400
+    assert add(session_client, root, account, name="Liam Cartel", year="2028", **match_type).status_code == 400
+    assert add(session_client, root, account, name="Noah Carter", year="2028", **match_type).status_code == 400
+    no_account = {"player_name": "Noah Cartel", "class_year": "2028", **match_type}
+    assert session_client.post(root, no_account, format="json").status_code == 400
+    assert session_client.post(root + "import/", {"players": [{**row, **match_type}]}, format="json").status_code == 400
+    assert not RosterPlayer.objects.filter(project=target).exists()
+
+    created = session_client.post(root, {**row, **match_type}, format="json")
+    assert created.status_code == 201, created.data
+    assert "existing_account_match_type" not in created.data
+    assert RosterPlayer.objects.get(project=target, user=account).player_name == "Noah Cartel"
+
+
+@pytest.mark.django_db
+def test_add_account_by_login_email_supports_a_class_label(session_client, programs):
+    prior, target, root = programs
+    account, old_row = returning(prior, "returning@example.test", name="Jordan Lee", year="Sophomore")
+    old_row.email = "contact@example.test"
+    old_row.save(update_fields=["email"])
+    email_lookup = {"login_email": " Returning@Example.Test "}
+    result = session_client.post(root + "account-matches/", email_lookup, format="json")
+    assert result.status_code == 200, result.data
+    assert result.json() == {
+        "results": [
+            {
+                "id": str(account.pk),
+                "email": account.email,
+                "player_name": old_row.player_name,
+                "previous_program": prior.name,
+                "match_type": "email",
+            }
+        ],
+        "has_more": False,
+    }
+    assert "no-store" in result.headers["Cache-Control"]
+    assert lookup(session_client, root, year="Junior", **email_lookup).json() == result.json()
+    assert session_client.post(root + "account-matches/", {"login_email": "invalid"}, format="json").status_code == 400
+    assert lookup(session_client, root, login_email=old_row.email).json()["results"] == []
+
+    row = {"player_name": "Jordan Lee Jr.", "class_year": "Junior", "existing_account_id": str(account.pk)}
+    selection = {**row, "existing_account_match_type": "email"}
+    assert session_client.post(root, {**row, "email": account.email}, format="json").status_code == 400
+    assert session_client.post(root, selection, format="json").status_code == 400
+    assert session_client.post(root, {**selection, "email": old_row.email}, format="json").status_code == 400
+    assert session_client.post(
+        root + "import/", {"players": [{**selection, "email": account.email}]}, format="json"
+    ).status_code == 400
+    assert not RosterPlayer.objects.filter(project=target).exists()
+
+    saved = session_client.post(root, {**selection, "email": " Returning@Example.Test "}, format="json")
+    assert saved.status_code == 201, saved.data
+    assert "existing_account_match_type" not in saved.data
+    player = RosterPlayer.objects.get(project=target, user=account)
+    assert (player.player_name, player.class_year, player.email) == ("Jordan Lee Jr.", "Junior", account.email)
+    assert not WorkspaceMemberInvite.objects.filter(workspace=target.workspace).exists()
+    assert lookup(session_client, root, **email_lookup).json()["results"] == []
+
+
+@pytest.mark.django_db
+def test_add_email_match_rechecks_prior_program_visibility_at_confirmation(programs):
+    prior, target, root = programs
+    prior.network = 0
+    prior.save(update_fields=["network"])
+    account, _ = returning(prior, "returning@example.test", year="Junior")
+    coach = User.objects.create(username="other-coach", email="coach@example.test")
+    WorkspaceMember.objects.create(workspace=target.workspace, member=coach, role=15)
+    ProjectMember.objects.create(project=target, member=coach, role=15)
+    client = APIClient()
+    client.force_authenticate(coach)
+
+    assert lookup(client, root, login_email=account.email).json()["results"] == []
+    access = ProjectMember.objects.create(project=prior, member=coach, role=15)
+    assert [match["id"] for match in lookup(client, root, login_email=account.email).json()["results"]] == [
+        str(account.pk)
+    ]
+    access.is_active = False
+    access.save(update_fields=["is_active"])
+    denied = add(client, root, account, year="Junior", email=account.email, existing_account_match_type="email")
+    assert denied.status_code == 400
+    assert not RosterPlayer.objects.filter(project=target).exists()
+
+
+@pytest.mark.django_db
+def test_add_email_match_excludes_target_roster_contacts_and_ineligible_accounts(session_client, programs):
+    prior, target, root = programs
+    pending, _ = returning(prior, "pending@example.test")
+    revoked, _ = returning(prior, "revoked@example.test")
+    contact, _ = returning(prior, "contact@example.test")
+    held, _ = returning(prior, "held@example.test")
+    unlinked = User.objects.create(username="unlinked", email="unlinked@example.test")
+    WorkspaceMember.objects.create(workspace=target.workspace, member=unlinked, role=1)
+    claim = RosterPlayer.objects.create(project=target, player_name=NAME, status="pending")
+    PlayerRegistrationRequest.objects.create(project=target, roster_player=claim, user=pending)
+    ProjectMember.objects.create(project=target, member=revoked, role=1, is_active=False)
+    RosterPlayer.objects.create(project=target, player_name="Already entered", email=contact.email)
+    held_row = RosterPlayer.objects.create(project=target, player_name="Held Player", account_link_held=True)
+    RosterEvent.objects.create(
+        project=target,
+        roster_player=held_row,
+        roster_identity=held_row.pk,
+        player_name=held_row.player_name,
+        previous_account_id=held.pk,
+        action="account_link_revoked",
+        status=held_row.status,
+    )
+
+    for account in (contact, held, pending, revoked, unlinked):
+        found = lookup(session_client, root, login_email=account.email)
+        assert found.status_code == 200
+        assert found.json() == {"results": [], "has_more": False}
 
 
 @pytest.mark.django_db

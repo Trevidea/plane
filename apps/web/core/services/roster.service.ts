@@ -41,8 +41,16 @@ export type RosterAccountDeletionPreview = {
   };
 };
 
+export type TRosterAccountMatchType = "exact" | "similar" | "email";
+
 type TRosterAccountMatches = {
-  results: { id: string; email: string }[];
+  results: {
+    id: string;
+    email: string;
+    player_name?: string;
+    previous_program?: string | null;
+    match_type?: TRosterAccountMatchType;
+  }[];
   has_more: boolean;
 };
 
@@ -213,15 +221,20 @@ export class RosterService extends APIService {
     workspaceSlug: string,
     projectId: string,
     playerName: string,
-    graduationYear: string
+    graduationYear: string,
+    includeSimilar = false,
+    loginEmail?: string
   ): Promise<TRosterAccountMatches> {
     return this.observed("match", (headers) =>
       this.post(
         `/api/workspaces/${workspaceSlug}/projects/${projectId}/roster/account-matches/`,
-        {
-          player_name: playerName,
-          graduation_year: graduationYear,
-        },
+        loginEmail
+          ? { login_email: loginEmail }
+          : {
+              player_name: playerName,
+              graduation_year: graduationYear,
+              ...(includeSimilar ? { include_similar: true } : {}),
+            },
         { headers }
       ).then((response) => response.data)
     );
@@ -244,7 +257,10 @@ export class RosterService extends APIService {
   async createRosterPlayer(
     workspaceSlug: string,
     projectId: string,
-    payload: IRosterPlayerPayload & { existing_account_id?: string },
+    payload: IRosterPlayerPayload & {
+      existing_account_id?: string;
+      existing_account_match_type?: TRosterAccountMatchType;
+    },
     uiHeaders?: Record<string, string>
   ): Promise<IRosterPlayer> {
     return this.observed(
@@ -298,6 +314,17 @@ export class RosterService extends APIService {
     ).catch((error) => {
       throw error?.response?.data;
     });
+  }
+
+  async restoreRosterPlayer(workspaceSlug: string, projectId: string, removalEventId: string): Promise<IRosterPlayer> {
+    return this.post(
+      `/api/workspaces/${workspaceSlug}/projects/${projectId}/roster/events/${removalEventId}/restore/`,
+      {}
+    )
+      .then((response) => response.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
   }
 
   async getRosterEvents(workspaceSlug: string, projectId: string): Promise<IRosterLifecycleEvent[]> {

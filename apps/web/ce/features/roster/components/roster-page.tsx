@@ -249,7 +249,7 @@ const ProgramRosterPage = observer(({ openJoinRequests = false }: { openJoinRequ
           </div>
         )}
         {canManage && detailPlayer && <RosterPlayerDetails player={detailPlayer} onClose={closeDetails} />}
-        <AddPlayerModal />
+        <AddPlayerModal onViewPlayer={setDetailId} />
         <DeletePlayerModal />
         <DeleteAccountModal />
         <ImportRosterModal />

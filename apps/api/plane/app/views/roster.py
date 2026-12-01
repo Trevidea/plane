@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
 # Third party imports
+from django_filters.rest_framework import ChoiceFilter, FilterSet
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
@@ -20,6 +21,7 @@ from plane.app.permissions import ProjectEntityPermission, allow_permission, ROL
 from plane.app.serializers import RosterPlayerImportSerializer, RosterPlayerSerializer
 from plane.app.serializers.roster import RosterImportPayloadSerializer
 from plane.db.models import PlayerRegistrationRequest, Project, RosterImportReceipt, RosterPlayer, Workspace, WorkspaceMember
+from plane.db.models.roster import RosterPlayerStatus
 from plane.utils.roster_invitation_delivery import queue_roster_invitation
 from plane.utils.roster_membership import pending_player_invitations, roster_with_account_status
 from .base import BaseViewSet
@@ -30,8 +32,33 @@ class AccountMatchQuery(serializers.Serializer):
     graduation_year = serializers.RegexField(r"\A[0-9]{4}\Z")
 
 
+class AddAccountMatchQuery(AccountMatchQuery):
+    include_similar = serializers.BooleanField(default=False)
+
+
+class AddAccountEmailMatchQuery(serializers.Serializer):
+    login_email = serializers.EmailField(max_length=254)
+
+
 class ImportMatchQuery(serializers.Serializer):
     rows = AccountMatchQuery(many=True, allow_empty=False, max_length=50)
+
+
+class RosterPlayerFilter(FilterSet):
+    status = ChoiceFilter(choices=RosterPlayerStatus.choices, method="filter_status")
+
+    class Meta:
+        model = RosterPlayer
+        fields = ["position", "status", "class_year"]
+
+    def filter_status(self, queryset, name, value):
+        if not getattr(self.request, "user_readonly_access", False):
+            return queryset.filter(status=value)
+        if value == RosterPlayerStatus.ACTIVE:
+            return queryset.filter(status__in=[RosterPlayerStatus.ACTIVE, RosterPlayerStatus.INJURED])
+        if value == RosterPlayerStatus.INACTIVE:
+            return queryset.filter(status=value)
+        return queryset.none()
 
 
 class RosterPlayerViewSet(BaseViewSet):
@@ -40,7 +67,7 @@ class RosterPlayerViewSet(BaseViewSet):
     permission_classes = [ProjectEntityPermission]
     model = RosterPlayer
     serializer_class = RosterPlayerSerializer
-    filterset_fields = ["position", "status", "class_year"]
+    filterset_class = RosterPlayerFilter
     search_fields = ["player_name", "jersey_number", "position"]
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
@@ -73,17 +100,40 @@ class RosterPlayerViewSet(BaseViewSet):
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def account_matches(self, request, slug, project_id):
         from plane.utils.player_registration import can_manage_registration
-        from plane.utils.roster_account_matching import MATCH_LIMIT, returning_account_candidates
+        from plane.utils.roster_account_matching import (
+            MATCH_LIMIT,
+            returning_account_candidates,
+            returning_account_email_candidates,
+        )
 
         project = get_object_or_404(Project.objects.select_related("workspace"), pk=project_id, workspace__slug=slug)
         if not can_manage_registration(request.user, project):
             raise PermissionDenied("Roster and workspace invitation permissions are required.")
 
-        query = AccountMatchQuery(data=request.data)
-        query.is_valid(raise_exception=True)
-        values = query.validated_data
-        candidates = returning_account_candidates(project, values["player_name"], values["graduation_year"])
-        rows = list(candidates.order_by("email", "id").values("id", "email")[: MATCH_LIMIT + 1])
+        if isinstance(request.data, Mapping) and "login_email" in request.data:
+            query = AddAccountEmailMatchQuery(data=request.data)
+            query.is_valid(raise_exception=True)
+            candidates = returning_account_email_candidates(project, query.validated_data["login_email"], request.user)
+            include_details = True
+        else:
+            query = AddAccountMatchQuery(data=request.data)
+            query.is_valid(raise_exception=True)
+            values = query.validated_data
+            include_details = values["include_similar"]
+            candidates = returning_account_candidates(
+                project,
+                values["player_name"],
+                values["graduation_year"],
+                previous_program_for=request.user if include_details else None,
+                include_similar=include_details,
+            )
+        if include_details:
+            candidates = candidates.order_by("match_type", "email", "id").values(
+                "id", "email", "player_name", "previous_program", "match_type"
+            )
+        else:
+            candidates = candidates.order_by("email", "id").values("id", "email")
+        rows = list(candidates[: MATCH_LIMIT + 1])
         return Response(
             {"results": rows[:MATCH_LIMIT], "has_more": len(rows) > MATCH_LIMIT},
             headers={"Cache-Control": "private, no-store"},
@@ -197,6 +247,10 @@ class RosterPlayerViewSet(BaseViewSet):
 
         if self.action != "events":
             queryset = queryset.exclude(status="removed")
+        if getattr(self.request, "user_readonly_access", False):
+            queryset = queryset.filter(
+                status__in=[RosterPlayerStatus.ACTIVE, RosterPlayerStatus.INJURED, RosterPlayerStatus.INACTIVE]
+            )
         return roster_with_account_status(queryset).order_by(
             RosterPlayer.jersey_number_ordering(), "player_name", "created_at"
         )
@@ -314,12 +368,22 @@ class RosterPlayerViewSet(BaseViewSet):
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def events(self, request, slug, project_id):
         from plane.db.models import RosterEvent
+        from plane.utils.player_registration import can_manage_registration
+        from plane.utils.roster_lifecycle import can_restore_roster_removal
 
-        rows = RosterEvent.objects.filter(workspace__slug=slug, project_id=project_id).select_related(
+        project = get_object_or_404(Project.objects.select_related("workspace"), pk=project_id, workspace__slug=slug)
+        can_manage = can_manage_registration(request.user, project)
+        rows = RosterEvent.objects.filter(project=project, workspace=project.workspace).select_related(
             "actor", "roster_player"
         )[:100]
-        return Response(
-            [
+        data = []
+        seen = set()
+        for row in rows:
+            can_restore = (
+                can_manage and row.roster_identity not in seen and can_restore_roster_removal(row, row.roster_player)
+            )
+            seen.add(row.roster_identity)
+            data.append(
                 {
                     "id": str(row.id),
                     "roster_identity": str(row.roster_identity),
@@ -331,9 +395,19 @@ class RosterPlayerViewSet(BaseViewSet):
                     "created_at": row.created_at,
                     "actor_name": row.actor.display_name if row.actor else "Former user",
                     "has_account": bool(row.roster_player_id and row.roster_player.user_id),
+                    "can_restore": can_restore,
                 }
-                for row in rows
-            ],
+            )
+        return Response(data, headers={"Cache-Control": "private, no-store"})
+
+    @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    def restore(self, request, slug, project_id, pk):
+        from plane.utils.roster_lifecycle import restore_removed_player
+
+        project = get_object_or_404(Project.objects.all(), pk=project_id, workspace__slug=slug)
+        player = restore_removed_player(project, pk, request.user)
+        return Response(
+            self.get_serializer(player).data,
             headers={"Cache-Control": "private, no-store"},
         )
 
