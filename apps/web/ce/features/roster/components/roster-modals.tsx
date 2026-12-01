@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { isAxiosError } from "axios";
 import { observer } from "mobx-react";
 import useSWR from "swr";
 import { Trash2 } from "lucide-react";
@@ -63,6 +64,14 @@ function AccountDeletionPreview({ id, name }: { id: string; name: string }) {
   );
   const result = preview.data;
   const impact = result?.impact;
+  const response = isAxiosError<unknown>(preview.error) ? preview.error.response : undefined;
+  const blocked = response !== undefined && [400, 403, 404].includes(response.status);
+  const body = blocked ? response.data : undefined;
+  const detail = body && typeof body === "object" && "detail" in body ? body.detail : undefined;
+  const errorMessage =
+    (typeof detail === "string" && detail) ||
+    (Array.isArray(body) && body.find((message) => typeof message === "string" && message.trim())) ||
+    "The deletion preview could not be loaded.";
   const acknowledged = Boolean(result?.confirmation && result.confirmation === reviewed);
   const canConfirm = Boolean(
     result?.enabled && result.confirmation && acknowledged && !preview.isValidating && !preview.error
@@ -84,9 +93,7 @@ function AccountDeletionPreview({ id, name }: { id: string; name: string }) {
         )}
         {preview.error && (
           <p role="alert" className="text-sm text-red-500">
-            {typeof preview.error.response?.data?.detail === "string"
-              ? preview.error.response.data.detail
-              : "The deletion preview could not be loaded."}
+            {errorMessage}
           </p>
         )}
         {!preview.error && impact && (
@@ -154,19 +161,21 @@ function AccountDeletionPreview({ id, name }: { id: string; name: string }) {
         <Button type="button" size="sm" variant="neutral-primary" disabled={isSubmitting} onClick={close}>
           Cancel
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="neutral-primary"
-          disabled={isSubmitting || preview.isValidating}
-          onClick={() => {
-            setReviewed(null);
-            void preview.mutate();
-          }}
-        >
-          Refresh preview
-        </Button>
-        {result?.enabled && (
+        {!blocked && (
+          <Button
+            type="button"
+            size="sm"
+            variant="neutral-primary"
+            disabled={isSubmitting || preview.isValidating}
+            onClick={() => {
+              setReviewed(null);
+              void preview.mutate();
+            }}
+          >
+            Refresh preview
+          </Button>
+        )}
+        {result?.enabled && !preview.error && (
           <Button
             type="button"
             size="sm"

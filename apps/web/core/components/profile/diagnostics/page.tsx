@@ -73,7 +73,7 @@ function FindingsAndSchedule({ data, now }: { data: DiagnosticsOverview; now: nu
                 </li>
               ))}
             </ul>
-            {!latest.customer_summary!.actions.length ? (
+            {!latest.customer_summary!.actions.length && latest.kind !== "workspace-daily" ? (
               <p className="mt-4 flex items-center gap-2 text-sm text-custom-text-200">
                 <CheckCircle2 className="size-4 text-emerald-500" aria-hidden="true" />
                 No corrective actions in this report.
@@ -87,7 +87,7 @@ function FindingsAndSchedule({ data, now }: { data: DiagnosticsOverview; now: nu
       <div className="min-w-0 lg:border-l lg:border-custom-border-100 lg:pl-8">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           <CalendarClock className="size-4 text-custom-text-300" aria-hidden="true" />
-          Scheduled analysis
+          {data.automation.workspace_daily_enabled ? "Daily workspace summary" : "Scheduled analysis"}
         </h2>
         <dl className="mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-x-3 gap-y-4 text-xs">
           <dt className="text-custom-text-300">State</dt>
@@ -100,7 +100,9 @@ function FindingsAndSchedule({ data, now }: { data: DiagnosticsOverview; now: nu
               ? `${data.automation.daily_at} ${data.automation.timezone || ""}`
               : "Not configured"}
           </dd>
-          <dt className="text-custom-text-300">Last completed</dt>
+          <dt className="text-custom-text-300">
+            {data.automation.workspace_daily_enabled ? "Last daily summary" : "Last completed"}
+          </dt>
           <dd className="break-words">
             {data.automation.last_completed_at
               ? `${formatDate(data.automation.last_completed_at)} UTC`

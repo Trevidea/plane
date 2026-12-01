@@ -28,7 +28,7 @@ export function AnalysisHistory({ runs, exportUrl }: { runs: DiagnosticsRun[]; e
     return (
       <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 text-sm text-custom-text-300">
         <FileClock className="size-8" aria-hidden="true" />
-        <p>No retained analyses yet.</p>
+        <p>No workspace analyses yet.</p>
       </div>
     );
   return (
@@ -71,7 +71,9 @@ export function AnalysisHistory({ runs, exportUrl }: { runs: DiagnosticsRun[]; e
                 </td>
                 <th scope="row" className="px-3 py-4 font-normal">
                   <span className="block whitespace-nowrap">{formatDate(run.updated_at)}</span>
-                  <span className="mt-1 block text-xs capitalize text-custom-text-300">{label(run.kind)}</span>
+                  <span className="mt-1 block text-xs capitalize text-custom-text-300">
+                    {run.kind === "workspace-daily" ? "Daily workspace summary" : label(run.kind)}
+                  </span>
                 </th>
                 <td className="px-3 py-4">
                   <StateBadge value={run.status} />

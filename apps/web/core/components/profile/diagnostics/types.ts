@@ -85,6 +85,7 @@ export type DiagnosticsOverview = {
     status: string;
     daily_at?: string;
     timezone?: string;
+    workspace_daily_enabled?: boolean;
     pending_runs: number;
     overdue: boolean;
     last_completed_at: string | null;

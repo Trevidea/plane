@@ -111,7 +111,7 @@ export class WorkspaceService { async fetchWorkspaceMembers(){return [{id:'membe
 export class RosterService {
  async createRosterPlayer(w,p,payload){window.requests.push(['create',payload]);if(window.failCreate)throw {error:'Fixture save failure'};const row={...payload,id:'created-'+roster.length,program_id:p,user:payload.existing_account_id??null,created_at:'2026-11-18',updated_at:'2026-11-18'};roster.push(row);return structuredClone(row)}
  async getRoster(){return structuredClone(roster)}
- async previewPlayerAccountDeletion(){const enabled=!!window.allowDelete;return {enabled, confirmation:enabled?'reviewed-batch':null, impact:{workspace_memberships:1,program_memberships:2,personal_cards:3,shared_cards:4,roster_entries:5,profile_images:1,private_messages:2,private_attachments:0,activity_progress:0,join_records:1}}}
+ async previewPlayerAccountDeletion(){if(window.previewError)throw window.previewError;const enabled=!!window.allowDelete;return {enabled, confirmation:enabled?'reviewed-batch':null, impact:{workspace_memberships:1,program_memberships:2,personal_cards:3,shared_cards:4,roster_entries:5,profile_images:1,private_messages:2,private_attachments:0,activity_progress:0,join_records:1}}}
  async getRosterEvents(){if(window.failEvents)throw {error:'Fixture history failure'}; return structuredClone(events)}
  async updateRosterPlayer(w,p,id,payload){window.requests.push(['patch',id,payload]); if(window.failStatus)throw {error:'Fixture status failure'};const row=roster.find(r=>r.id===id);Object.assign(row,payload);if(payload.status==='inactive')row.jersey_number=null;return structuredClone(row)}
  async deleteRosterPlayer(w,p,id){window.requests.push(['remove',id]);const row=roster.find(r=>r.id===id);roster=roster.filter(r=>r.id!==id);events.unshift({id:'event-'+id,roster_identity:id,player_name:row.player_name,jersey_number:row.jersey_number,action:'removed',previous_status:row.status,status:'removed',created_at:'2026-11-18',actor_name:'Coach',has_account:!!row.user})}
@@ -379,8 +379,24 @@ try {
   await page.getByRole("button", { name: "Become admin fixture", exact: true }).click();
   await page.getByRole("tab", { name: "Event log", exact: true }).click();
   const previewButton = row("Former Athlete").getByRole("button", { name: "Preview account deletion", exact: true });
-  await previewButton.click();
   const deletion = page.getByRole("dialog").filter({ hasText: "Account deletion preview" });
+  const blockedMessage = "Staff and administrator accounts cannot be deleted from a roster.";
+  await page.evaluate((message) => {
+    window.previewError = { isAxiosError: true, response: { status: 400, data: [message] } };
+  }, blockedMessage);
+  await previewButton.click();
+  await deletion.getByRole("alert").getByText(blockedMessage, { exact: true }).waitFor();
+  assert.equal(await deletion.getByRole("button", { name: "Refresh preview", exact: true }).count(), 0);
+  assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).count(), 0);
+  await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await page.evaluate(() => {
+    window.previewError = new Error("Connection lost");
+  });
+  await previewButton.click();
+  await deletion.getByText("The deletion preview could not be loaded.", { exact: true }).waitFor();
+  await page.evaluate(() => (window.previewError = null));
+  await deletion.getByRole("button", { name: "Refresh preview", exact: true }).click();
   await deletion.getByText("Permanent deletion is disabled.", { exact: true }).waitFor();
   await deletion.getByText("Shared cards kept", { exact: true }).waitFor();
   assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).count(), 0);

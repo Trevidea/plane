@@ -503,6 +503,9 @@ MONGO_DB_DATABASE = os.environ.get("MONGO_DB_DATABASE", False)
 
 # The customer-local diagnostics service is opt-in; the browser never receives its credential.
 CUSTOMER_DIAGNOSTICS_ENABLED = os.environ.get("CUSTOMER_DIAGNOSTICS_ENABLED", "false").lower() == "true"
+CUSTOMER_DIAGNOSTICS_WORKSPACE_DAILY_SUMMARIES = (
+    os.environ.get("CUSTOMER_DIAGNOSTICS_WORKSPACE_DAILY_SUMMARIES", "false").lower() == "true"
+)
 CUSTOMER_DIAGNOSTICS_WORKSPACE = os.environ.get("CUSTOMER_DIAGNOSTICS_WORKSPACE", "")
 CUSTOMER_DIAGNOSTICS_WORKSPACES = os.environ.get("CUSTOMER_DIAGNOSTICS_WORKSPACES", "")
 CUSTOMER_DIAGNOSTICS_URL = os.environ.get("CUSTOMER_DIAGNOSTICS_URL", "")
