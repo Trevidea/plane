@@ -364,9 +364,7 @@ class TestCoachingCardIssues:
     @pytest.mark.django_db
     @pytest.mark.parametrize("sport", ["American Football", "Basketball", "Cricket", "Football"])
     def test_new_sport_program_uses_coaching_names_as_default_states(self, workspace, sport):
-        project = Project.objects.create(
-            name=sport, identifier="FOO", workspace=workspace, sport=sport
-        )
+        project = Project.objects.create(name=sport, identifier="FOO", workspace=workspace, sport=sport)
         names = [state["name"] for state in default_project_state_definitions(project)]
         assert names == [
             "Identify",
@@ -932,7 +930,9 @@ class TestCoachingCardLifecycle:
         assert CardStageHistory.objects.filter(issue=card, changed_by__isnull=True).count() == 1
 
     @pytest.mark.django_db
-    def test_review_deadline_advances_once_and_reopen_cancels_pending_review(self, session_client, workspace, create_user):
+    def test_review_deadline_advances_once_and_reopen_cancels_pending_review(
+        self, session_client, workspace, create_user
+    ):
         project = Project.objects.create(name="Football", identifier="FOOT", workspace=workspace, sport="Football")
         ProjectMember.objects.create(project=project, member=create_user, role=20, is_active=True)
         initial = State.objects.create(
@@ -957,18 +957,17 @@ class TestCoachingCardLifecycle:
                 "viewed_by": {},
             },
         }
-        card = Issue(
-            name="Review", project=project, state=assigned, category="Coaching Card", coaching_card_data=data
-        )
+        card = Issue(name="Review", project=project, state=assigned, category="Coaching Card", coaching_card_data=data)
         card.save(created_by_id=create_user.id)
         with patch("plane.db.models.base.get_current_user", return_value=None):
             advance_expired_coaching_card_reviews()
         card.refresh_from_db()
         assert card.state_id == reviewed.id
         assert card.created_by_id == create_user.id
-        assert session_client.get(
+        private_threads = session_client.get(
             f"/api/workspaces/{workspace.slug}/projects/{project.id}/coaching-cards/{card.id}/private-threads/"
-        ).status_code == 200
+        )
+        assert private_threads.status_code == 200
         assert card.coaching_card_data["review"]["completion_reason"] == "three_day_timeout"
         advance_expired_coaching_card_reviews()
         assert CardStageHistory.objects.filter(issue=card).count() == 1

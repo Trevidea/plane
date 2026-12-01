@@ -93,6 +93,15 @@ To ensure consistency throughout the source code, please keep these rules in min
 - All features or bug fixes must be tested by one or more specs (unit-tests).
 - We use [Eslint default rule guide](https://eslint.org/docs/rules/), with minor changes. An automated formatter is available using prettier.
 
+Kanavio CI checks changed files on pull requests and pushes to `spip-dev` and `spip`. It reports ESLint warnings, fails on lint errors or formatting differences, and does not rewrite files. For the same checks locally, install the workspace dependencies and Ruff (`apps/api/requirements/local.txt` pins the version), then compare your checked-out commit to its target branch:
+
+```bash
+bash scripts/check-changed.sh web "$(git merge-base origin/spip-dev HEAD)"
+bash scripts/check-changed.sh api "$(git merge-base origin/spip-dev HEAD)"
+```
+
+Use the merge base for your actual target branch. For changes to shared ESLint or Ruff rules, also run the full checks with `pnpm check:lint` and `ruff check apps/api` to see their effect on files outside the diff.
+
 ## Ways to contribute
 
 - Try Plane Cloud and the self hosting platform and give feedback
