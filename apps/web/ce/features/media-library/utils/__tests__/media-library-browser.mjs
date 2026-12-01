@@ -18,10 +18,11 @@ import { createRoot } from "react-dom/client";
 import { MediaListView } from ${JSON.stringify(path.join(web, "ce/features/media-library/components/media-list-view.tsx"))};
 import { MediaCard } from ${JSON.stringify(path.join(web, "ce/features/media-library/components/media-card.tsx"))};
 const base = { packageId: "package", description: "", title: "Upload", createdAt: "Today", views: 0, itemsCount: 1, primaryTag: "", secondaryTag: "", docs: [], duration: "", thumbnail: "/poster.svg", meta: {}, format: "m3u8", mediaType: "video", id: "upload" };
+const upload = { ...base, isAnnotated: true };
 const event = { ...base, id: "event", title: "Event", mediaType: "document", format: "json", meta: { artifact_type: "completed-event-json" } };
-const items = [base, event, { ...base, id: "pending", title: "Pending", isTranscodeActive: true }, { ...base, id: "document", title: "Document", mediaType: "document", format: "pdf" }];
+const items = [upload, event, { ...base, id: "pending", title: "Pending", isTranscodeActive: true }, { ...base, id: "document", title: "Document", mediaType: "document", format: "pdf" }];
 const href = (item) => "/team/projects/project/media-library/" + item.id + "?from=" + encodeURIComponent("/team/projects/project/media-library/section/Events?view=list");
-createRoot(document.getElementById("root")).render(<><p id="selectable">Useful selectable description</p><MediaListView sections={[{ title: "Media", items }]} getItemHref={href}/><div id="cards"><MediaCard item={base} href={href(base)}/><MediaCard item={event} href={href(event)}/></div></>);
+createRoot(document.getElementById("root")).render(<><p id="selectable">Useful selectable description</p><MediaListView sections={[{ title: "Media", items }]} getItemHref={href}/><div id="cards"><MediaCard item={upload} href={href(upload)}/><MediaCard item={event} href={href(event)}/></div></>);
 `
 );
 const stub = `import React from "react";
@@ -90,6 +91,9 @@ try {
   );
   await page.waitForSelector("table");
   const uploadLink = page.locator("table tbody tr:first-child td:first-child a");
+  assert.equal(await uploadLink.getByLabel("Annotated media").count(), 0, "the list thumbnail has no pencil overlay");
+  assert.equal(await page.locator("table tbody tr:first-child").getByText("Annotated", { exact: true }).count(), 1);
+  assert.equal(await page.locator("#cards").getByLabel("Annotated video").count(), 1);
   assert.equal(
     new URL(await uploadLink.getAttribute("href"), page.url()).searchParams.get("from"),
     "/team/projects/project/media-library/section/Events?view=list"

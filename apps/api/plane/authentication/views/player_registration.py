@@ -19,6 +19,7 @@ from plane.authentication.views.player_invitation import private
 from plane.utils.enrollment_reports import bind_project
 from plane.utils.player_registration import (
     InvalidRegistration,
+    RegistrationAccessUnavailable,
     RegistrationAccountExists,
     InvalidRegistrationToken,
     WeakRegistrationPassword,
@@ -65,6 +66,9 @@ def registration_error(code):
         "registration_unavailable": (
             "This team invitation is expired, replaced or unavailable. "
             "Ask your coach for a new link or code."
+        ),
+        "registration_access_unavailable": (
+            "Your access to this program is inactive. Ask your coach to review your roster access."
         ),
         "signup_disabled": "New account signup is disabled on this server. Contact your school administrator.",
     }
@@ -196,6 +200,8 @@ class PlayerRegistrationAcceptEndpoint(View):
             return registration_error("weak_password")
         except InvalidRegistrationToken:
             return registration_error("registration_unavailable")
+        except RegistrationAccessUnavailable:
+            return registration_error("registration_access_unavailable")
         except AuthenticationException as error:
             if error.error_code == AUTHENTICATION_ERROR_CODES["INVALID_PASSWORD"]:
                 return registration_error("weak_password")

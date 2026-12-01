@@ -75,4 +75,5 @@ export interface IRosterLifecycleEvent {
   created_at: string;
   actor_name: string | null;
   has_account: boolean;
+  can_restore?: boolean;
 }

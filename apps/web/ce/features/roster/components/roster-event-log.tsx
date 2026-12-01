@@ -1,13 +1,26 @@
 "use client";
 
+import { useState } from "react";
 import { observer } from "mobx-react";
+import type { IRosterLifecycleEvent } from "@plane/types";
+import { AlertModalCore, Button } from "@plane/ui";
 import { useRoster } from "../store/roster-context";
 import { formatTimestamp, toDisplayStatus } from "../utils/roster.utils";
 import { RosterAccountCorrection } from "./roster-account-correction";
 
 export const RosterEventLog = observer(() => {
-  const { canManage, events, eventsError, isLoadingEvents, refetchEvents, canPreviewAccounts, openDeleteAccountModal } =
-    useRoster();
+  const {
+    canManage,
+    events,
+    eventsError,
+    isLoadingEvents,
+    refetchEvents,
+    canPreviewAccounts,
+    openDeleteAccountModal,
+    isSubmitting,
+    restorePlayer,
+  } = useRoster();
+  const [removal, setRemoval] = useState<IRosterLifecycleEvent | null>(null);
   if (!canManage) return null;
   if (isLoadingEvents)
     return (
@@ -35,11 +48,13 @@ export const RosterEventLog = observer(() => {
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-custom-border-200 text-custom-text-300">
-              {["Player", "Jersey #", "Action", "Status change", "Date", "Changed by", "Account"].map((label) => (
-                <th className="p-3 font-medium" key={label}>
-                  {label}
-                </th>
-              ))}
+              {["Player", "Jersey #", "Action", "Status change", "Date", "Changed by", "Account", "Actions"].map(
+                (label) => (
+                  <th className="p-3 font-medium" key={label}>
+                    {label}
+                  </th>
+                )
+              )}
             </tr>
           </thead>
           <tbody>
@@ -76,10 +91,47 @@ export const RosterEventLog = observer(() => {
                     "No linked account"
                   )}
                 </td>
+                <td className="p-3">
+                  {event.can_restore && (
+                    <Button
+                      size="sm"
+                      variant="neutral-primary"
+                      disabled={isSubmitting}
+                      onClick={() => setRemoval(event)}
+                    >
+                      Restore player
+                    </Button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+      )}
+      {removal && (
+        <AlertModalCore
+          isOpen
+          variant="primary"
+          title="Restore player?"
+          primaryButtonText={{ default: "Restore player", loading: "Restoring player" }}
+          isSubmitting={isSubmitting}
+          handleClose={() => {
+            if (!isSubmitting) setRemoval(null);
+          }}
+          handleSubmit={() => {
+            if (!isSubmitting)
+              void restorePlayer(removal.id).then((restored) => {
+                if (restored) setRemoval(null);
+              });
+          }}
+          content={
+            <>
+              Restore <span className="font-medium text-custom-text-100">{removal.player_name}</span> to the active
+              roster? {removal.has_account && "Their linked account will regain access to the program. "}Use Edit player
+              to assign an available jersey number.
+            </>
+          }
+        />
       )}
     </div>
   );

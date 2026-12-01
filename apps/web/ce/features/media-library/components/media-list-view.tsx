@@ -152,15 +152,6 @@ const MediaListRow = ({
                 {isEventItem ? "Event" : "Upload"}
               </span>
             ) : null}
-            {showAnnotatedIndicator ? (
-              <span
-                className="absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-full border border-[#505050] bg-[#303030]/95 text-[#F5A524] shadow-[0_1px_3px_rgba(0,0,0,0.45)]"
-                aria-label="Annotated media"
-                title="Annotated media"
-              >
-                <PencilLine className="h-3.5 w-3.5" strokeWidth={2.5} />
-              </span>
-            ) : null}
             {showLinkedTypeIndicator && LinkedTypeIcon ? (
               <span className="absolute right-2 bottom-2 flex h-6 w-6 items-center justify-center rounded-full bg-custom-background-100/80 text-custom-text-300 backdrop-blur">
                 <span className="sr-only">{linkedTypeLabel}</span>

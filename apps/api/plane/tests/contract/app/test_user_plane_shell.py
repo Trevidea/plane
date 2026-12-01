@@ -34,6 +34,32 @@ class UserPlaneShellTests(TestCase):
         self.assertEqual({row["id"] for row in response.json()}, {str(self.assigned.id), str(self.linked.id)})
         self.assertTrue(all(row["member_role"] == 1 for row in response.json()))
 
+    def test_assigned_roster_returns_statuses_for_the_read_only_tabs(self):
+        injured = RosterPlayer.objects.create(
+            project=self.assigned, player_name="On the team", status="injured", notes="Private note"
+        )
+        inactive = RosterPlayer.objects.create(project=self.assigned, player_name="Former starter", status="inactive")
+        pending = RosterPlayer.objects.create(project=self.assigned, player_name="Joining", status="pending")
+        url = f"{self.root}/projects/{self.assigned.id}/roster/"
+
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        rows = {row["id"]: row for row in response.json()}
+        self.assertEqual(rows[str(injured.id)]["status"], "active")
+        self.assertEqual(rows[str(inactive.id)]["status"], "inactive")
+        self.assertNotIn(str(pending.id), rows)
+        self.assertNotIn("notes", rows[str(injured.id)])
+        self.assertEqual([row["id"] for row in self.client.get(url, {"status": "active"}).json()], [str(injured.id)])
+        self.assertEqual(self.client.get(url, {"status": "injured"}).json(), [])
+        detail = self.client.get(f"{url}{injured.id}/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()["status"], "active")
+        self.assertEqual(self.client.get(f"{url}{pending.id}/").status_code, 404)
+
+    def test_roster_from_an_unassigned_program_is_denied(self):
+        url = f"{self.root}/projects/{self.public.id}/roster/"
+        self.assertIn(self.client.get(url).status_code, (403, 404))
+
     @patch("plane.app.views.project.base.recent_visited_task.delay")
     def test_linked_program_detail_and_effective_role_do_not_create_membership(self, visit):
         for suffix in ("", "project-members/me/"):

@@ -30,6 +30,9 @@ class RosterPlayerSerializer(BaseSerializer):
     member_id = serializers.UUIDField(source="id", read_only=True)
     program_id = serializers.UUIDField(source="project_id", read_only=True)
     existing_account_id = serializers.UUIDField(required=False, write_only=True)
+    existing_account_match_type = serializers.ChoiceField(
+        choices=("exact", "similar", "email"), required=False, write_only=True
+    )
     user = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), allow_null=True, required=False)
     email = serializers.EmailField(required=False, allow_blank=True, allow_null=True, max_length=254)
     account_email = serializers.SerializerMethodField()
@@ -47,6 +50,7 @@ class RosterPlayerSerializer(BaseSerializer):
             "member_id",
             "program_id",
             "existing_account_id",
+            "existing_account_match_type",
             "user",
             "email",
             "account_email",
@@ -166,6 +170,8 @@ class RosterPlayerSerializer(BaseSerializer):
         return (value or "").strip().lower()
 
     def validate(self, attrs):
+        if "existing_account_match_type" in attrs and "existing_account_id" not in attrs:
+            raise serializers.ValidationError({"existing_account_match_type": "Select an existing account first."})
         if "existing_account_id" in attrs and (self.instance or attrs.get("status", "active") != "active"):
             raise serializers.ValidationError(
                 {"existing_account_id": "An existing account can only be confirmed when adding an active player."}
@@ -267,11 +273,17 @@ class RosterPlayerSerializer(BaseSerializer):
         Workspace.objects.select_for_update().get(pk=project.workspace_id)
         project = type(project).objects.select_for_update().get(pk=project.pk)
         self.validate(validated_data)
+        match_type = validated_data.pop("existing_account_match_type", None)
         account = None
         if account_id := validated_data.pop("existing_account_id", None):
             account = lock_confirmed_returning_account(
-                project, self.context["request"].user, account_id, name=validated_data["player_name"],
-                graduation_year=validated_data.get("class_year"), roster_email=validated_data.get("email"),
+                project,
+                self.context["request"].user,
+                account_id,
+                name=validated_data["player_name"],
+                graduation_year=validated_data.get("class_year"),
+                roster_email=validated_data.get("email"),
+                match_type=match_type,
             )
             validated_data["user"] = account
         player = RosterPlayer.objects.create(project=project, **validated_data)
@@ -339,6 +351,8 @@ class RosterPlayerImportSerializer(RosterImportPayloadSerializer):
         confirmed_accounts = set()
 
         for row_number, payload in enumerate(players, start=1):
+            # Imported account selections always use the name and graduation year.
+            payload = {key: value for key, value in payload.items() if key != "existing_account_match_type"}
             serializer = RosterPlayerSerializer(data=payload, context=self.context)
             if not serializer.is_valid():
                 row_errors.append(f"Row {row_number}: {self._get_first_error_message(serializer.errors)}")

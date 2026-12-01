@@ -29,6 +29,7 @@ await writeFile(toast, `export const TOAST_TYPE={SUCCESS:'success',ERROR:'error'
 await writeFile(
   ui,
   `
+export { Avatar } from ${JSON.stringify(path.join(repo, "packages/ui/src/avatar/avatar.tsx"))};
 export { Button } from ${JSON.stringify(path.join(repo, "packages/ui/src/button/button.tsx"))};
 export { Input } from ${JSON.stringify(path.join(repo, "packages/ui/src/form-fields/input.tsx"))};
 export { TextArea } from ${JSON.stringify(path.join(repo, "packages/ui/src/form-fields/textarea.tsx"))};
@@ -54,9 +55,21 @@ export class RosterService {
       ] : [], has_more:false
     }))};
   }
-  async findReturningAccounts(workspace, program, name, year) {
-    window.matchQuery = { workspace, program, name, year };
-    return { results: [{id:'first-account',email:'jordan@example.com'},{id:'second-account',email:'jordan2@example.com'}], has_more:false };
+  async findReturningAccounts(workspace, program, name, year, includeSimilar, loginEmail) {
+    window.matchQuery = { workspace, program, name, year, includeSimilar, ...(loginEmail ? { loginEmail } : {}) };
+    if (loginEmail) {
+      return { results: loginEmail === 'returning@example.com' ? [
+        {id:'returning-account',email:loginEmail,player_name:'Returning Player',previous_program:'Varsity',match_type:'email'}
+      ] : [], has_more:false };
+    }
+    if (window.holdNextLookup) {
+      window.holdNextLookup = false;
+      await new Promise(resolve => { window.releaseRosterLookup = resolve; });
+    }
+    return { results: [
+      {id:'first-account',email:'jordan@example.com',player_name:'Jordan Lee',previous_program:'Varsity',match_type:'exact'},
+      {id:'second-account',email:'jordan2@example.com',player_name:'Jordan Lea',previous_program:'Junior Varsity',match_type:'similar'}
+    ], has_more:false };
   }
   async getRegistration() { return current; }
   async generateRegistration() {
@@ -83,10 +96,13 @@ function Fixture(){
  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[adding,setAdding]=useState(false);
  return <><RosterExportDropdown projectId="fixture" players={[{id:'export-player',player_name:'Export Player',email:'export@example.com',jersey_number:'07',status:'active'}]}/><RosterAddPlayerActions onAdd={()=>window.addClicks=(window.addClicks||0)+1} onImport={()=>setOpen(true)}/><button onClick={()=>setOpen(true)}>Open import</button><button onClick={()=>setAdding(true)}>Open add form</button><RosterContext.Provider value={{
  isImportRosterModalOpen:open,isSubmitting:busy,canManage:true,
- isAddPlayerModalOpen:adding,closePlayerModal:()=>setAdding(false),workspaceSlug:'school',projectId:'fixture',positionOptions:[],classYearOptions:[],
- submitPlayer:async(payload,options)=>{window.addedPlayer={payload,options};setAdding(false);return true},
+ isAddPlayerModalOpen:adding,closePlayerModal:()=>setAdding(false),workspaceSlug:'school',projectId:'fixture',positionOptions:['Forward'],classYearOptions:['2026'],
+ submitPlayer:async(payload,options)=>{
+   if (window.failNextPlayerSave) { window.failNextPlayerSave = false; return false; }
+   window.addedPlayer={payload,options};setAdding(false);return true;
+ },
  closeImportRosterModal:()=>setOpen(false),pendingImportFile:null,setPendingImportFile:()=>{},
- allPlayers:[{id:'existing',player_name:'Existing Player',email:'existing@example.com',jersey_number:'7',status:'active'}],
+ allPlayers:[{id:'existing',player_name:'Existing Player',email:'existing@example.com',account_email:'existing@example.com',user:'existing-user',jersey_number:'7',status:'active'}],
  importPlayers:async(rows,importId,retry)=>{
    window.importedRows=rows;window.importAttempts=[...(window.importAttempts||[]),{rows,importId}];
    window.isExactRetry=retry;
@@ -95,7 +111,7 @@ function Fixture(){
    if(window.rejectMatchOnce){window.rejectMatchOnce=false;return {kind:'rejected',rowError:{index:0,message:'No longer a match.'}};}
    setOpen(false);return {kind:'saved'};
  }
- }}><ImportRosterModal/><AddPlayerModal/></RosterContext.Provider></>
+ }}><ImportRosterModal/><AddPlayerModal onViewPlayer={(id) => { window.viewedRosterPlayer = id; }}/></RosterContext.Provider></>
 }
 createRoot(document.getElementById('root')).render(<Fixture/>);
 `
@@ -400,37 +416,121 @@ try {
   const bounds = await page.getByRole("dialog").boundingBox();
   assert.ok(bounds.width <= 390);
   await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: "Open add form", exact: true }).click();
+  await page.setViewportSize({ width: 1100, height: 900 });
+  const openAddForm = page.getByRole("button", { name: "Open add form", exact: true });
+  await openAddForm.click();
   const addForm = page.getByRole("dialog");
+  const enterExistingName = async () => {
+    await addForm.getByLabel("First name *", { exact: true }).fill("existing");
+    await addForm.getByLabel("Last name *", { exact: true }).fill("Player");
+  };
+  await enterExistingName();
+  await addForm.getByText("Existing Player is already on this roster", { exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await addForm.getByRole("button", { name: "Add player", exact: true }).isDisabled(), true);
+  const viewPlayer = addForm.getByRole("button", { name: "View player", exact: true });
+  const differentPerson = addForm.getByRole("button", { name: "Different person", exact: true });
+  const checkDuplicateActions = async () => {
+    const [view, different] = await addForm
+      .getByRole("button", { name: /^(View player|Different person)$/ })
+      .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()));
+    assert.ok(view && different);
+    assert.equal(view.y, different.y, "duplicate warning actions share a row");
+    assert.ok(view.right < different.left);
+    assert.ok(different.right <= page.viewportSize().width);
+  };
+  await checkDuplicateActions();
+  await viewPlayer.click();
+  assert.equal(await page.evaluate(() => window.viewedRosterPlayer), "existing");
+  await addForm.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAddForm.click();
+  await enterExistingName();
+  await checkDuplicateActions();
+  await differentPerson.click();
+  assert.equal(await addForm.getByRole("button", { name: "Add player", exact: true }).isEnabled(), true);
   await addForm.getByLabel("First name *", { exact: true }).fill("Jordan");
   await addForm.getByLabel("Last name *", { exact: true }).fill("Lee");
   const find = addForm.getByRole("button", { name: "Find matching accounts", exact: true });
   assert.equal(await find.isDisabled(), true);
+  const position = addForm.getByLabel("Position", { exact: true });
+  assert.equal(await position.getAttribute("list"), null);
+  await position.fill("Guard");
   const year = addForm.getByLabel("Grad year / class", { exact: true });
+  assert.equal(await year.getAttribute("list"), null);
   await year.fill("2027");
+  await page.evaluate(() => { window.holdNextLookup = true; });
   await find.click();
-  await addForm.getByRole("radio", { name: "Keep unlinked", exact: true }).waitFor();
-  assert.equal(await addForm.getByRole("radio", { name: "Keep unlinked", exact: true }).isChecked(), true);
-  assert.equal(await addForm.getByRole("button", { name: "Add and link player", exact: true }).count(), 0);
-  await addForm.getByRole("radio", { name: "jordan2@example.com", exact: true }).check();
+  await addForm.getByText("Looking for Jordan Lee, class of 2027.", { exact: true }).waitFor();
+  assert.equal(await addForm.getByRole("button", { name: "Add player", exact: true }).isDisabled(), true);
+  await page.evaluate(() => window.releaseRosterLookup());
+  const unlinked = addForm.getByRole("radio", { name: /None of these/ });
+  await unlinked.waitFor();
+  assert.equal(await unlinked.isChecked(), false);
+  assert.equal(await addForm.getByRole("button", { name: "Add player", exact: true }).isDisabled(), true);
+  assert.equal(await addForm.getByText("Jordan Lea · 2027", { exact: true }).count(), 1);
+  assert.equal(await addForm.getByText(/also on Junior Varsity/).count(), 1);
+  assert.equal(await addForm.getByText("Same name and year", { exact: true }).count(), 1);
+  assert.equal(await addForm.getByText("Similar name", { exact: true }).count(), 1);
+  await unlinked.check();
+  assert.equal(await addForm.getByRole("button", { name: "Add player", exact: true }).isEnabled(), true);
+  await addForm.getByRole("radio", { name: /jordan2@example.com/ }).check();
   await year.fill("2028");
-  assert.equal(await addForm.getByRole("button", { name: "Add and link player", exact: true }).count(), 0);
+  assert.equal(await addForm.getByRole("button", { name: "Add as linked", exact: true }).count(), 0);
   await find.click();
-  await addForm.getByRole("radio", { name: "jordan2@example.com", exact: true }).check();
+  await addForm.getByRole("radio", { name: /jordan2@example.com/ }).check();
   const email = addForm.getByLabel("Email (optional)", { exact: true });
   await email.fill("other@example.com");
-  const confirm = addForm.getByRole("button", { name: "Add and link player", exact: true });
+  const confirm = addForm.getByRole("button", { name: "Add as linked", exact: true });
   assert.equal(await confirm.isDisabled(), true);
   await email.fill("");
+  await page.evaluate(() => { window.failNextPlayerSave = true; });
+  await confirm.click();
+  await addForm.getByText(/Player could not be saved/).waitFor();
+  await addForm.getByRole("button", { name: "Search again", exact: true }).click();
+  await addForm.getByRole("radio", { name: /jordan2@example.com/ }).check();
   await confirm.click();
   assert.deepEqual(await page.evaluate(() => window.matchQuery), {
     workspace: "school",
     program: "fixture",
     name: "Jordan Lee",
     year: "2028",
+    includeSimilar: true,
   });
   assert.equal(await page.evaluate(() => window.addedPlayer.options.existingAccountId), "second-account");
+  assert.equal(await page.evaluate(() => window.addedPlayer.options.existingAccountMatchType), "similar");
   assert.equal(await page.evaluate(() => window.addedPlayer.payload.email), "");
+  assert.equal(await page.evaluate(() => window.addedPlayer.payload.position), "Guard");
+  assert.equal(await page.evaluate(() => window.addedPlayer.payload.class_year), "2028");
+  await addForm.waitFor({ state: "hidden" });
+  await openAddForm.click();
+  await enterExistingName();
+  await year.fill("Junior");
+  await email.fill("existing@example.com");
+  assert.equal(await find.isEnabled(), true, "a login email can be searched with a class label and a duplicate name");
+  await find.click();
+  await addForm.getByText("This account is already linked to Existing Player on this roster.", { exact: true }).waitFor();
+  assert.equal(await addForm.getByRole("button", { name: "Add player", exact: true }).isDisabled(), true);
+  await addForm.getByRole("button", { name: "View linked player", exact: true }).click();
+  assert.equal(await page.evaluate(() => window.viewedRosterPlayer), "existing");
+  await addForm.waitFor({ state: "hidden" });
+  await openAddForm.click();
+  await addForm.getByLabel("First name *", { exact: true }).fill("Returning");
+  await addForm.getByLabel("Last name *", { exact: true }).fill("Player");
+  await year.fill("Junior");
+  await email.fill("returning@example.com");
+  await find.click();
+  await addForm.getByText("Matching login email", { exact: true }).waitFor();
+  await addForm.getByRole("radio", { name: /returning@example.com/ }).check();
+  await email.fill("other@example.com");
+  assert.equal(await confirm.count(), 0, "editing the login email clears the selected account");
+  await email.fill("returning@example.com");
+  await find.click();
+  await addForm.getByRole("radio", { name: /returning@example.com/ }).check();
+  await confirm.click();
+  assert.equal(await page.evaluate(() => window.matchQuery.loginEmail), "returning@example.com");
+  assert.equal(await page.evaluate(() => window.addedPlayer.options.existingAccountId), "returning-account");
+  assert.equal(await page.evaluate(() => window.addedPlayer.options.existingAccountMatchType), "email");
+  assert.equal(await page.evaluate(() => window.addedPlayer.payload.class_year), "Junior");
   assert.deepEqual(errors, []);
   console.log(
     "PASS: Plane roster import and returning-account confirmation, including ambiguous matches, stale selection reset, email conflict, and exact submission payload at mobile width."
