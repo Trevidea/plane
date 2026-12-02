@@ -15,7 +15,7 @@ from django.http import HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils import timezone
-from rest_framework.exceptions import APIException, NotFound, PermissionDenied
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -25,11 +25,14 @@ from plane.db.models import User
 from plane.utils.coaching_card import COACHING_CARD_CATEGORY
 from plane.utils.coaching_card_clips import normalize_card_clips
 from plane.utils.media_library import manifest_path, media_library_root, package_root, read_manifest, validate_segment
+from plane.utils.player_activity_access import clip_media_reference
 from plane.utils.user_role_access import has_user_role
 
 GRANT_SECONDS = 300
 GRANT_SALT = "plane.player.card-media.v1"
 HLS_EXTENSIONS = {".m3u8", ".ts", ".m4s", ".mp4", ".aac", ".key", ".vtt"}
+GATEWAY_THUMBNAIL = re.compile(r"/sports/api/blobs/thumbnails/[A-Za-z0-9_-]{1,255}\.jpg")
+THUMBNAIL_RESOURCE = "poster"
 
 
 class PlaybackChanged(APIException):
@@ -136,6 +139,120 @@ def _transcoded_file(raw_path):
     if asset == root or not asset.is_relative_to(root) or not main.is_relative_to(asset) or not main.is_file():
         raise MediaSourceUnavailable()
     return main
+
+
+def _same_site_thumbnail_path(value):
+    if not isinstance(value, str) or len(value) > 2048 or re.search(r"[\x00-\x20\x7f\\?#]", value):
+        return None
+    try:
+        parsed = urlsplit(value)
+        if value.startswith("/") and not value.startswith("//"):
+            return parsed.path
+        configured = urlsplit(getattr(settings, "WEB_URL", "") or "")
+    except ValueError:
+        return None
+    if parsed.scheme == configured.scheme == "https" and parsed.netloc and parsed.netloc == configured.netloc:
+        if not parsed.username and not parsed.password:
+            return parsed.path
+    return None
+
+
+def _library_thumbnail_reference(card, path, media):
+    if path is None or not isinstance(media, dict):
+        return None
+    prefix = f"/api/workspaces/{card.project.workspace.slug}/projects/{card.project_id}/media-library/packages/"
+    if not path.startswith(prefix):
+        return None
+    match = re.fullmatch(r"([A-Za-z0-9_-]{1,255})/artifacts/([A-Za-z0-9_-]{1,255})/file/", path[len(prefix) :])
+    source_id = media.get("artifact_id")
+    if (
+        not match
+        or match[1] != media.get("package_id")
+        or not isinstance(source_id, str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{1,255}", source_id)
+    ):
+        return None
+    return [match[1], source_id, match[2]]
+
+
+def player_clip_thumbnail_url(card, user, clip, media):
+    path = _same_site_thumbnail_path(clip.get("thumbnail"))
+    if path and GATEWAY_THUMBNAIL.fullmatch(path):
+        return path
+    reference = _library_thumbnail_reference(card, path, media)
+    if reference is None:
+        return None
+    token = signing.dumps(
+        {
+            "user": str(user.pk),
+            "slug": card.project.workspace.slug,
+            "project": str(card.project_id),
+            "card": str(card.pk),
+            "thumbnail": reference,
+        },
+        salt=GRANT_SALT,
+        compress=True,
+    )
+    return reverse("player-signed-media", kwargs={"token": token, "resource": THUMBNAIL_RESOURCE})
+
+
+def _thumbnail_file(card, reference):
+    data = card.coaching_card_data or {}
+    clips = [clip for playlist in data.get("playlists") or [] for clip in playlist.get("clips") or []]
+    if not data.get("playlists") and data.get("primary_clip"):
+        primary = data["primary_clip"]
+        clips = [{**primary, "id": primary.get("clip_id")}]
+    if not any(
+        _library_thumbnail_reference(
+            card, _same_site_thumbnail_path(clip.get("thumbnail")), clip_media_reference(data, clip)
+        )
+        == reference
+        for clip in clips
+    ):
+        raise NotFound("Thumbnail not found.")
+
+    package_id, source_id, poster_id = reference
+    try:
+        package = package_root(str(card.project_id), package_id)
+        artifacts = read_manifest(package / "manifest.json")["artifacts"]
+        poster = next((item for item in artifacts if item.get("name") == poster_id), {})
+        source = next((item for item in artifacts if item.get("name") == source_id), {})
+        raw_path = poster.get("path")
+        if (
+            not source
+            or not isinstance(raw_path, str)
+            or (poster.get("format") != "thumbnail" and poster.get("action") != "preview")
+            or poster.get("link") != source_id
+        ):
+            raise NotFound("Thumbnail not found.")
+        delivery = urlsplit(raw_path)
+        if delivery.scheme or delivery.netloc or delivery.query or delivery.fragment:
+            raise NotFound("Thumbnail not found.")
+
+        path = _transcoded_file(raw_path)
+        if path is not None:
+            # Worker output for the poster must belong to the clip's own video asset.
+            source_path = source.get("path")
+            video = _transcoded_file(source_path) if isinstance(source_path, str) else None
+            if video is None or not path.is_relative_to(video.parent):
+                raise NotFound("Thumbnail not found.")
+        else:
+            path = (media_library_root() / raw_path).resolve()
+            if not path.is_relative_to(package) or not path.is_file():
+                raise NotFound("Thumbnail not found.")
+
+        with path.open("rb") as image:
+            header = image.read(12)
+    except (OSError, ValueError, ValidationError, MediaSourceUnavailable) as exc:
+        raise NotFound("Thumbnail not found.") from exc
+    suffix = path.suffix.lower()
+    if (
+        (suffix in {".jpg", ".jpeg"} and header.startswith(b"\xff\xd8\xff"))
+        or (suffix == ".png" and header.startswith(b"\x89PNG\r\n\x1a\n"))
+        or (suffix == ".webp" and header.startswith(b"RIFF") and header[8:12] == b"WEBP")
+    ):
+        return path
+    raise NotFound("Thumbnail not found.")
 
 
 def _source(card, clip_index, slug, origin, expected=None, player_revision=None):
@@ -333,6 +450,14 @@ class PlayerSignedMediaEndpoint(BaseAPIView):
             return signed_attachment_media(request, grant, token, resource)
         user = get_object_or_404(User, pk=grant["user"])
         card = _assigned(user, grant["slug"], grant["project"], grant["card"])
+        if "thumbnail" in grant:
+            if resource != THUMBNAIL_RESOURCE:
+                raise NotFound("Thumbnail not found.")
+            response = _file_response(request, _thumbnail_file(card, grant["thumbnail"]))
+            response["Cache-Control"] = "private, no-store"
+            response["X-Content-Type-Options"] = "nosniff"
+            response["Referrer-Policy"] = "no-referrer"
+            return response
         main, is_hls, revision, delivery = _source(card, grant["clip"], grant["slug"], grant["origin"])
         if delivery not in {"signed", "archive"} or (delivery == "archive" and grant.get("archive") != main):
             raise PermissionDenied("The video source changed. Retry the video.")

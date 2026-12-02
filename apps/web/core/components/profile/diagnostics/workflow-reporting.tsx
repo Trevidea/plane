@@ -10,6 +10,7 @@ import {
 } from "@/helpers/workflow-diagnostics";
 import { useUserReadOnly } from "@/hooks/use-user-readonly";
 import { DiagnosticsService } from "@/services/diagnostics.service";
+import { submissionLabel } from "./model";
 
 const service = new DiagnosticsService();
 type Incident = {
@@ -18,12 +19,12 @@ type Incident = {
   support_reference?: string;
   submission_status: string;
   analysis_status: string;
+  can_share?: boolean;
   support_update?: { update: { status: string } | null } | null;
 };
 function Notice({ observer, sharing }: { observer: WorkflowObserver; sharing: boolean }) {
   const notice = useSyncExternalStore(observer.subscribe, observer.getSnapshot, () => null);
   const [open, setOpen] = useState(false),
-    [share, setShare] = useState(false),
     [busy, setBusy] = useState(false);
   const [incident, setIncident] = useState<Incident | null>(null),
     [error, setError] = useState("");
@@ -34,7 +35,6 @@ function Notice({ observer, sharing }: { observer: WorkflowObserver; sharing: bo
   useEffect(() => {
     setOpen(false);
     setIncident(null);
-    setShare(false);
     setError("");
   }, [notice?.operation_id]);
   useEffect(() => {
@@ -54,36 +54,48 @@ function Notice({ observer, sharing }: { observer: WorkflowObserver; sharing: bo
     "media-finalization": "Media processing",
   };
   const title = `${labels[notice.action]} ${notice.status === "completed-late" ? "confirmed after a delay" : notice.status === "failed" ? "reported a failure" : notice.status === "unverified" ? "confirmation is unverified" : notice.action === "upload" ? "progress was delayed" : "is taking longer than expected"}`;
-  const request = async (refresh = false) => {
-    if (pending.current) return;
+  const canShare = incident?.can_share ?? sharing;
+  const canSend = canShare && (!incident || ["not-submitted", "blocked"].includes(incident.submission_status));
+  const request = async (mode: "save" | "send" | "status") => {
+    if (pending.current || (mode === "send" && !canSend)) return;
     pending.current = true;
     setBusy(true);
     setError("");
     const operation = notice.operation_id;
-    try {
+    const update = async (view: "report" | "incident" | "submit", body?: unknown, id?: string) => {
       const result = await service.operation<{ incident: Incident }>(
-        operationEndpoint(
-          observer.workspace,
-          observer.project,
-          refresh ? "incident" : incident ? "submit" : "report",
-          incident?.id
-        ),
-        refresh
-          ? undefined
-          : incident
-            ? { consent: true }
-            : {
-                action: notice.action,
-                operation_id: operation,
-                occurred_at: notice.occurred_at,
-                elapsed_ms: observer.elapsed(operation),
-                reason: notice.status === "failed" ? "failed" : notice.status === "unverified" ? "manual" : "slow",
-                share,
-              }
+        operationEndpoint(observer.workspace, observer.project, view, id),
+        body
       );
+      if (!result.incident?.id) throw new Error("No report reference");
       if (latest.current === operation) setIncident(result.incident);
+      return result.incident;
+    };
+    let saved = incident;
+    try {
+      if (!saved && mode !== "status") {
+        saved = await update("report", {
+          action: notice.action,
+          operation_id: operation,
+          occurred_at: notice.occurred_at,
+          elapsed_ms: observer.elapsed(operation),
+          reason: notice.status === "failed" ? "failed" : notice.status === "unverified" ? "manual" : "slow",
+          share: false,
+        });
+      }
+      if (latest.current !== operation || !saved) return;
+      if (mode === "status") await update("incident", undefined, saved.id);
+      if (mode === "send" && ["not-submitted", "blocked"].includes(saved.submission_status)) {
+        if (saved.can_share === false) setError("Report saved locally. Support sharing is unavailable.");
+        else await update("submit", { consent: true }, saved.id);
+      }
     } catch {
-      if (latest.current === operation) setError("Report status is unavailable. The operation was not retried.");
+      if (latest.current === operation)
+        setError(
+          mode === "send" && saved
+            ? "Your report is saved. Sharing could not be confirmed. You can retry sending the same report."
+            : "Report status is unavailable. The operation was not retried."
+        );
     } finally {
       pending.current = false;
       setBusy(false);
@@ -143,11 +155,9 @@ function Notice({ observer, sharing }: { observer: WorkflowObserver; sharing: bo
           <div role="status" className="mt-3 text-sm">
             <p>{incident.support_reference || incident.reference}</p>
             <p>
-              {incident.submission_status === "received"
-                ? "Received by Kanavio"
-                : incident.submission_status === "not-submitted"
-                  ? "Stored locally - not shared"
-                  : `Delivery: ${incident.submission_status}`}
+              {error && incident.submission_status === "not-submitted"
+                ? "Saved locally"
+                : submissionLabel(incident.submission_status)}
             </p>
             <p>Analysis: {incident.analysis_status}</p>
             {incident.support_update?.update ? (
@@ -155,18 +165,8 @@ function Notice({ observer, sharing }: { observer: WorkflowObserver; sharing: bo
             ) : null}
           </div>
         ) : null}
-        {!incident || incident.submission_status === "not-submitted" ? (
-          <label className="mt-4 flex gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={share}
-              disabled={!sharing || busy}
-              onChange={(event) => setShare(event.target.checked)}
-            />
-            {sharing
-              ? "Share this report with Kanavio support"
-              : "Support sharing is not configured. Reports stay locally."}
-          </label>
+        {!canShare && (!incident || incident.submission_status === "not-submitted") ? (
+          <p className="mt-3 text-sm">Support sharing is unavailable. Reports can still be saved locally.</p>
         ) : null}
         {error ? (
           <p role="alert" className="mt-3 text-sm text-red-500">
@@ -186,20 +186,31 @@ function Notice({ observer, sharing }: { observer: WorkflowObserver; sharing: bo
             <button
               type="button"
               disabled={busy}
-              onClick={() => void request(true)}
+              onClick={() => void request("status")}
               className="rounded border border-custom-border-200 px-3 py-2 text-sm"
             >
               Refresh status
             </button>
           ) : null}
-          {!incident || (incident.submission_status === "not-submitted" && share) ? (
+          {!incident ? (
             <button
               type="button"
               disabled={busy}
-              onClick={() => void request()}
-              className="rounded bg-custom-primary-100 px-3 py-2 text-sm text-white"
+              onClick={() => void request("save")}
+              className="rounded border border-custom-border-200 px-3 py-2 text-sm"
             >
-              {busy ? "Preparing..." : share ? "Report to Kanavio" : "Save report locally"}
+              Save locally
+            </button>
+          ) : null}
+          {canSend ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void request("send")}
+              className="inline-flex items-center gap-2 rounded bg-custom-primary-100 px-3 py-2 text-sm text-white"
+            >
+              <Send className="size-4" aria-hidden />
+              {incident?.submission_status === "blocked" ? "Retry sending to Support" : "Send to Kanavio Support"}
             </button>
           ) : null}
         </div>

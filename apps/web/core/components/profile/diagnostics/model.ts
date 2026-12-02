@@ -200,8 +200,8 @@ export function historyPoints(runs: DiagnosticsRun[]) {
 
 export const submissionLabel = (value: string) =>
   ({
-    "not-submitted": "Stored locally",
-    "waiting-analysis": "Preparing report",
+    "not-submitted": "Stored locally, not shared",
+    "waiting-analysis": "Queued for support",
     queued: "Queued for support",
     sending: "Sending",
     retry: "Waiting to retry",

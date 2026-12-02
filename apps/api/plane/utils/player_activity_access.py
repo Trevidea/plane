@@ -86,7 +86,12 @@ def media_references(issue):
     }
 
 
-def activity_data(issue, user, *, card_data=None):
+def clip_media_reference(data, clip):
+    source = data.get("source_media") or {}
+    return clip.get("source_media") or (source if source.get("artifact_id") == clip.get("id") else None)
+
+
+def activity_data(issue, user, *, card_data=None, clip_thumbnail=None):
     data = card_data if card_data is not None else issue.coaching_card_data or {}
     base = f"/api/player/workspaces/{issue.project.workspace.slug}/projects/{issue.project_id}/activities/{issue.id}/"
     clips = []
@@ -114,11 +119,7 @@ def activity_data(issue, user, *, card_data=None):
                 original_playlists[playlist_index].get("clips", []) if playlist_index < len(original_playlists) else []
             )
             wire = original_clips[index] if index < len(original_clips) else data.get("primary_clip") or {}
-            media = clip.get("source_media") or (
-                data.get("source_media")
-                if (data.get("source_media") or {}).get("artifact_id") == clip.get("id")
-                else None
-            )
+            media = clip_media_reference(data, clip)
             source = clip.get("source_url") or ""
             if media and media.get("package_id") and media.get("artifact_id"):
                 from urllib.parse import quote
@@ -158,6 +159,8 @@ def activity_data(issue, user, *, card_data=None):
                     "annotations": player_clip_drawings(clip, media, drawing_budget),
                 }
             )
+            if clip_thumbnail is not None:
+                clips[-1]["thumbnail"] = clip_thumbnail(clip, media)
     progress = PlayerActivityProgress.objects.filter(issue=issue, user=user).first()
     return {
         "id": str(issue.id),
