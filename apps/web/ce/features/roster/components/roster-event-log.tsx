@@ -72,21 +72,23 @@ export const RosterEventLog = observer(() => {
                 </td>
                 <td className="p-3">{event.actor_name || "—"}</td>
                 <td className="p-3">
-                  {canPreviewAccounts && event.has_account ? (
+                  {event.has_account ? (
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        className="text-red-500"
-                        onClick={() =>
-                          openDeleteAccountModal({ id: event.roster_identity, player_name: event.player_name })
-                        }
-                      >
-                        Preview account deletion
-                      </button>
+                      {canPreviewAccounts ? (
+                        <button
+                          type="button"
+                          className="text-red-500"
+                          onClick={() =>
+                            openDeleteAccountModal({ id: event.roster_identity, player_name: event.player_name })
+                          }
+                        >
+                          Preview account deletion
+                        </button>
+                      ) : (
+                        <span>Linked</span>
+                      )}
                       {event.status === "removed" && <RosterAccountCorrection historyId={event.roster_identity} />}
                     </div>
-                  ) : event.has_account ? (
-                    "Linked"
                   ) : (
                     "No linked account"
                   )}

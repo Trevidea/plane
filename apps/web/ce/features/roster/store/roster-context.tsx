@@ -434,6 +434,8 @@ export const RosterProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const isWorkspaceAdmin = allowPermissions([EUserPermissions.ADMIN], EUserPermissionsLevel.WORKSPACE, workspaceSlug);
+  const canPreviewAccounts =
+    isWorkspaceAdmin && process.env.NEXT_PUBLIC_ROSTER_ACCOUNT_DELETION_PREVIEW_ENABLED === "true";
   const setRosterTab = useCallback((tab: TRosterTab) => {
     updateRosterTab(tab);
     setSelectedStatus("");
@@ -733,11 +735,11 @@ export const RosterProvider = ({ children }: { children: ReactNode }) => {
     }
   };
   const openDeleteAccountModal = (target: TAccountDeletionTarget) => {
-    if (isWorkspaceAdmin) setAccountDeletionTarget(target);
+    if (canPreviewAccounts) setAccountDeletionTarget(target);
   };
   const closeDeleteAccountModal = () => setAccountDeletionTarget(null);
   const deleteAccount = async (confirmation: string) => {
-    if (!isWorkspaceAdmin || !accountDeletionTarget || isSubmitting) return false;
+    if (!canPreviewAccounts || !accountDeletionTarget || isSubmitting) return false;
     setIsSubmitting(true);
     try {
       await rosterService.deletePlayerAccount(workspaceSlug, projectId, accountDeletionTarget.id, confirmation);
@@ -927,7 +929,7 @@ export const RosterProvider = ({ children }: { children: ReactNode }) => {
       value={{
         rosterTab,
         setRosterTab,
-        canPreviewAccounts: isWorkspaceAdmin,
+        canPreviewAccounts,
         events,
         isLoadingEvents,
         eventsError,
