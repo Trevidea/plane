@@ -11,11 +11,11 @@ Routes import this feature through `@/plane-web/features/roster`, which keeps th
 
 ## Athlete QR signup
 
-**Generate signup QR** opens a program-scoped registration dialog, including on an
-empty roster. It requires active workspace and program roster-management
-permissions. **Generate QR** opens a 15-minute session; **Replace QR** invalidates
-the previous code. **Close registration** revokes it immediately. Closing the
-dialog alone leaves the session open until expiry.
+**Team join link** opens the **Invite players** dialog, including on an empty
+roster. It requires active workspace and program roster-management
+permissions. **Open registration** creates a QR, team code and join link.
+**Replace invite** and **Close registration** invalidate the current invite.
+Closing the dialog leaves registration open until expiry.
 
 The Player App's **Join a team** action previews school/program and supports
 signup, existing-account sign-in, and explicit joining by the current account.
@@ -78,10 +78,8 @@ older sends have no tracked outcome, and interrupted attempts can be
 unconfirmed. Use **Team join link** when email is missing or delivery cannot
 be confirmed.
 
-**Team join link** opens the QR, link and eight-character short code for this
-team season. New invitations expire after seven days. Replace QR or Close
-registration revokes all three forms; closing the dialog does not. Existing
-15-minute sessions have no short code until replaced. Apply migration
+The team QR, join link and eight-character code expire after seven days.
+Existing 15-minute sessions have no team code until replaced. Apply migration
 `db.0145_team_join_credentials` before deploying this flow. Set
 `PLAYER_APP_WEB_URL` to the approved Player web gateway HTTPS origin to offer
 browser registration from the join page. Keep Plane's deployment `SECRET_KEY`

@@ -231,7 +231,10 @@ try {
   assert.equal(await page.evaluate(() => window.addClicks), 1);
   await moreActions.click();
   await page.getByRole("menuitem", { name: "Import CSV or Excel", exact: true }).click();
-  for (const [label, extension] of [["CSV", "csv"], ["Excel", "xlsx"]]) {
+  for (const [label, extension] of [
+    ["CSV", "csv"],
+    ["Excel", "xlsx"],
+  ]) {
     const template = page.getByRole("link", { name: `Download ${label} template`, exact: true });
     assert.equal(await template.getAttribute("href"), `/templates/roster-template.${extension}`);
     assert.equal(await template.getAttribute("download"), "");
@@ -420,6 +423,26 @@ try {
   const openAddForm = page.getByRole("button", { name: "Open add form", exact: true });
   await openAddForm.click();
   const addForm = page.getByRole("dialog");
+  const firstName = addForm.getByLabel("First name *", { exact: true });
+  const cancelAdd = addForm.getByRole("button", { name: "Cancel", exact: true });
+  await firstName.fill("Draft");
+  await page.mouse.click(20, 450);
+  await cancelAdd.click({ trial: true, timeout: 2000 });
+  await page.keyboard.press("Escape");
+  await cancelAdd.click({ trial: true, timeout: 2000 });
+  assert.equal(await firstName.inputValue(), "Draft");
+  await cancelAdd.click();
+  await addForm.waitFor({ state: "hidden" });
+  await openAddForm.click();
+  await addForm.getByRole("button", { name: "Close player modal", exact: true }).click();
+  await addForm.waitFor({ state: "hidden" });
+  await openAddForm.click();
+  await firstName.fill("New");
+  await addForm.getByLabel("Last name *", { exact: true }).fill("Player");
+  await addForm.getByRole("button", { name: "Add player", exact: true }).click();
+  await addForm.waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => window.addedPlayer.payload.player_name), "New Player");
+  await openAddForm.click();
   const enterExistingName = async () => {
     await addForm.getByLabel("First name *", { exact: true }).fill("existing");
     await addForm.getByLabel("Last name *", { exact: true }).fill("Player");
@@ -458,7 +481,9 @@ try {
   const year = addForm.getByLabel("Grad year / class", { exact: true });
   assert.equal(await year.getAttribute("list"), null);
   await year.fill("2027");
-  await page.evaluate(() => { window.holdNextLookup = true; });
+  await page.evaluate(() => {
+    window.holdNextLookup = true;
+  });
   await find.click();
   await addForm.getByText("Looking for Jordan Lee, class of 2027.", { exact: true }).waitFor();
   assert.equal(await addForm.getByRole("button", { name: "Add player", exact: true }).isDisabled(), true);
@@ -483,7 +508,9 @@ try {
   const confirm = addForm.getByRole("button", { name: "Add as linked", exact: true });
   assert.equal(await confirm.isDisabled(), true);
   await email.fill("");
-  await page.evaluate(() => { window.failNextPlayerSave = true; });
+  await page.evaluate(() => {
+    window.failNextPlayerSave = true;
+  });
   await confirm.click();
   await addForm.getByText(/Player could not be saved/).waitFor();
   await addForm.getByRole("button", { name: "Search again", exact: true }).click();
@@ -508,7 +535,9 @@ try {
   await email.fill("existing@example.com");
   assert.equal(await find.isEnabled(), true, "a login email can be searched with a class label and a duplicate name");
   await find.click();
-  await addForm.getByText("This account is already linked to Existing Player on this roster.", { exact: true }).waitFor();
+  await addForm
+    .getByText("This account is already linked to Existing Player on this roster.", { exact: true })
+    .waitFor();
   assert.equal(await addForm.getByRole("button", { name: "Add player", exact: true }).isDisabled(), true);
   await addForm.getByRole("button", { name: "View linked player", exact: true }).click();
   assert.equal(await page.evaluate(() => window.viewedRosterPlayer), "existing");

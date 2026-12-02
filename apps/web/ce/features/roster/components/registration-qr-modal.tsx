@@ -1,15 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
-import { Ban, Copy, Globe, Info, Maximize2, Minimize2, QrCode, RefreshCw, X } from "lucide-react";
-import { Dialog } from "@headlessui/react";
 import { isAxiosError } from "axios";
+import { QRCodeSVG } from "qrcode.react";
+import useSWR from "swr";
+import { Ban, Copy, Maximize2, Minimize2, QrCode, RefreshCw, X } from "lucide-react";
+import { Dialog } from "@headlessui/react";
 import { Button, EModalWidth, Input, ModalCore } from "@plane/ui";
+import { useUser } from "@/hooks/store/user";
 import { RosterService } from "@/services/roster.service";
-import type { TRosterRegistration } from "@/services/roster.service";
 
 const service = new RosterService();
+
+const useRosterRegistration = (workspaceSlug: string, projectId: string) => {
+  const { data: user } = useUser();
+  return useSWR(
+    user?.id && workspaceSlug && projectId ? ["roster-registration", user.id, workspaceSlug, projectId] : null,
+    () => service.getRegistration(workspaceSlug, projectId),
+    { shouldRetryOnError: false }
+  );
+};
 
 export const RegistrationQRModal = ({
   workspaceSlug,
@@ -20,49 +30,41 @@ export const RegistrationQRModal = ({
   projectId: string;
   onClose: () => void;
 }) => {
-  const [session, setSession] = useState<TRosterRegistration | null>(null);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState("");
+  const { data: session, error: loadError, mutate: updateSession } = useRosterRegistration(workspaceSlug, projectId);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [actionError, setError] = useState("");
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now);
+  const isLoading = !loadError && session === undefined;
+  const error = actionError || (loadError ? "Unable to load registration. Close this window and try again." : "");
   useEffect(() => {
-    let active = true;
-    void service
-      .getRegistration(workspaceSlug, projectId)
-      .then((value) => {
-        if (active) setSession(value);
-      })
-      .catch(() => {
-        if (active) setError("Unable to load registration. Close this window and try again.");
-      })
-      .finally(() => {
-        if (active) setBusy(false);
-      });
     const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [workspaceSlug, projectId]);
+    return () => clearInterval(timer);
+  }, []);
   const remaining = session ? Math.max(0, Math.ceil((Date.parse(session.expires_at) - now) / 1000)) : 0;
-  const active = Boolean(session && remaining > 0);
-  const mutate = async (close: boolean) => {
-    setBusy(true);
+  const active = Boolean(!loadError && session && remaining > 0);
+  const teamCode = session?.short_code;
+  const updateRegistration = async (close: boolean) => {
+    setIsUpdating(true);
     setError("");
     setCopied(null);
     try {
-      if (close) {
-        await service.closeRegistration(workspaceSlug, projectId, session?.version);
-        setSession(null);
-      } else {
-        setSession(await service.generateRegistration(workspaceSlug, projectId, active ? session?.version : "none"));
-        setNow(Date.now());
-      }
+      await updateSession(
+        async () => {
+          if (close) {
+            await service.closeRegistration(workspaceSlug, projectId, session?.version);
+            return null;
+          }
+          return service.generateRegistration(workspaceSlug, projectId, active ? session?.version : "none");
+        },
+        { revalidate: false }
+      );
+      setNow(Date.now());
     } catch (error) {
       if (isAxiosError(error) && error.response?.status === 412) {
         try {
-          setSession(await service.getRegistration(workspaceSlug, projectId));
+          await updateSession(() => service.getRegistration(workspaceSlug, projectId), { revalidate: false });
           setNow(Date.now());
           setError("Registration changed in another window. Review the current invitation before updating it.");
         } catch {
@@ -72,7 +74,7 @@ export const RegistrationQRModal = ({
         setError("Unable to update registration. Check your roster and workspace permissions, then try again.");
       }
     } finally {
-      setBusy(false);
+      setIsUpdating(false);
     }
   };
   const copy = async (kind: "code" | "link", value: string) => {
@@ -81,6 +83,7 @@ export const RegistrationQRModal = ({
       setCopied(kind);
       setError("");
     } catch {
+      setCopied(null);
       setError("Copy is unavailable. Select and copy the text.");
     }
   };
@@ -97,23 +100,22 @@ export const RegistrationQRModal = ({
     <ModalCore
       isOpen
       handleClose={() => {
-        if (!busy) onClose();
+        if (!isUpdating) onClose();
       }}
       width={EModalWidth.XXL}
-      className={expanded ? "sm:max-w-3xl" : ""}
     >
       <div className="flex items-start justify-between gap-4 border-b border-custom-border-200 px-5 py-4">
         <div>
-          <Dialog.Title className="text-base font-semibold text-custom-text-100">Team join code</Dialog.Title>
+          <Dialog.Title className="text-base font-semibold text-custom-text-100">Invite players</Dialog.Title>
           <p className="mt-1 text-xs leading-5 text-custom-text-300">
-            Share the QR, short code or link so players can request to join this program.
+            Let players send a request to join this program.
           </p>
         </div>
         <Button
           unstyled
           type="button"
-          disabled={busy}
-          aria-label="Close QR window"
+          disabled={isUpdating}
+          aria-label="Close invite window"
           onClick={onClose}
           className="rounded p-1 text-custom-text-300 hover:bg-custom-background-80"
         >
@@ -121,54 +123,74 @@ export const RegistrationQRModal = ({
         </Button>
       </div>
       <div className="space-y-5 p-5">
-        {busy && (
+        {isLoading && (
           <p role="status" className="text-xs text-custom-text-300">
-            Updating registration…
+            Loading registration…
           </p>
         )}
         {active && session ? (
           <>
-            <div className={`grid items-start gap-5 ${expanded ? "" : "sm:grid-cols-[180px_1fr]"}`}>
-              <div data-support-private className="mx-auto max-w-full rounded-lg border border-custom-border-200 bg-white p-3">
-                <QRCodeSVG
-                  value={session.url}
-                  size={expanded ? 288 : 156}
-                  className="h-auto max-w-full"
-                  marginSize={2}
-                  title="Scan to sign up for this program"
-                />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div data-support-private className="min-w-0 break-words">
+                <p className="text-sm font-semibold text-custom-text-100">{session.program_name}</p>
+                <p className="mt-0.5 text-xs text-custom-text-300">{session.workspace_name}</p>
               </div>
-              <div className="min-w-0 space-y-4">
-                <div data-support-private>
-                  <p className="text-xs text-custom-text-400">Program</p>
-                  <p className="mt-1 text-sm font-medium text-custom-text-100">{session.program_name}</p>
-                  <p className="mt-1 text-xs text-custom-text-300">{session.workspace_name}</p>
+              <div className="text-xs sm:text-right">
+                <p className="font-medium text-custom-primary-100">Registration open</p>
+                <p className="mt-0.5 text-custom-text-300">Expires {expiry}</p>
+              </div>
+            </div>
+            <div className={`grid items-start gap-4 ${expanded ? "" : "sm:grid-cols-[208px_minmax(0,1fr)]"}`}>
+              <div className="flex min-w-0 flex-col items-center gap-2 rounded-lg border border-custom-border-200 bg-custom-background-90 p-3">
+                <p className="text-sm font-medium text-custom-text-100">Scan to join</p>
+                <div data-support-private className="max-w-full overflow-hidden rounded-md bg-white">
+                  <QRCodeSVG
+                    value={session.url}
+                    size={expanded ? 288 : 180}
+                    className="h-auto max-w-full"
+                    marginSize={4}
+                    role="img"
+                    title="Scan team registration QR"
+                  />
                 </div>
-                {session.short_code && (
-                  <div>
-                    <p className="text-xs text-custom-text-400">Short code</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-2">
-                      <code data-support-private className="text-lg font-semibold text-custom-text-100">{session.short_code}</code>
+                <Button
+                  variant="neutral-primary"
+                  size="sm"
+                  prependIcon={expanded ? <Minimize2 /> : <Maximize2 />}
+                  onClick={() => setExpanded((value) => !value)}
+                  aria-expanded={expanded}
+                >
+                  {expanded ? "Shrink QR" : "Enlarge QR"}
+                </Button>
+              </div>
+              <div className="min-w-0 space-y-3">
+                {teamCode && (
+                  <div className="rounded-lg border border-custom-border-200 bg-custom-background-90 p-3">
+                    <p className="text-xs font-medium text-custom-text-300">Team code</p>
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                      <code data-support-private className="select-all text-lg font-semibold text-custom-text-100">
+                        {teamCode}
+                      </code>
                       <Button
                         variant="neutral-primary"
                         size="sm"
                         prependIcon={<Copy />}
-                        onClick={() => void copy("code", session.short_code!)}
+                        disabled={isUpdating}
+                        onClick={() => void copy("code", teamCode)}
                       >
-                        {copied === "code" ? "Code copied" : "Copy code"}
+                        <span aria-live="polite">{copied === "code" ? "Code copied" : "Copy code"}</span>
                       </Button>
                     </div>
                   </div>
                 )}
-                <div>
-                  <label htmlFor="roster-registration-link" className="text-xs text-custom-text-300">
+                <div className="rounded-lg border border-custom-border-200 bg-custom-background-90 p-3">
+                  <label htmlFor="roster-registration-link" className="text-xs font-medium text-custom-text-300">
                     Join link
                   </label>
                   <div className="mt-1.5 flex gap-2">
                     <Input
                       id="roster-registration-link"
                       data-support-private
-                      aria-label="Registration link"
                       readOnly
                       value={session.url}
                       className="min-w-0 flex-1 border-custom-border-200 bg-custom-background-90 text-xs"
@@ -177,51 +199,42 @@ export const RegistrationQRModal = ({
                       variant="neutral-primary"
                       size="sm"
                       prependIcon={<Copy />}
+                      disabled={isUpdating}
                       onClick={() => void copy("link", session.url)}
                     >
-                      {copied === "link" ? "Copied" : "Copy"}
+                      <span aria-live="polite">{copied === "link" ? "Link copied" : "Copy link"}</span>
                     </Button>
                   </div>
                 </div>
-                <div className="flex items-start gap-2 text-xs">
-                  <Globe className="mt-0.5 size-3.5 shrink-0 text-custom-text-400" />
-                  <div>
-                    <p data-support-private className="break-all text-custom-text-200">{server}</p>
-                    <p className="mt-1 text-custom-text-400">School server</p>
-                  </div>
-                </div>
-                <div className="text-xs">
-                  <p className="text-custom-text-400">Expires {expiry}</p>
-                  <p role="timer" className="mt-1 text-custom-primary-100">
-                    Registration open · {remaining >= 86400 ? `${Math.floor(remaining / 86400)}d ` : ""}
-                    {remaining >= 3600 ? `${Math.floor(remaining / 3600) % 24}h ` : ""}
-                    {Math.floor(remaining / 60) % 60}:{String(remaining % 60).padStart(2, "0")} remaining
+                {server && (
+                  <p className="break-words text-xs text-custom-text-300">
+                    School server{" "}
+                    <span data-support-private className="font-medium text-custom-text-200">
+                      {server}
+                    </span>
                   </p>
-                </div>
+                )}
               </div>
             </div>
-            <div className="flex items-start gap-2 rounded-lg border border-custom-border-200 bg-custom-background-90 p-3">
-              <Info className="mt-0.5 size-4 shrink-0 text-custom-primary-100" />
-              <p className="text-xs leading-5 text-custom-text-300">
-                Share the link by email or team chat. In the Player App, select this school’s server and tap{" "}
-                <strong className="font-medium text-custom-text-200">Scan team QR</strong> to scan the QR or enter the
-                short code. A coach approves requests before players gain access.
-              </p>
-            </div>
+            <p className="text-xs leading-5 text-custom-text-300">
+              In the Player app, select the school server and tap{" "}
+              <strong className="font-medium text-custom-text-200">Scan team QR</strong> to scan or enter the team code.
+            </p>
           </>
         ) : (
-          !busy && (
+          !isLoading &&
+          !loadError && (
             <div
               role="status"
-              className="flex flex-col items-center rounded-lg border border-dashed border-custom-border-300 py-10 text-center"
+              className="flex flex-col items-center rounded-lg border border-dashed border-custom-border-300 px-3 py-8 text-center"
             >
               <QrCode className="mb-3 size-8 text-custom-text-400" />
               <p className="text-sm font-medium text-custom-text-200">
-                {session
-                  ? "The team invitation expired."
-                  : "Registration is closed. Generate a QR to let athletes join."}
+                {session ? "The team invite expired." : "Registration is closed."}
               </p>
-              <p className="mt-2 text-xs text-custom-text-400">The QR, code and link expire together.</p>
+              <p className="mt-2 text-xs text-custom-text-300">
+                Open registration to create a QR, team code and join link.
+              </p>
             </div>
           )
         )}
@@ -230,49 +243,58 @@ export const RegistrationQRModal = ({
             {error}
           </p>
         )}
-        <p className="text-xs leading-5 text-custom-text-400">
-          Closing this window keeps registration open. Replacing or closing registration invalidates the current QR,
-          link and code.
-        </p>
+        {active && (
+          <p className="text-xs leading-5 text-custom-text-300">
+            Done keeps registration open. Replacing the invite or closing registration disables the current QR, code and
+            link.
+          </p>
+        )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-custom-border-200 px-5 py-3">
-        <div className="flex gap-2">
-          {active && (
+        {active ? (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="neutral-primary"
+              size="sm"
+              prependIcon={<RefreshCw />}
+              disabled={isUpdating}
+              onClick={() => void updateRegistration(false)}
+            >
+              Replace invite
+            </Button>
             <Button
               variant="neutral-primary"
               size="sm"
               prependIcon={<Ban />}
-              disabled={busy}
-              onClick={() => void mutate(true)}
+              disabled={isUpdating}
+              onClick={() => void updateRegistration(true)}
             >
               Close registration
             </Button>
-          )}
-          <Button
-            variant="neutral-primary"
-            size="sm"
-            prependIcon={active ? <RefreshCw /> : <QrCode />}
-            disabled={busy}
-            onClick={() => void mutate(false)}
-          >
-            {active ? "Replace QR" : "Generate QR"}
-          </Button>
-        </div>
-        {active && (
-          <Button
-            variant="neutral-primary"
-            size="sm"
-            prependIcon={expanded ? <Minimize2 /> : <Maximize2 />}
-            disabled={busy}
-            onClick={() => setExpanded((value) => !value)}
-            aria-label={expanded ? "Show QR details" : "Show QR full screen"}
-          >
-            {expanded ? "Show details" : "Show full screen"}
+          </div>
+        ) : (
+          <Button variant="neutral-primary" size="sm" disabled={isUpdating} onClick={onClose}>
+            Cancel
           </Button>
         )}
-        <Button variant="primary" size="sm" disabled={busy} onClick={onClose}>
-          Done
-        </Button>
+        {active ? (
+          <Button variant="primary" size="sm" className="ml-auto" disabled={isUpdating} onClick={onClose}>
+            Done
+          </Button>
+        ) : (
+          !isLoading &&
+          !loadError && (
+            <Button
+              variant="primary"
+              size="sm"
+              prependIcon={<QrCode />}
+              disabled={isUpdating}
+              onClick={() => void updateRegistration(false)}
+            >
+              Open registration
+            </Button>
+          )
+        )}
       </div>
     </ModalCore>
   );

@@ -37,7 +37,6 @@ export const ProjectRosterHeader = observer(() => {
   const canGenerateQR =
     canManage &&
     allowPermissions([EUserPermissions.ADMIN, EUserPermissions.MEMBER], EUserPermissionsLevel.WORKSPACE, workspaceSlug);
-
   return (
     <>
       <Header className="roster-surface min-w-0 flex-wrap !gap-y-2">
@@ -109,7 +108,14 @@ export const ProjectRosterHeader = observer(() => {
             </Button>
           ) : null}
           {canGenerateQR && (
-            <Button variant="neutral-primary" size="sm" prependIcon={<QrCode />} onClick={() => setShowQR(true)}>
+            <Button
+              variant="neutral-primary"
+              size="sm"
+              className="shrink-0"
+              prependIcon={<QrCode />}
+              aria-haspopup="dialog"
+              onClick={() => setShowQR(true)}
+            >
               Team join link
             </Button>
           )}

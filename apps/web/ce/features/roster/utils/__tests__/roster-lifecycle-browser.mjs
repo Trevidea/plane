@@ -25,6 +25,7 @@ await put(
 import React from 'react';
 export { Header } from ${JSON.stringify(path.join(repo, "packages/ui/src/header/header.tsx"))};
 export { Row } from ${JSON.stringify(path.join(repo, "packages/ui/src/row/row.tsx"))};
+export { Popover } from ${JSON.stringify(path.join(repo, "packages/ui/src/popovers/popover.tsx"))};
 export const cn=(...args)=>args.filter(Boolean).join(' ');
 export const Breadcrumbs=({children,className})=><nav className={className}>{children}</nav>;
 export const ToggleSwitch=({value,onChange,label,disabled})=><button type="button" role="switch" aria-checked={value} aria-label={label} disabled={disabled} onClick={()=>onChange(!value)} />;
@@ -47,6 +48,7 @@ import React from 'react';
 export const PageHead=()=>null; export const useParams=()=>({workspaceSlug:'school',projectId:'team'});
 export const usePathname=()=>window.location.pathname;
 export const Dialog={Title:({children})=><h2>{children}</h2>};
+export { Popover, Transition } from ${JSON.stringify(require.resolve("@headlessui/react"))};
 export default function Link({children}){return <span>{children}</span>};
 export const ExtendedAppHeader=({header})=><><button aria-label="Toggle sidebar">☰</button><div className="w-full">{header}</div></>;
 export const CommonProjectBreadcrumbs=()=> <span className="block truncate">NFL football / Roster</span>;
@@ -56,6 +58,7 @@ export const RosterFilterDropdown=()=> <button aria-label="Filter">Filter</butto
 export const RosterDisplayDropdown=()=> <button aria-label="Columns">Columns</button>;
 export const EUserPermissions={ADMIN:20,MEMBER:15}; export const EUserPermissionsLevel={WORKSPACE:'workspace',PROJECT:'project'};
 export const API_BASE_URL='';
+export const useUser=()=>({data:{id:'coach-fixture'}});
 export const useUserPermissions=()=>({allowPermissions:(roles)=>roles.includes(15)||window.testRole==='admin'});
 export const useUserReadOnly=()=>false;
 export const getFileURL=(path)=>path||undefined;
@@ -83,6 +86,8 @@ const mk=(id,name,status,user=null,registration_status=null)=>({id,player_name:n
 let roster=[{...mk('a','Alex','active','account-a'),account_avatar_url:'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=='},mk('b','Blake','inactive','account-b'),mk('c','Casey','injured','account-c'),mk('p','Pending','pending',null,'pending')];
 let events=[{id:'old',roster_identity:'former',player_name:'Former Athlete',jersey_number:'42',action:'removed',previous_status:'active',status:'removed',created_at:'2026-11-18',actor_name:'Coach',has_account:true}];
 const teams=[], seasons=[], staff=[];
+let registration = null;
+let registrationVersion = 0;
 const response=(results)=>({results:structuredClone(results),next:null,previous:null});
 window.requests=[];
 export class AuthService { async requestCSRFToken() { return {csrf_token:'fixture-csrf'}; } }
@@ -116,6 +121,15 @@ export class TeamSeasonService {
 }
 export class WorkspaceService { async fetchWorkspaceMembers(){return [{id:'membership',role:1,is_active:true,member:{id:'avery-account',first_name:'Avery',last_name:'Lee',email:'avery@example.com',is_bot:false}}]} }
 export class RosterService {
+ async getRegistration(){return registration}
+ async generateRegistration(){
+   registrationVersion += 1;
+   registration={version:String(registrationVersion),url:'https://school.example/auth/player-registration/#token=fixture-'+registrationVersion,
+     workspace_name:'School',program_name:'NFL football',short_code:registrationVersion===1?'KT47-JF6P':'XZ79-WM5D',
+     expires_at:new Date(Date.now()+(window.qrLifetime||60000)).toISOString()};
+   return registration;
+ }
+ async closeRegistration(){registration=null}
  async createRosterPlayer(w,p,payload){window.requests.push(['create',payload]);if(window.failCreate)throw {error:'Fixture save failure'};const row={...payload,id:'created-'+roster.length,program_id:p,user:payload.existing_account_id??null,created_at:'2026-11-18',updated_at:'2026-11-18'};roster.push(row);return structuredClone(row)}
  async getRoster(){return structuredClone(roster)}
  async previewPlayerAccountDeletion(){if(window.previewError)throw window.previewError;const enabled=!!window.allowDelete;return {enabled, confirmation:enabled?'reviewed-batch':null, impact:{workspace_memberships:1,program_memberships:2,personal_cards:3,shared_cards:4,roster_entries:5,profile_images:1,private_messages:2,private_attachments:0,activity_progress:0,join_records:1}}}
@@ -289,6 +303,62 @@ try {
       );
     }
   }
+  await teamLink.click();
+  const joinDialog = layout.getByRole("dialog");
+  await joinDialog.getByRole("heading", { name: "Invite players", exact: true }).waitFor();
+  const openRegistration = joinDialog.getByRole("button", { name: "Open registration", exact: true });
+  const replaceInvite = joinDialog.getByRole("button", { name: "Replace invite", exact: true });
+  await openRegistration.click();
+  await replaceInvite.waitFor();
+  await joinDialog.getByRole("button", { name: "Done", exact: true }).click();
+  await joinDialog.waitFor({ state: "hidden" });
+  assert.equal(await teamLink.count(), 1);
+  assert.equal(await panel.getByRole("button", { name: "QR & code", exact: true }).count(), 0);
+  await layout.setViewportSize({ width: 320, height: 800 });
+  await panel.evaluate((root) => {
+    root.style.width = "320px";
+  });
+  await teamLink.click();
+  const qr = joinDialog.getByRole("img", { name: "Scan team registration QR", exact: true });
+  await qr.waitFor();
+  const qrBounds = await qr.boundingBox();
+  assert.ok(qrBounds.width >= 156);
+  assert.ok(qrBounds.x >= 0 && qrBounds.x + qrBounds.width <= 320);
+  assert.equal(await qr.locator("xpath=..").getAttribute("data-support-private"), "true");
+  const teamCodeLabel = joinDialog.getByText("Team code", { exact: true });
+  await teamCodeLabel.waitFor({ timeout: 2000 });
+  const teamCode = teamCodeLabel.locator("xpath=..").locator("code");
+  assert.equal(await teamCode.innerText(), "KT47-JF6P");
+  assert.equal(await teamCode.getAttribute("data-support-private"), "true");
+  await layout.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const copyTeamCode = joinDialog.getByRole("button", { name: "Copy code", exact: true });
+  await copyTeamCode.click();
+  await joinDialog.getByRole("button", { name: "Code copied", exact: true }).waitFor();
+  assert.equal(await layout.evaluate(() => navigator.clipboard.readText()), "KT47-JF6P");
+  await joinDialog.getByRole("button", { name: "Copy link", exact: true }).click();
+  await joinDialog.getByRole("button", { name: "Link copied", exact: true }).waitFor();
+  assert.equal(
+    await layout.evaluate(() => navigator.clipboard.readText()),
+    await joinDialog.getByLabel("Join link").inputValue()
+  );
+  const qrPath = await qr.locator("path").last().getAttribute("d");
+  await replaceInvite.click();
+  await layout.waitForFunction(() => document.getElementById("roster-registration-link")?.value.endsWith("fixture-2"));
+  assert.notEqual(await qr.locator("path").last().getAttribute("d"), qrPath);
+  assert.equal(await teamCode.innerText(), "XZ79-WM5D");
+  await copyTeamCode.waitFor();
+  await joinDialog.getByRole("button", { name: "Close registration", exact: true }).click();
+  await openRegistration.waitFor();
+  await qr.waitFor({ state: "hidden" });
+  await layout.evaluate(() => {
+    window.qrLifetime = 2000;
+  });
+  await openRegistration.click();
+  await qr.waitFor();
+  await qr.waitFor({ state: "hidden", timeout: 5000 });
+  await openRegistration.waitFor();
+  await joinDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await joinDialog.waitFor({ state: "hidden" });
   await layout.close();
   const page = await browser.newPage();
   page.setDefaultTimeout(8000);
@@ -608,7 +678,9 @@ try {
     ["assign", "season-1", "operator", { assignment: "operator", manage_roster: true }],
   ]);
   assert.deepEqual(errors, []);
-  console.log("PASS: roster lifecycle, guarded account correction, team and season creation, and staff assignment.");
+  console.log(
+    "PASS: roster lifecycle, team QR preview, guarded account correction, team and season creation, and staff assignment."
+  );
 } finally {
   await browser?.close();
   await new Promise((resolve) => server.close(resolve));
