@@ -12,6 +12,7 @@ const repo = path.resolve(web, "../..");
 const require = createRequire(path.join(web, "package.json"));
 const { build } = require(process.env.ESBUILD_PACKAGE_PATH || "esbuild");
 const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE_PATH || "playwright");
+const previewEnabled = process.env.NEXT_PUBLIC_ROSTER_ACCOUNT_DELETION_PREVIEW_ENABLED === "true";
 const temp = await mkdtemp(path.join(tmpdir(), "roster-lifecycle-browser-"));
 const files = {};
 const put = async (name, source) => {
@@ -163,7 +164,10 @@ await build({
   platform: "browser",
   format: "iife",
   jsx: "automatic",
-  define: { "process.env": "{}" },
+  define: {
+    "process.env": "{}",
+    ...(previewEnabled && { "process.env.NEXT_PUBLIC_ROSTER_ACCOUNT_DELETION_PREVIEW_ENABLED": '"true"' }),
+  },
   nodePaths: [path.join(web, "node_modules"), path.join(repo, "node_modules")],
   plugins: [
     {
@@ -175,12 +179,17 @@ await build({
             return { path: path.join(repo, "packages/ui/src/utils/classname.tsx") };
         });
         builder.onResolve({ filter: /^@headlessui\/react$/ }, () => ({ path: files.boundaries }));
-        builder.onResolve({ filter: /^@\/plane-web\/features\/roster$/ }, () => ({ path: files["roster-layout-exports"] }));
+        builder.onResolve({ filter: /^@\/plane-web\/features\/roster$/ }, () => ({
+          path: files["roster-layout-exports"],
+        }));
         builder.onResolve({ filter: /^@\/components\/core\/(app-header|content-wrapper)$/ }, ({ path: id }) => ({
           path: path.join(web, `core/${id.slice(2)}.tsx`),
         }));
         builder.onResolve(
-          { filter: /^(\.\/roster-dropdowns|@\/hooks\/store\/use-project|@\/components\/common\/count-chip|@\/plane-web\/components\/(breadcrumbs\/common|common\/extended-app-header)|next\/image)$/ },
+          {
+            filter:
+              /^(\.\/roster-dropdowns|@\/hooks\/store\/use-project|@\/components\/common\/count-chip|@\/plane-web\/components\/(breadcrumbs\/common|common\/extended-app-header)|next\/image)$/,
+          },
           () => ({ path: files.boundaries })
         );
         builder.onResolve(
@@ -223,7 +232,9 @@ const server = createServer(async (req, res) => {
     res.end(await readFile(path.join(temp, "app.js")));
   } else {
     res.setHeader("Content-Type", "text/html");
-    res.end(`<html><head>${req.url === "/?layout" ? `<style>${css}</style>` : ""}</head><body><div id="root"></div><script src="/app.js"></script></body></html>`);
+    res.end(
+      `<html><head>${req.url === "/?layout" ? `<style>${css}</style>` : ""}</head><body><div id="root"></div><script src="/app.js"></script></body></html>`
+    );
   }
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -243,7 +254,13 @@ try {
   const accountSummary = panel.locator('[aria-label="Account summary"]');
   const tabs = panel.getByRole("tablist", { name: "Roster views", exact: true });
   await panel.getByRole("tab", { name: "Join requests (1)", exact: true }).waitFor();
-  const widths = [[320, 320], [360, 360], [697, 697], [1280, 650], [1280, 1280]];
+  const widths = [
+    [320, 320],
+    [360, 360],
+    [697, 697],
+    [1280, 650],
+    [1280, 1280],
+  ];
   for (const [viewport, width] of widths) {
     await layout.setViewportSize({ width: viewport, height: 960 });
     await panel.evaluate((root, size) => {
@@ -266,8 +283,10 @@ try {
     );
     for (const control of [search, teamLink, refreshButton, accountSummary]) {
       const bounds = await control.boundingBox();
-      assert.ok(bounds.x >= headerBounds.x && bounds.x + bounds.width <= headerBounds.x + width,
-        `header controls must fit the panel width at ${width}px`);
+      assert.ok(
+        bounds.x >= headerBounds.x && bounds.x + bounds.width <= headerBounds.x + width,
+        `header controls must fit the panel width at ${width}px`
+      );
     }
   }
   await layout.close();
@@ -297,30 +316,41 @@ try {
   await page.getByRole("button", { name: "Approve Pending", exact: true }).click();
   await page.getByRole("tab", { name: "Join requests (0)", exact: true }).waitFor();
   const reportIssue = page.getByRole("button", { name: "Report issue", exact: true });
-  await page.evaluate(() => { window.localReportsOnly = true; });
+  await page.evaluate(() => {
+    window.localReportsOnly = true;
+  });
   await reportIssue.click();
   const issue = page.getByRole("dialog", { name: "Report roster issue" });
   const sendReport = issue.getByRole("button", { name: "Send to Kanavio Support", exact: true });
-  const reportRequests = () => page.evaluate(() => window.requests.filter((r) => r[0] === "diagnostic").map((r) => r[2]));
+  const reportRequests = () =>
+    page.evaluate(() => window.requests.filter((r) => r[0] === "diagnostic").map((r) => r[2]));
   await issue.getByText(/Support sharing is unavailable/).waitFor();
   assert.equal(await sendReport.count(), 0);
   assert.equal(await issue.getByRole("button", { name: "Save locally", exact: true }).isEnabled(), true);
   assert.deepEqual(await reportRequests(), []);
   await issue.getByRole("button", { name: "Close", exact: true }).click();
   await issue.waitFor({ state: "hidden" });
-  await page.evaluate(() => { window.localReportsOnly = false; window.failReportSend = true; });
+  await page.evaluate(() => {
+    window.localReportsOnly = false;
+    window.failReportSend = true;
+  });
   await reportIssue.click();
   await sendReport.click();
   await issue.getByRole("alert").filter({ hasText: "Your report is saved" }).waitFor();
   await issue.getByText(/LOCAL-FIXTURE/).waitFor();
   await issue.getByRole("button", { name: "Close", exact: true }).click();
   await issue.waitFor({ state: "hidden" });
-  await page.evaluate(() => { window.failReportSend = false; });
+  await page.evaluate(() => {
+    window.failReportSend = false;
+  });
   await reportIssue.click();
   await sendReport.click();
   await issue.getByText(/Received by Kanavio/).waitFor();
   const reportBodies = await reportRequests();
-  assert.deepEqual(reportBodies.map((body) => body.mode), ["save", "send", "send"]);
+  assert.deepEqual(
+    reportBodies.map((body) => body.mode),
+    ["save", "send", "send"]
+  );
   assert.equal(reportBodies[1].operation_id, reportBodies[0].operation_id);
   assert.equal(reportBodies[1].incident_id, "1".repeat(32));
   assert.deepEqual(reportBodies[2], reportBodies[1]);
@@ -403,41 +433,60 @@ try {
   await row("Alex").getByText("Removed", { exact: true }).first().waitFor();
   assert.equal(await page.getByRole("button", { name: "Delete account", exact: true }).count(), 0);
   await page.getByRole("button", { name: "Become admin fixture", exact: true }).click();
+  await page.getByRole("tab", { name: "All players (2)", exact: true }).waitFor();
+  const linkedRow = row("Casey");
+  await linkedRow.getByRole("button", { name: "Remove from roster", exact: true }).waitFor();
+  assert.equal(
+    await linkedRow.getByRole("button", { name: "Preview account deletion", exact: true }).count(),
+    Number(previewEnabled),
+    "the roster row must respect the deletion preview flag for workspace admins"
+  );
   await page.getByRole("tab", { name: "Event log", exact: true }).click();
-  const previewButton = row("Former Athlete").getByRole("button", { name: "Preview account deletion", exact: true });
-  const deletion = page.getByRole("dialog").filter({ hasText: "Account deletion preview" });
-  const blockedMessage = "Staff and administrator accounts cannot be deleted from a roster.";
-  await page.evaluate((message) => {
-    window.previewError = { isAxiosError: true, response: { status: 400, data: [message] } };
-  }, blockedMessage);
-  await previewButton.click();
-  await deletion.getByRole("alert").getByText(blockedMessage, { exact: true }).waitFor();
-  assert.equal(await deletion.getByRole("button", { name: "Refresh preview", exact: true }).count(), 0);
-  assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).count(), 0);
-  await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
+  const formerPlayer = row("Former Athlete");
+  await formerPlayer.getByRole("button", { name: "Revoke mistaken access", exact: true }).waitFor();
+  const previewButton = formerPlayer.getByRole("button", { name: "Preview account deletion", exact: true });
+  assert.equal(
+    await previewButton.count(),
+    Number(previewEnabled),
+    "the Event log must respect the deletion preview flag for workspace admins"
+  );
+  if (!previewEnabled) {
+    await formerPlayer.getByText("Linked", { exact: true }).waitFor();
+  } else {
+    const deletion = page.getByRole("dialog").filter({ hasText: "Account deletion preview" });
+    const blockedMessage = "Staff and administrator accounts cannot be deleted from a roster.";
+    await page.evaluate((message) => {
+      window.previewError = { isAxiosError: true, response: { status: 400, data: [message] } };
+    }, blockedMessage);
+    await previewButton.click();
+    await deletion.getByRole("alert").getByText(blockedMessage, { exact: true }).waitFor();
+    assert.equal(await deletion.getByRole("button", { name: "Refresh preview", exact: true }).count(), 0);
+    assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).count(), 0);
+    await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
 
-  await page.evaluate(() => {
-    window.previewError = new Error("Connection lost");
-  });
-  await previewButton.click();
-  await deletion.getByText("The deletion preview could not be loaded.", { exact: true }).waitFor();
-  await page.evaluate(() => (window.previewError = null));
-  await deletion.getByRole("button", { name: "Refresh preview", exact: true }).click();
-  await deletion.getByText("Permanent deletion is disabled.", { exact: true }).waitFor();
-  await deletion.getByText("Shared cards kept", { exact: true }).waitFor();
-  assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).count(), 0);
-  await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
-  assert.equal((await page.evaluate(() => window.requests.filter((r) => r[0] === "account"))).length, 0);
-  await page.evaluate(() => (window.allowDelete = true));
-  await previewButton.click();
-  await deletion.getByRole("button", { name: "Delete account", exact: true }).waitFor();
-  assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).isDisabled(), true);
-  await deletion.getByRole("checkbox", { name: /I reviewed the impact/ }).check();
-  await deletion.getByRole("button", { name: "Delete account", exact: true }).click();
-  await row("Former Athlete").getByText("No linked account", { exact: true }).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.requests.filter((r) => r[0] === "account")), [
-    ["account", "former", "reviewed-batch"],
-  ]);
+    await page.evaluate(() => {
+      window.previewError = new Error("Connection lost");
+    });
+    await previewButton.click();
+    await deletion.getByText("The deletion preview could not be loaded.", { exact: true }).waitFor();
+    await page.evaluate(() => (window.previewError = null));
+    await deletion.getByRole("button", { name: "Refresh preview", exact: true }).click();
+    await deletion.getByText("Permanent deletion is disabled.", { exact: true }).waitFor();
+    await deletion.getByText("Shared cards kept", { exact: true }).waitFor();
+    assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).count(), 0);
+    await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
+    assert.equal((await page.evaluate(() => window.requests.filter((r) => r[0] === "account"))).length, 0);
+    await page.evaluate(() => (window.allowDelete = true));
+    await previewButton.click();
+    await deletion.getByRole("button", { name: "Delete account", exact: true }).waitFor();
+    assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).isDisabled(), true);
+    await deletion.getByRole("checkbox", { name: /I reviewed the impact/ }).check();
+    await deletion.getByRole("button", { name: "Delete account", exact: true }).click();
+    await row("Former Athlete").getByText("No linked account", { exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.requests.filter((r) => r[0] === "account")), [
+      ["account", "former", "reviewed-batch"],
+    ]);
+  }
   await page.getByRole("tab", { name: "Inactive (1)", exact: true }).click();
   await page.getByLabel("Search roster").fill("no match");
   await page.getByText("No players match your search or filters.", { exact: true }).waitFor();
