@@ -12,6 +12,7 @@ const repo = path.resolve(web, "../..");
 const require = createRequire(path.join(web, "package.json"));
 const { build } = require(process.env.ESBUILD_PACKAGE_PATH || "esbuild");
 const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE_PATH || "playwright");
+const previewEnabled = process.env.NEXT_PUBLIC_ROSTER_ACCOUNT_DELETION_PREVIEW_ENABLED === "true";
 const temp = await mkdtemp(path.join(tmpdir(), "roster-lifecycle-browser-"));
 const files = {};
 const put = async (name, source) => {
@@ -163,7 +164,10 @@ await build({
   platform: "browser",
   format: "iife",
   jsx: "automatic",
-  define: { "process.env": "{}" },
+  define: {
+    "process.env": "{}",
+    ...(previewEnabled && { "process.env.NEXT_PUBLIC_ROSTER_ACCOUNT_DELETION_PREVIEW_ENABLED": '"true"' }),
+  },
   nodePaths: [path.join(web, "node_modules"), path.join(repo, "node_modules")],
   plugins: [
     {
@@ -403,41 +407,60 @@ try {
   await row("Alex").getByText("Removed", { exact: true }).first().waitFor();
   assert.equal(await page.getByRole("button", { name: "Delete account", exact: true }).count(), 0);
   await page.getByRole("button", { name: "Become admin fixture", exact: true }).click();
+  await page.getByRole("tab", { name: "All players (2)", exact: true }).waitFor();
+  const linkedRow = row("Casey");
+  await linkedRow.getByRole("button", { name: "Remove from roster", exact: true }).waitFor();
+  assert.equal(
+    await linkedRow.getByRole("button", { name: "Preview account deletion", exact: true }).count(),
+    Number(previewEnabled),
+    "the roster row must respect the deletion preview flag for workspace admins"
+  );
   await page.getByRole("tab", { name: "Event log", exact: true }).click();
-  const previewButton = row("Former Athlete").getByRole("button", { name: "Preview account deletion", exact: true });
-  const deletion = page.getByRole("dialog").filter({ hasText: "Account deletion preview" });
-  const blockedMessage = "Staff and administrator accounts cannot be deleted from a roster.";
-  await page.evaluate((message) => {
-    window.previewError = { isAxiosError: true, response: { status: 400, data: [message] } };
-  }, blockedMessage);
-  await previewButton.click();
-  await deletion.getByRole("alert").getByText(blockedMessage, { exact: true }).waitFor();
-  assert.equal(await deletion.getByRole("button", { name: "Refresh preview", exact: true }).count(), 0);
-  assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).count(), 0);
-  await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
+  const formerPlayer = row("Former Athlete");
+  await formerPlayer.getByRole("button", { name: "Revoke mistaken access", exact: true }).waitFor();
+  const previewButton = formerPlayer.getByRole("button", { name: "Preview account deletion", exact: true });
+  assert.equal(
+    await previewButton.count(),
+    Number(previewEnabled),
+    "the Event log must respect the deletion preview flag for workspace admins"
+  );
+  if (!previewEnabled) {
+    await formerPlayer.getByText("Linked", { exact: true }).waitFor();
+  } else {
+    const deletion = page.getByRole("dialog").filter({ hasText: "Account deletion preview" });
+    const blockedMessage = "Staff and administrator accounts cannot be deleted from a roster.";
+    await page.evaluate((message) => {
+      window.previewError = { isAxiosError: true, response: { status: 400, data: [message] } };
+    }, blockedMessage);
+    await previewButton.click();
+    await deletion.getByRole("alert").getByText(blockedMessage, { exact: true }).waitFor();
+    assert.equal(await deletion.getByRole("button", { name: "Refresh preview", exact: true }).count(), 0);
+    assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).count(), 0);
+    await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
 
-  await page.evaluate(() => {
-    window.previewError = new Error("Connection lost");
-  });
-  await previewButton.click();
-  await deletion.getByText("The deletion preview could not be loaded.", { exact: true }).waitFor();
-  await page.evaluate(() => (window.previewError = null));
-  await deletion.getByRole("button", { name: "Refresh preview", exact: true }).click();
-  await deletion.getByText("Permanent deletion is disabled.", { exact: true }).waitFor();
-  await deletion.getByText("Shared cards kept", { exact: true }).waitFor();
-  assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).count(), 0);
-  await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
-  assert.equal((await page.evaluate(() => window.requests.filter((r) => r[0] === "account"))).length, 0);
-  await page.evaluate(() => (window.allowDelete = true));
-  await previewButton.click();
-  await deletion.getByRole("button", { name: "Delete account", exact: true }).waitFor();
-  assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).isDisabled(), true);
-  await deletion.getByRole("checkbox", { name: /I reviewed the impact/ }).check();
-  await deletion.getByRole("button", { name: "Delete account", exact: true }).click();
-  await row("Former Athlete").getByText("No linked account", { exact: true }).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.requests.filter((r) => r[0] === "account")), [
-    ["account", "former", "reviewed-batch"],
-  ]);
+    await page.evaluate(() => {
+      window.previewError = new Error("Connection lost");
+    });
+    await previewButton.click();
+    await deletion.getByText("The deletion preview could not be loaded.", { exact: true }).waitFor();
+    await page.evaluate(() => (window.previewError = null));
+    await deletion.getByRole("button", { name: "Refresh preview", exact: true }).click();
+    await deletion.getByText("Permanent deletion is disabled.", { exact: true }).waitFor();
+    await deletion.getByText("Shared cards kept", { exact: true }).waitFor();
+    assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).count(), 0);
+    await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
+    assert.equal((await page.evaluate(() => window.requests.filter((r) => r[0] === "account"))).length, 0);
+    await page.evaluate(() => (window.allowDelete = true));
+    await previewButton.click();
+    await deletion.getByRole("button", { name: "Delete account", exact: true }).waitFor();
+    assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).isDisabled(), true);
+    await deletion.getByRole("checkbox", { name: /I reviewed the impact/ }).check();
+    await deletion.getByRole("button", { name: "Delete account", exact: true }).click();
+    await row("Former Athlete").getByText("No linked account", { exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.requests.filter((r) => r[0] === "account")), [
+      ["account", "former", "reviewed-batch"],
+    ]);
+  }
   await page.getByRole("tab", { name: "Inactive (1)", exact: true }).click();
   await page.getByLabel("Search roster").fill("no match");
   await page.getByText("No players match your search or filters.", { exact: true }).waitFor();
