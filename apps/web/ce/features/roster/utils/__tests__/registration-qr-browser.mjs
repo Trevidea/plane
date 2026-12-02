@@ -170,14 +170,23 @@ try {
   const privateFields = page.locator("[data-support-private]");
   assert.equal(await privateFields.count(), 5);
   if (process.env.QR_SCREENSHOT)
-    await page.screenshot({ path: process.env.QR_SCREENSHOT, fullPage: true, mask: [privateFields], maskColor: "#101820" });
+    await page.screenshot({
+      path: process.env.QR_SCREENSHOT,
+      fullPage: true,
+      mask: [privateFields],
+      maskColor: "#101820",
+    });
   await page.getByRole("button", { name: "Enlarge QR", exact: true }).click();
   assert.equal(await qr.getAttribute("width"), "288");
   await page.getByRole("button", { name: "Shrink QR", exact: true }).click();
   assert.equal(await qr.getAttribute("width"), "180");
   await page.setViewportSize({ width: 320, height: 720 });
   const dialog = page.getByRole("dialog", { name: "Invite players", exact: true });
-  const shareControls = [qr, dialog.getByRole("button", { name: "Copy code", exact: true }), dialog.getByLabel("Join link")];
+  const shareControls = [
+    qr,
+    dialog.getByRole("button", { name: "Copy code", exact: true }),
+    dialog.getByLabel("Join link"),
+  ];
   for (const control of shareControls) {
     const bounds = await control.boundingBox();
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320);

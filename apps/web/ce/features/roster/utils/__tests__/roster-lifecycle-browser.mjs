@@ -315,7 +315,9 @@ try {
   assert.equal(await teamLink.count(), 1);
   assert.equal(await panel.getByRole("button", { name: "QR & code", exact: true }).count(), 0);
   await layout.setViewportSize({ width: 320, height: 800 });
-  await panel.evaluate((root) => { root.style.width = "320px"; });
+  await panel.evaluate((root) => {
+    root.style.width = "320px";
+  });
   await teamLink.click();
   const qr = joinDialog.getByRole("img", { name: "Scan team registration QR", exact: true });
   await qr.waitFor();
@@ -348,7 +350,9 @@ try {
   await joinDialog.getByRole("button", { name: "Close registration", exact: true }).click();
   await openRegistration.waitFor();
   await qr.waitFor({ state: "hidden" });
-  await layout.evaluate(() => { window.qrLifetime = 2000; });
+  await layout.evaluate(() => {
+    window.qrLifetime = 2000;
+  });
   await openRegistration.click();
   await qr.waitFor();
   await qr.waitFor({ state: "hidden", timeout: 5000 });
@@ -674,7 +678,9 @@ try {
     ["assign", "season-1", "operator", { assignment: "operator", manage_roster: true }],
   ]);
   assert.deepEqual(errors, []);
-  console.log("PASS: roster lifecycle, team QR preview, guarded account correction, team and season creation, and staff assignment.");
+  console.log(
+    "PASS: roster lifecycle, team QR preview, guarded account correction, team and season creation, and staff assignment."
+  );
 } finally {
   await browser?.close();
   await new Promise((resolve) => server.close(resolve));
