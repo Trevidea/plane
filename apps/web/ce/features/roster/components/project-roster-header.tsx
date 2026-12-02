@@ -12,7 +12,7 @@ import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
 import { CommonProjectBreadcrumbs } from "@/plane-web/components/breadcrumbs/common";
 import { useRoster } from "../store/roster-context";
-import { RegistrationQRModal } from "./registration-qr-modal";
+import { RegistrationQRModal, RegistrationQRPreview, useRosterRegistration } from "./registration-qr-modal";
 import { RosterAddPlayerActions } from "./roster-add-player-actions";
 import { RosterDisplayDropdown, RosterFilterDropdown } from "./roster-dropdowns";
 import { RosterExportDropdown } from "./roster-export-dropdown";
@@ -37,6 +37,11 @@ export const ProjectRosterHeader = observer(() => {
   const canGenerateQR =
     canManage &&
     allowPermissions([EUserPermissions.ADMIN, EUserPermissions.MEMBER], EUserPermissionsLevel.WORKSPACE, workspaceSlug);
+  const { data: registration, error: registrationError } = useRosterRegistration(
+    workspaceSlug,
+    projectId,
+    canGenerateQR
+  );
 
   return (
     <>
@@ -109,9 +114,12 @@ export const ProjectRosterHeader = observer(() => {
             </Button>
           ) : null}
           {canGenerateQR && (
-            <Button variant="neutral-primary" size="sm" prependIcon={<QrCode />} onClick={() => setShowQR(true)}>
-              Team join link
-            </Button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button variant="neutral-primary" size="sm" prependIcon={<QrCode />} onClick={() => setShowQR(true)}>
+                Team join link
+              </Button>
+              {registration && !registrationError && <RegistrationQRPreview session={registration} />}
+            </div>
           )}
         </Header.RightItem>
       </Header>

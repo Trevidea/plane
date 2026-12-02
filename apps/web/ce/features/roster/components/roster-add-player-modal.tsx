@@ -251,7 +251,12 @@ export const AddPlayerModal = observer(({ isOpen, onClose, onViewPlayer }: AddPl
   );
 
   return (
-    <ModalCore isOpen={modalOpen} handleClose={close} position={EModalPosition.TOP} width={EModalWidth.XXL}>
+    <ModalCore
+      isOpen={modalOpen}
+      handleClose={editingPlayer ? close : undefined}
+      position={EModalPosition.TOP}
+      width={EModalWidth.XXL}
+    >
       <div className="flex items-start justify-between gap-4 border-b border-custom-border-200 px-5 py-4">
         <div>
           <h3 className="text-lg font-semibold text-custom-text-100">{editingPlayer ? "Edit player" : "Add player"}</h3>

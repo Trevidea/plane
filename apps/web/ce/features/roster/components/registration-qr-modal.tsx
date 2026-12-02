@@ -1,15 +1,72 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import useSWR from "swr";
 import { QRCodeSVG } from "qrcode.react";
 import { Ban, Copy, Globe, Info, Maximize2, Minimize2, QrCode, RefreshCw, X } from "lucide-react";
 import { Dialog } from "@headlessui/react";
 import { isAxiosError } from "axios";
-import { Button, EModalWidth, Input, ModalCore } from "@plane/ui";
+import { Button, EModalWidth, Input, ModalCore, Popover } from "@plane/ui";
+import { useUser } from "@/hooks/store/user";
 import { RosterService } from "@/services/roster.service";
 import type { TRosterRegistration } from "@/services/roster.service";
 
 const service = new RosterService();
+
+export const useRosterRegistration = (workspaceSlug: string, projectId: string, enabled = true) => {
+  const { data: user } = useUser();
+  return useSWR(
+    enabled && user?.id && workspaceSlug && projectId
+      ? ["roster-registration", user.id, workspaceSlug, projectId]
+      : null,
+    () => service.getRegistration(workspaceSlug, projectId),
+    { shouldRetryOnError: false }
+  );
+};
+
+export const RegistrationQRPreview = ({ session }: { session: TRosterRegistration }) => {
+  const expiresAt = Date.parse(session.expires_at);
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    const remaining = expiresAt - Date.now();
+    if (!(remaining > 0)) return;
+    const timer = setTimeout(() => setNow(Date.now()), remaining + 1);
+    return () => clearTimeout(timer);
+  }, [expiresAt]);
+
+  if (!(expiresAt > Math.max(now, Date.now()))) return null;
+
+  return (
+    <Popover
+      popperPadding={8}
+      popoverClassName="w-auto"
+      buttonClassName="flex items-center justify-center rounded border border-custom-border-200 bg-white p-0.5"
+      panelClassName="z-30 w-max rounded-lg border border-custom-border-200 bg-custom-background-100 p-3 shadow-custom-shadow-md"
+      button={
+        <>
+          <span data-support-private>
+            <QRCodeSVG value={session.url} size={24} marginSize={1} aria-hidden="true" />
+          </span>
+          <span className="sr-only">Preview team QR</span>
+        </>
+      }
+    >
+      <p className="mb-2 text-center text-xs font-medium text-custom-text-100">Scan team QR</p>
+      <div data-support-private className="rounded bg-white">
+        <QRCodeSVG value={session.url} size={176} marginSize={4} role="img" title="Scan team registration QR" />
+      </div>
+      {session.short_code && (
+        <div className="mt-3 text-center">
+          <p className="text-xs text-custom-text-300">Team code</p>
+          <code data-support-private className="mt-1 block select-all text-base font-semibold text-custom-text-100">
+            {session.short_code}
+          </code>
+        </div>
+      )}
+    </Popover>
+  );
+};
 
 export const RegistrationQRModal = ({
   workspaceSlug,
@@ -20,49 +77,40 @@ export const RegistrationQRModal = ({
   projectId: string;
   onClose: () => void;
 }) => {
-  const [session, setSession] = useState<TRosterRegistration | null>(null);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState("");
+  const { data: session, error: loadError, mutate: updateSession } = useRosterRegistration(workspaceSlug, projectId);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [actionError, setError] = useState("");
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now);
+  const busy = isUpdating || (!loadError && session === undefined);
+  const error = actionError || (loadError ? "Unable to load registration. Close this window and try again." : "");
   useEffect(() => {
-    let active = true;
-    void service
-      .getRegistration(workspaceSlug, projectId)
-      .then((value) => {
-        if (active) setSession(value);
-      })
-      .catch(() => {
-        if (active) setError("Unable to load registration. Close this window and try again.");
-      })
-      .finally(() => {
-        if (active) setBusy(false);
-      });
     const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [workspaceSlug, projectId]);
+    return () => clearInterval(timer);
+  }, []);
   const remaining = session ? Math.max(0, Math.ceil((Date.parse(session.expires_at) - now) / 1000)) : 0;
-  const active = Boolean(session && remaining > 0);
-  const mutate = async (close: boolean) => {
-    setBusy(true);
+  const active = Boolean(!loadError && session && remaining > 0);
+  const updateRegistration = async (close: boolean) => {
+    setIsUpdating(true);
     setError("");
     setCopied(null);
     try {
-      if (close) {
-        await service.closeRegistration(workspaceSlug, projectId, session?.version);
-        setSession(null);
-      } else {
-        setSession(await service.generateRegistration(workspaceSlug, projectId, active ? session?.version : "none"));
-        setNow(Date.now());
-      }
+      await updateSession(
+        async () => {
+          if (close) {
+            await service.closeRegistration(workspaceSlug, projectId, session?.version);
+            return null;
+          }
+          return service.generateRegistration(workspaceSlug, projectId, active ? session?.version : "none");
+        },
+        { revalidate: false }
+      );
+      setNow(Date.now());
     } catch (error) {
       if (isAxiosError(error) && error.response?.status === 412) {
         try {
-          setSession(await service.getRegistration(workspaceSlug, projectId));
+          await updateSession(() => service.getRegistration(workspaceSlug, projectId), { revalidate: false });
           setNow(Date.now());
           setError("Registration changed in another window. Review the current invitation before updating it.");
         } catch {
@@ -72,7 +120,7 @@ export const RegistrationQRModal = ({
         setError("Unable to update registration. Check your roster and workspace permissions, then try again.");
       }
     } finally {
-      setBusy(false);
+      setIsUpdating(false);
     }
   };
   const copy = async (kind: "code" | "link", value: string) => {
@@ -243,7 +291,7 @@ export const RegistrationQRModal = ({
               size="sm"
               prependIcon={<Ban />}
               disabled={busy}
-              onClick={() => void mutate(true)}
+              onClick={() => void updateRegistration(true)}
             >
               Close registration
             </Button>
@@ -253,7 +301,7 @@ export const RegistrationQRModal = ({
             size="sm"
             prependIcon={active ? <RefreshCw /> : <QrCode />}
             disabled={busy}
-            onClick={() => void mutate(false)}
+            onClick={() => void updateRegistration(false)}
           >
             {active ? "Replace QR" : "Generate QR"}
           </Button>

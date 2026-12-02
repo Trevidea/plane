@@ -420,6 +420,26 @@ try {
   const openAddForm = page.getByRole("button", { name: "Open add form", exact: true });
   await openAddForm.click();
   const addForm = page.getByRole("dialog");
+  const firstName = addForm.getByLabel("First name *", { exact: true });
+  const cancelAdd = addForm.getByRole("button", { name: "Cancel", exact: true });
+  await firstName.fill("Draft");
+  await page.mouse.click(20, 450);
+  await cancelAdd.click({ trial: true, timeout: 2000 });
+  await page.keyboard.press("Escape");
+  await cancelAdd.click({ trial: true, timeout: 2000 });
+  assert.equal(await firstName.inputValue(), "Draft");
+  await cancelAdd.click();
+  await addForm.waitFor({ state: "hidden" });
+  await openAddForm.click();
+  await addForm.getByRole("button", { name: "Close player modal", exact: true }).click();
+  await addForm.waitFor({ state: "hidden" });
+  await openAddForm.click();
+  await firstName.fill("New");
+  await addForm.getByLabel("Last name *", { exact: true }).fill("Player");
+  await addForm.getByRole("button", { name: "Add player", exact: true }).click();
+  await addForm.waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => window.addedPlayer.payload.player_name), "New Player");
+  await openAddForm.click();
   const enterExistingName = async () => {
     await addForm.getByLabel("First name *", { exact: true }).fill("existing");
     await addForm.getByLabel("Last name *", { exact: true }).fill("Player");
