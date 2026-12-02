@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
-import { Link2, ListFilter, Search, SlidersHorizontal, Upload } from "lucide-react";
+import { ListFilter, QrCode, Search, SlidersHorizontal, Upload } from "lucide-react";
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import type { EProjectFeatureKey } from "@plane/constants";
 import { Breadcrumbs, Button, Header, Input } from "@plane/ui";
@@ -12,7 +12,7 @@ import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
 import { CommonProjectBreadcrumbs } from "@/plane-web/components/breadcrumbs/common";
 import { useRoster } from "../store/roster-context";
-import { RegistrationQRModal, RegistrationQRPreview, useRosterRegistration } from "./registration-qr-modal";
+import { RegistrationQRModal } from "./registration-qr-modal";
 import { RosterAddPlayerActions } from "./roster-add-player-actions";
 import { RosterDisplayDropdown, RosterFilterDropdown } from "./roster-dropdowns";
 import { RosterExportDropdown } from "./roster-export-dropdown";
@@ -37,12 +37,6 @@ export const ProjectRosterHeader = observer(() => {
   const canGenerateQR =
     canManage &&
     allowPermissions([EUserPermissions.ADMIN, EUserPermissions.MEMBER], EUserPermissionsLevel.WORKSPACE, workspaceSlug);
-  const { data: registration, error: registrationError } = useRosterRegistration(
-    workspaceSlug,
-    projectId,
-    canGenerateQR
-  );
-
   return (
     <>
       <Header className="roster-surface min-w-0 flex-wrap !gap-y-2">
@@ -114,22 +108,16 @@ export const ProjectRosterHeader = observer(() => {
             </Button>
           ) : null}
           {canGenerateQR && (
-            <div
-              role="group"
-              aria-label="Team registration"
-              className="inline-flex h-7 shrink-0 items-stretch divide-x divide-custom-border-200 rounded border border-custom-border-200"
+            <Button
+              variant="neutral-primary"
+              size="sm"
+              className="shrink-0"
+              prependIcon={<QrCode />}
+              aria-haspopup="dialog"
+              onClick={() => setShowQR(true)}
             >
-              <Button
-                variant="neutral-primary"
-                size="sm"
-                className="h-full border-0"
-                prependIcon={<Link2 />}
-                onClick={() => setShowQR(true)}
-              >
-                Team join link
-              </Button>
-              {registration && !registrationError && <RegistrationQRPreview session={registration} />}
-            </div>
+              Team join link
+            </Button>
           )}
         </Header.RightItem>
       </Header>

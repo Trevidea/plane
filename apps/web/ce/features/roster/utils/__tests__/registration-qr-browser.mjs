@@ -23,7 +23,10 @@ await writeFile(
   context,
   `import { createContext, useContext } from 'react'; export const RosterContext=createContext(null); export const useRoster=()=>useContext(RosterContext);`
 );
-await writeFile(permissions, `export const useUserPermissions=()=>({allowPermissions:()=>true});`);
+await writeFile(
+  permissions,
+  `export const useUserPermissions=()=>({allowPermissions:()=>true}); export const useUser=()=>({data:{id:'coach'}});`
+);
 await writeFile(toast, `export const TOAST_TYPE={SUCCESS:'success',ERROR:'error'}; export const setToast=()=>{};`);
 await writeFile(
   ui,
@@ -59,7 +62,7 @@ import { RegistrationQRModal } from ${JSON.stringify(path.join(web, "ce/features
 import { RosterApprovalButton } from ${JSON.stringify(path.join(web, "ce/features/roster/components/roster-approval-button.tsx"))};
 import { RosterContext } from ${JSON.stringify(context)};
 function Fixture() { const [open,setOpen]=useState(true); const [pending,setPending]=useState(true); const [coach,setCoach]=useState(true); return <>
-<button onClick={()=>setOpen(true)}>Open registration</button>
+<button onClick={()=>setOpen(true)}>Invite players</button>
 <button onClick={()=>{setCoach(false);setPending(true);}}>View as athlete</button>
 <RosterContext.Provider value={{workspaceSlug:'fixture-school',projectId:'fixture-program',canManage:coach,refetchRoster:async()=>setPending(false)}}>
   <span data-testid="approval">{pending?'Waiting for approval':'Linked'}</span>
@@ -149,16 +152,17 @@ try {
   const origin = "http://127.0.0.1:" + server.address().port;
   await browser.contexts()[0].grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await page.goto(origin);
-  await page.getByRole("button", { name: "Generate QR", exact: true }).click();
+  await page.getByRole("button", { name: "Open registration", exact: true }).click();
   await page.getByRole("button", { name: "Close registration", exact: true }).waitFor();
-  assert.match(await page.getByRole("timer").innerText(), /Registration open/);
-  assert.equal(await page.locator("svg title").filter({ hasText: "Scan to sign up" }).count(), 1);
+  await page.getByText("Registration open", { exact: true }).waitFor();
+  const qr = page.getByRole("img", { name: "Scan team registration QR", exact: true });
+  assert.equal(await qr.count(), 1);
   await page.getByText("KT47-JF6P", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Copy code", exact: true }).click();
   await page.getByRole("button", { name: "Code copied", exact: true }).waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "KT47-JF6P");
-  await page.getByRole("button", { name: "Copy", exact: true }).click();
-  await page.getByRole("button", { name: "Copied", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Copy link", exact: true }).click();
+  await page.getByRole("button", { name: "Link copied", exact: true }).waitFor();
   assert.equal(
     await page.evaluate(() => navigator.clipboard.readText()),
     "http://localhost:8000/auth/player-registration/#token=fixture"
@@ -167,25 +171,27 @@ try {
   assert.equal(await privateFields.count(), 5);
   if (process.env.QR_SCREENSHOT)
     await page.screenshot({ path: process.env.QR_SCREENSHOT, fullPage: true, mask: [privateFields], maskColor: "#101820" });
-  await page.getByRole("button", { name: "Show QR full screen", exact: true }).click();
-  assert.equal(
-    await page
-      .locator("svg")
-      .filter({ has: page.locator("title").filter({ hasText: "Scan to sign up" }) })
-      .getAttribute("width"),
-    "288"
-  );
-  await page.getByRole("button", { name: "Show QR details", exact: true }).click();
-  await page.getByRole("button", { name: "Close QR window", exact: true }).click();
-  await page.getByRole("button", { name: "Open registration", exact: true }).click();
+  await page.getByRole("button", { name: "Enlarge QR", exact: true }).click();
+  assert.equal(await qr.getAttribute("width"), "288");
+  await page.getByRole("button", { name: "Shrink QR", exact: true }).click();
+  assert.equal(await qr.getAttribute("width"), "180");
+  await page.setViewportSize({ width: 320, height: 720 });
+  const dialog = page.getByRole("dialog", { name: "Invite players", exact: true });
+  const shareControls = [qr, dialog.getByRole("button", { name: "Copy code", exact: true }), dialog.getByLabel("Join link")];
+  for (const control of shareControls) {
+    const bounds = await control.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320);
+  }
+  await page.getByRole("button", { name: "Close invite window", exact: true }).click();
+  await page.getByRole("button", { name: "Invite players", exact: true }).click();
   await page.getByRole("button", { name: "Close registration", exact: true }).waitFor();
   await page.clock.fastForward(604801000);
-  await page.getByText("The team invitation expired.", { exact: true }).waitFor();
-  assert.equal(await page.locator("svg title").filter({ hasText: "Scan to sign up" }).count(), 0);
-  await page.getByRole("button", { name: "Generate QR", exact: true }).click();
+  await page.getByText("The team invite expired.", { exact: true }).waitFor();
+  assert.equal(await qr.count(), 0);
+  await page.getByRole("button", { name: "Open registration", exact: true }).click();
   await page.getByRole("button", { name: "Close registration", exact: true }).click();
   await page.getByText("Registration is closed.", { exact: false }).waitFor();
-  await page.getByRole("button", { name: "Close QR window", exact: true }).click();
+  await page.getByRole("button", { name: "Close invite window", exact: true }).click();
   await page.getByRole("button", { name: "Approve Alex", exact: true }).click();
   await page.getByTestId("approval").filter({ hasText: "Linked" }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Approve Alex", exact: true }).count(), 0);
