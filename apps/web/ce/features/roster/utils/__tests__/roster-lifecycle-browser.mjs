@@ -179,12 +179,17 @@ await build({
             return { path: path.join(repo, "packages/ui/src/utils/classname.tsx") };
         });
         builder.onResolve({ filter: /^@headlessui\/react$/ }, () => ({ path: files.boundaries }));
-        builder.onResolve({ filter: /^@\/plane-web\/features\/roster$/ }, () => ({ path: files["roster-layout-exports"] }));
+        builder.onResolve({ filter: /^@\/plane-web\/features\/roster$/ }, () => ({
+          path: files["roster-layout-exports"],
+        }));
         builder.onResolve({ filter: /^@\/components\/core\/(app-header|content-wrapper)$/ }, ({ path: id }) => ({
           path: path.join(web, `core/${id.slice(2)}.tsx`),
         }));
         builder.onResolve(
-          { filter: /^(\.\/roster-dropdowns|@\/hooks\/store\/use-project|@\/components\/common\/count-chip|@\/plane-web\/components\/(breadcrumbs\/common|common\/extended-app-header)|next\/image)$/ },
+          {
+            filter:
+              /^(\.\/roster-dropdowns|@\/hooks\/store\/use-project|@\/components\/common\/count-chip|@\/plane-web\/components\/(breadcrumbs\/common|common\/extended-app-header)|next\/image)$/,
+          },
           () => ({ path: files.boundaries })
         );
         builder.onResolve(
@@ -227,7 +232,9 @@ const server = createServer(async (req, res) => {
     res.end(await readFile(path.join(temp, "app.js")));
   } else {
     res.setHeader("Content-Type", "text/html");
-    res.end(`<html><head>${req.url === "/?layout" ? `<style>${css}</style>` : ""}</head><body><div id="root"></div><script src="/app.js"></script></body></html>`);
+    res.end(
+      `<html><head>${req.url === "/?layout" ? `<style>${css}</style>` : ""}</head><body><div id="root"></div><script src="/app.js"></script></body></html>`
+    );
   }
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -247,7 +254,13 @@ try {
   const accountSummary = panel.locator('[aria-label="Account summary"]');
   const tabs = panel.getByRole("tablist", { name: "Roster views", exact: true });
   await panel.getByRole("tab", { name: "Join requests (1)", exact: true }).waitFor();
-  const widths = [[320, 320], [360, 360], [697, 697], [1280, 650], [1280, 1280]];
+  const widths = [
+    [320, 320],
+    [360, 360],
+    [697, 697],
+    [1280, 650],
+    [1280, 1280],
+  ];
   for (const [viewport, width] of widths) {
     await layout.setViewportSize({ width: viewport, height: 960 });
     await panel.evaluate((root, size) => {
@@ -270,8 +283,10 @@ try {
     );
     for (const control of [search, teamLink, refreshButton, accountSummary]) {
       const bounds = await control.boundingBox();
-      assert.ok(bounds.x >= headerBounds.x && bounds.x + bounds.width <= headerBounds.x + width,
-        `header controls must fit the panel width at ${width}px`);
+      assert.ok(
+        bounds.x >= headerBounds.x && bounds.x + bounds.width <= headerBounds.x + width,
+        `header controls must fit the panel width at ${width}px`
+      );
     }
   }
   await layout.close();
@@ -301,30 +316,41 @@ try {
   await page.getByRole("button", { name: "Approve Pending", exact: true }).click();
   await page.getByRole("tab", { name: "Join requests (0)", exact: true }).waitFor();
   const reportIssue = page.getByRole("button", { name: "Report issue", exact: true });
-  await page.evaluate(() => { window.localReportsOnly = true; });
+  await page.evaluate(() => {
+    window.localReportsOnly = true;
+  });
   await reportIssue.click();
   const issue = page.getByRole("dialog", { name: "Report roster issue" });
   const sendReport = issue.getByRole("button", { name: "Send to Kanavio Support", exact: true });
-  const reportRequests = () => page.evaluate(() => window.requests.filter((r) => r[0] === "diagnostic").map((r) => r[2]));
+  const reportRequests = () =>
+    page.evaluate(() => window.requests.filter((r) => r[0] === "diagnostic").map((r) => r[2]));
   await issue.getByText(/Support sharing is unavailable/).waitFor();
   assert.equal(await sendReport.count(), 0);
   assert.equal(await issue.getByRole("button", { name: "Save locally", exact: true }).isEnabled(), true);
   assert.deepEqual(await reportRequests(), []);
   await issue.getByRole("button", { name: "Close", exact: true }).click();
   await issue.waitFor({ state: "hidden" });
-  await page.evaluate(() => { window.localReportsOnly = false; window.failReportSend = true; });
+  await page.evaluate(() => {
+    window.localReportsOnly = false;
+    window.failReportSend = true;
+  });
   await reportIssue.click();
   await sendReport.click();
   await issue.getByRole("alert").filter({ hasText: "Your report is saved" }).waitFor();
   await issue.getByText(/LOCAL-FIXTURE/).waitFor();
   await issue.getByRole("button", { name: "Close", exact: true }).click();
   await issue.waitFor({ state: "hidden" });
-  await page.evaluate(() => { window.failReportSend = false; });
+  await page.evaluate(() => {
+    window.failReportSend = false;
+  });
   await reportIssue.click();
   await sendReport.click();
   await issue.getByText(/Received by Kanavio/).waitFor();
   const reportBodies = await reportRequests();
-  assert.deepEqual(reportBodies.map((body) => body.mode), ["save", "send", "send"]);
+  assert.deepEqual(
+    reportBodies.map((body) => body.mode),
+    ["save", "send", "send"]
+  );
   assert.equal(reportBodies[1].operation_id, reportBodies[0].operation_id);
   assert.equal(reportBodies[1].incident_id, "1".repeat(32));
   assert.deepEqual(reportBodies[2], reportBodies[1]);
