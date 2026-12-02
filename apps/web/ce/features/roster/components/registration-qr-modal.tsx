@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { QRCodeSVG } from "qrcode.react";
-import { Ban, Copy, Globe, Info, Maximize2, Minimize2, QrCode, RefreshCw, X } from "lucide-react";
+import { Ban, ChevronDown, Copy, Globe, Info, Maximize2, Minimize2, QrCode, RefreshCw, X } from "lucide-react";
 import { Dialog } from "@headlessui/react";
 import { isAxiosError } from "axios";
 import { Button, EModalWidth, Input, ModalCore, Popover } from "@plane/ui";
@@ -24,6 +24,39 @@ export const useRosterRegistration = (workspaceSlug: string, projectId: string, 
   );
 };
 
+const TeamCode = ({ code }: { code: string }) => {
+  const [feedback, setFeedback] = useState<"copied" | "unavailable">();
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setFeedback("copied");
+    } catch {
+      setFeedback("unavailable");
+    }
+  };
+
+  return (
+    <div className="mt-3 rounded-lg border border-custom-border-200 bg-custom-background-90 p-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <p className="text-xs text-custom-text-300">Team code</p>
+          <code data-support-private className="mt-0.5 block select-all text-sm font-semibold text-custom-text-100">
+            {code}
+          </code>
+        </div>
+        <Button type="button" variant="neutral-primary" size="sm" prependIcon={<Copy />} onClick={() => void copyCode()}>
+          <span aria-live="polite">{feedback === "copied" ? "Copied" : "Copy code"}</span>
+        </Button>
+      </div>
+      {feedback === "unavailable" && (
+        <p role="alert" className="mt-2 text-xs text-custom-text-300">
+          Select and copy the code manually.
+        </p>
+      )}
+    </div>
+  );
+};
+
 export const RegistrationQRPreview = ({ session }: { session: TRosterRegistration }) => {
   const expiresAt = Date.parse(session.expires_at);
   const [now, setNow] = useState(Date.now);
@@ -41,29 +74,34 @@ export const RegistrationQRPreview = ({ session }: { session: TRosterRegistratio
     <Popover
       popperPadding={8}
       popoverClassName="w-auto"
-      buttonClassName="flex items-center justify-center rounded border border-custom-border-200 bg-white p-0.5"
-      panelClassName="z-30 w-max rounded-lg border border-custom-border-200 bg-custom-background-100 p-3 shadow-custom-shadow-md"
+      buttonRefClassName="h-full"
+      buttonClassName="flex h-full items-center gap-1.5 rounded-r px-2 text-xs font-medium text-custom-text-200 transition-colors hover:bg-custom-background-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-custom-primary-100 aria-expanded:bg-custom-background-90"
+      panelClassName="z-30 w-64 max-w-[calc(100vw-1rem)] rounded-xl border border-custom-border-200 bg-custom-background-100 shadow-custom-shadow-md"
       button={
         <>
-          <span data-support-private>
-            <QRCodeSVG value={session.url} size={24} marginSize={1} aria-hidden="true" />
-          </span>
-          <span className="sr-only">Preview team QR</span>
+          <QrCode className="size-3.5" aria-hidden="true" />
+          <span className="whitespace-nowrap">QR &amp; code</span>
+          <ChevronDown className="size-3 text-custom-text-300" aria-hidden="true" />
         </>
       }
     >
-      <p className="mb-2 text-center text-xs font-medium text-custom-text-100">Scan team QR</p>
-      <div data-support-private className="rounded bg-white">
-        <QRCodeSVG value={session.url} size={176} marginSize={4} role="img" title="Scan team registration QR" />
+      <div className="border-b border-custom-border-200 px-4 py-3">
+        <p className="text-sm font-semibold text-custom-text-100">Scan to join</p>
+        <p className="mt-1 text-xs text-custom-text-300">Open Scan team QR in the Player app.</p>
       </div>
-      {session.short_code && (
-        <div className="mt-3 text-center">
-          <p className="text-xs text-custom-text-300">Team code</p>
-          <code data-support-private className="mt-1 block select-all text-base font-semibold text-custom-text-100">
-            {session.short_code}
-          </code>
+      <div className="p-3">
+        <div data-support-private className="mx-auto w-fit max-w-full rounded-lg border border-custom-border-200 bg-white">
+          <QRCodeSVG
+            value={session.url}
+            size={184}
+            marginSize={4}
+            role="img"
+            title="Scan team registration QR"
+            className="h-auto max-w-full"
+          />
         </div>
-      )}
+        {session.short_code && <TeamCode key={session.short_code} code={session.short_code} />}
+      </div>
     </Popover>
   );
 };

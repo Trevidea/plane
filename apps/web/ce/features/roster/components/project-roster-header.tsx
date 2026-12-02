@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
-import { ListFilter, QrCode, Search, SlidersHorizontal, Upload } from "lucide-react";
+import { Link2, ListFilter, Search, SlidersHorizontal, Upload } from "lucide-react";
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import type { EProjectFeatureKey } from "@plane/constants";
 import { Breadcrumbs, Button, Header, Input } from "@plane/ui";
@@ -114,8 +114,18 @@ export const ProjectRosterHeader = observer(() => {
             </Button>
           ) : null}
           {canGenerateQR && (
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button variant="neutral-primary" size="sm" prependIcon={<QrCode />} onClick={() => setShowQR(true)}>
+            <div
+              role="group"
+              aria-label="Team registration"
+              className="inline-flex h-7 shrink-0 items-stretch divide-x divide-custom-border-200 rounded border border-custom-border-200"
+            >
+              <Button
+                variant="neutral-primary"
+                size="sm"
+                className="h-full border-0"
+                prependIcon={<Link2 />}
+                onClick={() => setShowQR(true)}
+              >
                 Team join link
               </Button>
               {registration && !registrationError && <RegistrationQRPreview session={registration} />}

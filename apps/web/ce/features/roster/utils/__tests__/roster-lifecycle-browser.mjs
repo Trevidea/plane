@@ -303,7 +303,7 @@ try {
       );
     }
   }
-  const qrButton = panel.getByRole("button", { name: "Preview team QR", exact: true });
+  const qrButton = panel.getByRole("button", { name: "QR & code", exact: true });
   assert.equal(await qrButton.count(), 0, "closed registration has no preview");
   await teamLink.click();
   const joinDialog = layout.getByRole("dialog");
@@ -313,6 +313,12 @@ try {
   await qrButton.waitFor({ timeout: 2000 });
   await layout.setViewportSize({ width: 320, height: 800 });
   await panel.evaluate((root) => { root.style.width = "320px"; });
+  const joinTools = panel.getByRole("group", { name: "Team registration", exact: true });
+  const joinBounds = await teamLink.boundingBox();
+  const qrButtonBounds = await qrButton.boundingBox();
+  assert.equal(joinBounds.y, qrButtonBounds.y, "registration actions share one toolbar row");
+  assert.ok(joinBounds.x >= 0 && qrButtonBounds.x + qrButtonBounds.width <= 320);
+  await qrButton.getByText("QR & code", { exact: true }).waitFor();
   await qrButton.click();
   const qrPreview = panel.getByRole("img", { name: "Scan team registration QR", exact: true });
   await qrPreview.waitFor();
@@ -320,11 +326,17 @@ try {
   assert.ok(previewBounds.width >= 156);
   assert.ok(previewBounds.x >= 0 && previewBounds.x + previewBounds.width <= 320);
   assert.equal(await qrPreview.locator("xpath=..").getAttribute("data-support-private"), "true");
+  await joinTools.getByText("Scan to join", { exact: true }).waitFor();
   const teamCodeLabel = panel.getByText("Team code", { exact: true });
   await teamCodeLabel.waitFor({ timeout: 2000 });
   const teamCode = teamCodeLabel.locator("xpath=..").locator("code");
   assert.equal(await teamCode.innerText(), "KT47-JF6P");
   assert.equal(await teamCode.getAttribute("data-support-private"), "true");
+  await layout.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const copyTeamCode = joinTools.getByRole("button", { name: "Copy code", exact: true });
+  await copyTeamCode.click();
+  await joinTools.getByRole("button", { name: "Copied", exact: true }).waitFor();
+  assert.equal(await layout.evaluate(() => navigator.clipboard.readText()), "KT47-JF6P");
   const qrPath = await qrPreview.locator("path").last().getAttribute("d");
   await layout.keyboard.press("Escape");
   await teamLink.click();
@@ -334,6 +346,7 @@ try {
   await qrButton.click();
   assert.notEqual(await qrPreview.locator("path").last().getAttribute("d"), qrPath);
   assert.equal(await teamCode.innerText(), "XZ79-WM5D");
+  await copyTeamCode.waitFor();
   await layout.keyboard.press("Escape");
   await teamLink.click();
   await joinDialog.getByRole("button", { name: "Close registration", exact: true }).click();
