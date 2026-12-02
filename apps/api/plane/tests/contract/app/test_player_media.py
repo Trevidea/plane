@@ -85,6 +85,118 @@ class PlayerMediaContractTests(TestCase):
             content = response.content
         return response, content
 
+    def card_with_thumbnails(self, *thumbnails):
+        data = {
+            **self.card.coaching_card_data,
+            "playlists": [
+                {
+                    "id": "p",
+                    "clips": [{"id": "movie", "title": "Clip", "thumbnail": value} for value in thumbnails],
+                }
+            ],
+            "summary": {"primary_thumbnail": "https://external.example/saved-summary.jpg"},
+        }
+        Issue.objects.filter(pk=self.card.pk).update(coaching_card_data=data)
+
+    def mine(self):
+        response = self.client.get(
+            f"/api/workspaces/{self.workspace.slug}/projects/{self.project.pk}/coaching-cards/mine/"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIn("no-store", response["Cache-Control"])
+        return response.json()["results"][0]["coaching_card_data"]
+
+    def library_poster(self, poster_path, *, link="movie", video_path=None):
+        self.manifest.write_text(
+            json.dumps(
+                {
+                    "artifacts": [
+                        {"name": "movie", "path": str(video_path or self.file)},
+                        {"name": "movie-poster", "format": "thumbnail", "path": str(poster_path), "link": link},
+                    ]
+                }
+            )
+        )
+        return (
+            f"/api/workspaces/{self.workspace.slug}/projects/{self.project.pk}/"
+            "media-library/packages/film/artifacts/movie-poster/file/"
+        )
+
+    @override_settings(WEB_URL="https://kanavio.example")
+    def test_mine_restores_same_site_gateway_thumbnails_only(self):
+        poster = "/sports/api/blobs/thumbnails/saved-poster.jpg"
+        self.card_with_thumbnails(
+            "https://kanavio.example" + poster,
+            poster,
+            "https://external.example" + poster,
+            "//kanavio.example" + poster,
+            poster + "?query=yes",
+            "/sports/api/blobs/media/another-asset/poster.jpg",
+            f"/api/workspaces/{self.workspace.slug}/projects/{self.project.pk}/"
+            "media-library/packages/another-package/artifacts/movie-poster/file/",
+            None,
+        )
+        data = self.mine()
+        self.assertEqual(data["summary"]["primary_thumbnail"], poster)
+        clips = data["playlists"][0]["clips"]
+        self.assertEqual([clip["thumbnail"] for clip in clips], [poster, poster] + [None] * 6)
+        self.assertIn("/media/film/movie/", clips[0]["source_url"])
+
+    def test_mine_returns_an_assignment_scoped_library_poster(self):
+        image = self.file.with_name("movie-poster.jpg")
+        image_bytes = b"\xff\xd8\xfftest-jpeg"
+        image.write_bytes(image_bytes)
+        library_path = self.library_poster(image)
+        self.card_with_thumbnails(library_path)
+        data = self.mine()
+        url = data["playlists"][0]["clips"][0]["thumbnail"]
+        self.assertEqual(data["summary"]["primary_thumbnail"], url)
+        self.assertTrue(url.startswith("/api/player/media/"))
+        self.assertNotEqual(url, library_path)
+        self.assertIn(APIClient().get(library_path).status_code, (401, 403))
+        response, content = self.read(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(content, image_bytes)
+        self.assertEqual(response["Content-Type"], "image/jpeg")
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertFalse(response.has_header("Set-Cookie"))
+        self.assertEqual(APIClient().head(url).status_code, 200)
+        self.assertEqual(self.read(url.removesuffix("/poster") + "/video.mp4")[0].status_code, 404)
+
+        with patch("django.core.signing.time.time", return_value=0):
+            expired = self.mine()["summary"]["primary_thumbnail"]
+        self.assertEqual(self.read(expired)[0].status_code, 403)
+
+        self.library_poster(image, link="another-movie")
+        self.assertEqual(self.read(url)[0].status_code, 404)
+        self.library_poster(image)
+        self.card_with_thumbnails(None)
+        self.assertEqual(self.read(url)[0].status_code, 404)
+        self.card_with_thumbnails(library_path)
+        Issue.objects.filter(pk=self.card.pk).update(roster_player=None)
+        self.assertEqual(self.read(url)[0].status_code, 404)
+
+    def test_mine_poster_can_read_worker_output_from_the_assigned_video_asset(self):
+        output = self.root / "transcoded"
+        (output / "asset" / "thumbnails").mkdir(parents=True)
+        (output / "asset" / "master.m3u8").write_text("#EXTM3U\n")
+        image = output / "asset" / "thumbnails" / "poster.jpg"
+        image.write_bytes(b"\xff\xd8\xfftest-jpeg")
+        (output / "another-asset").mkdir()
+        (output / "another-asset" / "poster.jpg").write_bytes(b"\xff\xd8\xffdifferent-jpeg")
+        prefix = "/sports/api/blobs/media"
+        video = prefix + "/asset/master.m3u8"
+        library_path = self.library_poster(prefix + "/asset/thumbnails/poster.jpg", video_path=video)
+        self.card_with_thumbnails(library_path)
+
+        with override_settings(MEDIA_TRANSCODE_OUTPUT_ROOT=str(output), MEDIA_TRANSCODE_OUTPUT_BASE_URL=prefix):
+            url = self.mine()["summary"]["primary_thumbnail"]
+            self.assertEqual(self.read(url)[1], b"\xff\xd8\xfftest-jpeg")
+            image.write_bytes(b"not an image")
+            self.assertEqual(self.read(url)[0].status_code, 404)
+            self.library_poster(prefix + "/another-asset/poster.jpg", video_path=video)
+            self.assertEqual(self.read(url)[0].status_code, 404)
+
     def test_assigned_player_without_project_role_gets_a_cookie_free_signed_file(self):
         self.assertFalse(ProjectMember.objects.filter(member=self.user, project=self.project).exists())
         response, content = self.read(self.grant())

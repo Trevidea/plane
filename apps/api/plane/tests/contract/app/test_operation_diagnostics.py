@@ -141,7 +141,11 @@ class TestOperationDiagnostics:
         assert response.status_code == 403
         upstream.assert_not_called()
 
-    def test_typed_measurement_is_logged_without_private_fields(self, session_client, workspace, program):
+    @pytest.mark.parametrize("daily", [False, True])
+    def test_typed_measurement_is_logged_without_private_fields(
+        self, session_client, workspace, program, settings, daily
+    ):
+        settings.CUSTOMER_DIAGNOSTICS_WORKSPACE_DAILY_SUMMARIES = daily
         body = measurement()
         with patch("plane.app.views.workspace.operation_diagnostics.logger.info") as emit:
             response = session_client.post(
@@ -150,6 +154,8 @@ class TestOperationDiagnostics:
         assert response.status_code == 200
         record = emit.call_args.kwargs["extra"]
         assert record["scope"] == f"{workspace.slug}/{program.id}"
+        record_id = f"{body['operation_id']}:{body['event_name']}"
+        assert record["record_id"] == (f"{record_id}:{workspace.id.hex}" if daily else record_id)
         assert record["clock_id"] == "browser:" + body["operation_id"]
         assert record["context"] == {"measurement_origin": "browser", "operation_policy_id": "b" * 64}
         assert record["duration_ms"] == 1200

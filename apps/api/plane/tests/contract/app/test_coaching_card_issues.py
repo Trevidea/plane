@@ -1,5 +1,6 @@
 from uuid import uuid4
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.utils import timezone
@@ -86,12 +87,14 @@ class TestCoachingCardIssues:
         }
         url = f"/api/workspaces/{workspace.slug}/projects/{project.id}/issues/create-coaching-cards/"
 
-        response = session_client.post(url, payload, format="json")
+        with patch("plane.db.models.base.get_current_user", return_value=None):
+            response = session_client.post(url, payload, format="json")
 
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json()["created_count"] == 1
         cards = list(Issue.objects.filter(project=project, category="Coaching Card").order_by("sequence_id"))
         assert len(cards) == 1
+        assert cards[0].created_by_id == create_user.id
         assert cards[0].roster_player_id is None
         assert cards[0].coaching_card_data["recipient_ids"] == [str(player.id) for player in players]
         assert len(cards[0].coaching_card_data["recipients"]) == 2
@@ -281,11 +284,14 @@ class TestCoachingCardIssues:
         assert updated.status_code == 400  # The group must exist in this roster.
         player.position = "Guard"
         player.save()
-        updated = session_client.patch(
-            detail_url, {"title": "Better defense", "position_group": "Guard"}, format="json"
-        )
+        with patch("plane.db.models.base.get_current_user", return_value=None):
+            updated = session_client.patch(
+                detail_url, {"title": "Better defense", "position_group": "Guard"}, format="json"
+            )
         assert updated.status_code == 200
         card.refresh_from_db()
+        assert card.created_by_id == create_user.id
+        assert card.updated_by_id == create_user.id
         assert card.name == "Better defense"
         assert card.position_group == "Guard"
         assert card.roster_player_id is None
@@ -358,9 +364,7 @@ class TestCoachingCardIssues:
     @pytest.mark.django_db
     @pytest.mark.parametrize("sport", ["American Football", "Basketball", "Cricket", "Football"])
     def test_new_sport_program_uses_coaching_names_as_default_states(self, workspace, sport):
-        project = Project.objects.create(
-            name=sport, identifier="FOO", workspace=workspace, sport=sport
-        )
+        project = Project.objects.create(name=sport, identifier="FOO", workspace=workspace, sport=sport)
         names = [state["name"] for state in default_project_state_definitions(project)]
         assert names == [
             "Identify",
@@ -908,7 +912,8 @@ class TestCoachingCardLifecycle:
         assert mine.json()["results"][0]["id"] == str(card.id)
         assert "recipient_ids" not in mine.json()["results"][0]["coaching_card_data"]
         assert "viewed_by" not in mine.json()["results"][0]["coaching_card_data"]["review"]
-        reviewed_response = player_client.post(review_url)
+        with patch("plane.db.models.base.get_current_user", return_value=None):
+            reviewed_response = player_client.post(review_url)
         assert reviewed_response.status_code == 200
         assert reviewed_response.json()["review"]["viewed_count"] == 1
         assert "viewed_by" not in reviewed_response.json()["review"]
@@ -919,13 +924,17 @@ class TestCoachingCardLifecycle:
         assert player_client.get(f"{root}/coaching-cards/mine/").status_code == 404
         card.refresh_from_db()
         assert card.state_id == reviewed.id
+        assert card.created_by_id == create_user.id
         assert len(card.coaching_card_data["review"]["viewed_by"]) == 1
         assert card.coaching_card_data["review"]["completion_reason"] == "all_viewed"
         assert CardStageHistory.objects.filter(issue=card, changed_by__isnull=True).count() == 1
 
     @pytest.mark.django_db
-    def test_review_deadline_advances_once_and_reopen_cancels_pending_review(self, workspace, create_user):
+    def test_review_deadline_advances_once_and_reopen_cancels_pending_review(
+        self, session_client, workspace, create_user
+    ):
         project = Project.objects.create(name="Football", identifier="FOOT", workspace=workspace, sport="Football")
+        ProjectMember.objects.create(project=project, member=create_user, role=20, is_active=True)
         initial = State.objects.create(
             name="Film Tagged", color="#333", group="backlog", sequence=1000, project=project
         )
@@ -948,12 +957,17 @@ class TestCoachingCardLifecycle:
                 "viewed_by": {},
             },
         }
-        card = Issue.objects.create(
-            name="Review", project=project, state=assigned, category="Coaching Card", coaching_card_data=data
-        )
-        advance_expired_coaching_card_reviews()
+        card = Issue(name="Review", project=project, state=assigned, category="Coaching Card", coaching_card_data=data)
+        card.save(created_by_id=create_user.id)
+        with patch("plane.db.models.base.get_current_user", return_value=None):
+            advance_expired_coaching_card_reviews()
         card.refresh_from_db()
         assert card.state_id == reviewed.id
+        assert card.created_by_id == create_user.id
+        private_threads = session_client.get(
+            f"/api/workspaces/{workspace.slug}/projects/{project.id}/coaching-cards/{card.id}/private-threads/"
+        )
+        assert private_threads.status_code == 200
         assert card.coaching_card_data["review"]["completion_reason"] == "three_day_timeout"
         advance_expired_coaching_card_reviews()
         assert CardStageHistory.objects.filter(issue=card).count() == 1

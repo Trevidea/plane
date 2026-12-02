@@ -96,6 +96,10 @@ try {
       {
         name: "fixtures",
         setup(builder) {
+          builder.onResolve({ filter: /^@\/hooks\/use-user-readonly$/ }, () => ({
+            path: "staff-permissions",
+            namespace: "fixture",
+          }));
           builder.onResolve(
             {
               filter:
@@ -108,6 +112,8 @@ try {
             contents:
               name === "next/navigation"
                 ? `export const useParams=()=>({workspaceSlug:'school',projectId:'${project}'});export const usePathname=()=>'/school/projects/${project}/media-library';`
+                : name === "staff-permissions"
+                  ? `export const useUserReadOnly=()=>false;`
                 : name === "@plane/constants"
                   ? `export const API_BASE_URL='';`
                   : name === "@plane/types"
@@ -164,6 +170,7 @@ try {
         business = [],
         measurements = [],
         reports = [],
+        submissions = [],
         release = [];
       let completed = false;
       page.on("pageerror", (error) => errors.push(error.message));
@@ -174,11 +181,19 @@ try {
         if (url.pathname.endsWith("/diagnostics/operations/")) {
           if (view === "capabilities")
             return route.fulfill({
-              json: { enabled: true, can_report: true, sharing_enabled: false, operation_policy: policy },
+              json: { enabled: true, can_report: true, sharing_enabled: scenario === "card", operation_policy: policy },
             });
           if (view === "measurement") {
             measurements.push(request.postDataJSON());
             return route.fulfill({ json: { accepted: true } });
+          }
+          if (view === "submit") {
+            submissions.push({ id: url.searchParams.get("id"), body: request.postDataJSON() });
+            if (submissions.length === 1) return route.fulfill({ status: 503, json: { error: "Fixture failure" } });
+            return route.fulfill({
+              status: 202,
+              json: { incident: { id: "a".repeat(32), reference: "LOCAL-ONLY", analysis_status: "completed", submission_status: "queued" } },
+            });
           }
           reports.push(request.postDataJSON());
           return route.fulfill({
@@ -252,7 +267,19 @@ try {
       await page.clock.fastForward(budgets[action][0] + 500);
       await page.getByRole("complementary", { name: "Operation confirmation issue" }).waitFor();
       await page.getByRole("button", { name: "Report issue", exact: true }).click();
-      await page.getByRole("button", { name: "Save report locally", exact: true }).click();
+      const sendReport = page.getByRole("button", { name: "Send to Kanavio Support", exact: true });
+      assert.equal(reports.length, 0, "Opening the dialog must not register or share a report");
+      if (scenario === "card") {
+        await sendReport.click();
+        await page.getByRole("alert").filter({ hasText: "Your report is saved" }).waitFor();
+        await sendReport.click();
+        await page.getByText("Queued for support", { exact: true }).waitFor();
+        assert.deepEqual(submissions, Array(2).fill({ id: "a".repeat(32), body: { consent: true } }));
+      } else {
+        assert.equal(await sendReport.count(), 0);
+        await page.getByRole("button", { name: "Save locally", exact: true }).click();
+        assert.deepEqual(submissions, []);
+      }
       await page.getByText("LOCAL-ONLY", { exact: true }).waitFor();
       assert.equal(reports.length, 1);
       assert.equal(reports[0].action, action);

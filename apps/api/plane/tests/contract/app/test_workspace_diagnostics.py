@@ -195,7 +195,11 @@ def upstream(body, status=200, content_type="application/json"):
 
 
 @pytest.mark.django_db
-def test_signed_request_matches_existing_product_contract_and_forwards_no_cookies(diagnostics_settings, workspace):
+@pytest.mark.parametrize("daily", [False, True])
+def test_signed_request_matches_existing_product_contract_and_forwards_no_cookies(
+    diagnostics_settings, workspace, settings, daily
+):
+    settings.CUSTOMER_DIAGNOSTICS_WORKSPACE_DAILY_SUMMARIES = daily
     session = upstream(json.dumps(overview()).encode())
     with patch("plane.app.views.workspace.diagnostics.requests.Session", return_value=session):
         assert read_diagnostics_overview("user-id", workspace.slug) == overview()
@@ -210,6 +214,7 @@ def test_signed_request_matches_existing_product_contract_and_forwards_no_cookie
     principal = json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))
     assert principal["role"] == "admin" and principal["project"] is None
     assert principal["workspace"] == workspace.slug and principal["actor"] != "user-id"
+    assert principal.get("workspace_id") == (str(workspace.id) if daily else None)
     message = "\n".join(
         [
             "GET",

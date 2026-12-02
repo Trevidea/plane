@@ -25,6 +25,7 @@ from plane.app.views.workspace.diagnostics import (
     diagnostics_workspace_allowed,
     WorkspaceDiagnosticsEndpoint,
 )
+from plane.db.models import Project
 from plane.utils.diagnostic_logging import logger
 
 ACTIONS = {
@@ -96,7 +97,7 @@ def product_request(user_id, slug, project_id, path, body=None, *, role="coach")
             return value, upstream.status_code
 
 
-def browser_measurement(body, scope):
+def browser_measurement(body, scope, workspace_id=None):
     required = {"action", "operation_id", "event_name", "occurred_at", "duration_ms", "policy_id", "offset_ms"}
     if (
         not isinstance(body, dict)
@@ -159,7 +160,7 @@ def browser_measurement(body, scope):
         "operation_id": identity,
         "request_id": identity,
         "trace_id": identity,
-        "record_id": f"{identity}:{event}",
+        "record_id": f"{identity}:{event}:{workspace_id.hex}" if workspace_id else f"{identity}:{event}",
         "clock_id": f"browser:{identity}",
         "offset_ms": offset,
         "duration_ms": duration,
@@ -199,7 +200,18 @@ class ProjectOperationDiagnosticsEndpoint(WorkspaceDiagnosticsEndpoint):
                 return Response({"error": "Use the enrollment report endpoint."}, status=400)
             if view == "measurement":
                 try:
-                    record = browser_measurement(body, f"{slug}/{project_id}")
+                    workspace_id = None
+                    if settings.CUSTOMER_DIAGNOSTICS_WORKSPACE_DAILY_SUMMARIES:
+                        workspace_id = (
+                            Project.objects.filter(
+                                id=project_id, workspace__slug=slug, workspace__deleted_at__isnull=True
+                            )
+                            .values_list("workspace_id", flat=True)
+                            .first()
+                        )
+                        if workspace_id is None:
+                            return Response({"error": "Program is unavailable."}, status=404)
+                    record = browser_measurement(body, f"{slug}/{project_id}", workspace_id)
                 except (ValueError, TypeError, KeyError, OverflowError):
                     return Response({"error": "Invalid diagnostics measurement."}, status=400)
                 try:

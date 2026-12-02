@@ -290,14 +290,21 @@ def _player_card_response(card, player_id, restricted_user=None, annotation_cach
     data.pop("recipients", None)
     data["review"] = _player_review_response(data, player_id, recipient_ids)
     if restricted_user is not None:
+        from plane.app.views.player_media import player_clip_thumbnail_url
         from plane.utils.player_activity_access import activity_data
 
-        personal = activity_data(card, restricted_user, card_data=data)
+        personal = activity_data(
+            card,
+            restricted_user,
+            card_data=data,
+            clip_thumbnail=lambda clip, media: player_clip_thumbnail_url(card, restricted_user, clip, media),
+        )
         clips = [
             {
                 "id": clip["key"],
                 "key": clip["key"],
                 "title": clip["title"],
+                "thumbnail": clip["thumbnail"],
                 "source_url": clip["sourceUrl"],
                 "start_seconds": clip["startSeconds"],
                 "end_seconds": clip["endSeconds"],
@@ -324,7 +331,7 @@ def _player_card_response(card, player_id, restricted_user=None, annotation_cach
             "summary": {
                 "playlist_count": 1,
                 "clip_count": len(clips),
-                "primary_thumbnail": None,
+                "primary_thumbnail": clips[0]["thumbnail"] if clips else None,
                 "primary_clip_title": clips[0]["title"] if clips else "",
             },
         }
@@ -537,7 +544,7 @@ class CoachingCardBulkCreateEndpoint(BaseAPIView):
                 "primary_clip_title": first_clip["title"],
             },
         }
-        card = Issue.objects.create(
+        card = Issue(
             project=project,
             parent=source_issue,
             state=state,
@@ -552,6 +559,7 @@ class CoachingCardBulkCreateEndpoint(BaseAPIView):
             position_group=position_group or None,
             coaching_card_data=card_data,
         )
+        card.save(created_by_id=request.user.id)
 
         return Response(
             {
@@ -711,7 +719,8 @@ class CoachingCardDetailEndpoint(BaseAPIView):
             card.position_group = group or None
         data["metadata"] = metadata
         card.coaching_card_data = data
-        card.save()
+        card.updated_by = request.user
+        card.save(disable_auto_set_user=True)
         if assignment_changed:
             review_stages = review_stage_ids(config)
             if data.get("recipient_ids") and review_stages and str(card.state_id) == config["initial_stage_id"]:
@@ -931,7 +940,7 @@ class CoachingCardReviewCompleteEndpoint(BaseAPIView):
         data["review"] = review
         data["recipient_ids"] = recipient_ids
         card.coaching_card_data = data
-        card.save(update_fields=["coaching_card_data", "updated_at"])
+        card.save(update_fields=["coaching_card_data", "updated_at"], disable_auto_set_user=True)
         # Legacy programs without a sport have no coaching lifecycle to advance.
         if (card.project.sport or "").strip():
             advance_card_after_review(card, timezone.now())

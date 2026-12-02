@@ -58,6 +58,7 @@ export const API_BASE_URL='';
 export const useUserPermissions=()=>({allowPermissions:(roles)=>roles.includes(15)||window.testRole==='admin'});
 export const useUserReadOnly=()=>false;
 export const getFileURL=(path)=>path||undefined;
+export {checkEmailValidity} from ${JSON.stringify(path.join(repo, "packages/utils/src/string.ts"))};
 export const cn=(...classes)=>classes.filter(Boolean).join(' ');
 export const TOAST_TYPE={SUCCESS:'success',ERROR:'error'}; export const setToast=(toast)=>{window.lastToast=toast};
 `
@@ -85,9 +86,14 @@ const response=(results)=>({results:structuredClone(results),next:null,previous:
 window.requests=[];
 export class AuthService { async requestCSRFToken() { return {csrf_token:'fixture-csrf'}; } }
 export class APIService {
+  async get(url) {
+    if(!url.includes('view=capabilities'))throw Error('Unexpected diagnostics GET');
+    return {data:{enabled:true,can_report:true,sharing_enabled:!window.localReportsOnly}};
+  }
   async post(url, body) {
     window.requests.push(['diagnostic',url,body]);
     const incident={id:'1'.repeat(32),reference:'LOCAL-FIXTURE',analysis_status:'completed',submission_status:'not-submitted',can_share:true};
+    if(body.mode==='send'&&window.failReportSend)throw Error('Fixture delivery failure');
     if(body.mode==='send'){incident.submission_status='received';incident.support_reference='KAN-FIXTURE';}
     return {data:{incident}};
   }
@@ -111,7 +117,7 @@ export class WorkspaceService { async fetchWorkspaceMembers(){return [{id:'membe
 export class RosterService {
  async createRosterPlayer(w,p,payload){window.requests.push(['create',payload]);if(window.failCreate)throw {error:'Fixture save failure'};const row={...payload,id:'created-'+roster.length,program_id:p,user:payload.existing_account_id??null,created_at:'2026-11-18',updated_at:'2026-11-18'};roster.push(row);return structuredClone(row)}
  async getRoster(){return structuredClone(roster)}
- async previewPlayerAccountDeletion(){const enabled=!!window.allowDelete;return {enabled, confirmation:enabled?'reviewed-batch':null, impact:{workspace_memberships:1,program_memberships:2,personal_cards:3,shared_cards:4,roster_entries:5,profile_images:1,private_messages:2,private_attachments:0,activity_progress:0,join_records:1}}}
+ async previewPlayerAccountDeletion(){if(window.previewError)throw window.previewError;const enabled=!!window.allowDelete;return {enabled, confirmation:enabled?'reviewed-batch':null, impact:{workspace_memberships:1,program_memberships:2,personal_cards:3,shared_cards:4,roster_entries:5,profile_images:1,private_messages:2,private_attachments:0,activity_progress:0,join_records:1}}}
  async getRosterEvents(){if(window.failEvents)throw {error:'Fixture history failure'}; return structuredClone(events)}
  async updateRosterPlayer(w,p,id,payload){window.requests.push(['patch',id,payload]); if(window.failStatus)throw {error:'Fixture status failure'};const row=roster.find(r=>r.id===id);Object.assign(row,payload);if(payload.status==='inactive')row.jersey_number=null;return structuredClone(row)}
  async deleteRosterPlayer(w,p,id){window.requests.push(['remove',id]);const row=roster.find(r=>r.id===id);roster=roster.filter(r=>r.id!==id);events.unshift({id:'event-'+id,roster_identity:id,player_name:row.player_name,jersey_number:row.jersey_number,action:'removed',previous_status:row.status,status:'removed',created_at:'2026-11-18',actor_name:'Coach',has_account:!!row.user})}
@@ -290,14 +296,34 @@ try {
   assert.equal(await page.getByRole("button", { name: "Edit", exact: true }).count(), 0);
   await page.getByRole("button", { name: "Approve Pending", exact: true }).click();
   await page.getByRole("tab", { name: "Join requests (0)", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Report issue", exact: true }).click();
+  const reportIssue = page.getByRole("button", { name: "Report issue", exact: true });
+  await page.evaluate(() => { window.localReportsOnly = true; });
+  await reportIssue.click();
   const issue = page.getByRole("dialog", { name: "Report roster issue" });
-  assert.equal(await issue.getByRole("button", { name: "Send to Kanavio" }).count(), 0);
-  await issue.getByRole("button", { name: "Save locally" }).click();
-  await issue.getByText(/Stored locally, not shared/).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.requests.filter((r) => r[0] === "diagnostic").map((r) => r[2].mode)), ["save"]);
-  await issue.getByRole("button", { name: "Send to Kanavio" }).click();
+  const sendReport = issue.getByRole("button", { name: "Send to Kanavio Support", exact: true });
+  const reportRequests = () => page.evaluate(() => window.requests.filter((r) => r[0] === "diagnostic").map((r) => r[2]));
+  await issue.getByText(/Support sharing is unavailable/).waitFor();
+  assert.equal(await sendReport.count(), 0);
+  assert.equal(await issue.getByRole("button", { name: "Save locally", exact: true }).isEnabled(), true);
+  assert.deepEqual(await reportRequests(), []);
+  await issue.getByRole("button", { name: "Close", exact: true }).click();
+  await issue.waitFor({ state: "hidden" });
+  await page.evaluate(() => { window.localReportsOnly = false; window.failReportSend = true; });
+  await reportIssue.click();
+  await sendReport.click();
+  await issue.getByRole("alert").filter({ hasText: "Your report is saved" }).waitFor();
+  await issue.getByText(/LOCAL-FIXTURE/).waitFor();
+  await issue.getByRole("button", { name: "Close", exact: true }).click();
+  await issue.waitFor({ state: "hidden" });
+  await page.evaluate(() => { window.failReportSend = false; });
+  await reportIssue.click();
+  await sendReport.click();
   await issue.getByText(/Received by Kanavio/).waitFor();
+  const reportBodies = await reportRequests();
+  assert.deepEqual(reportBodies.map((body) => body.mode), ["save", "send", "send"]);
+  assert.equal(reportBodies[1].operation_id, reportBodies[0].operation_id);
+  assert.equal(reportBodies[1].incident_id, "1".repeat(32));
+  assert.deepEqual(reportBodies[2], reportBodies[1]);
   await issue.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("tab", { name: "All players (3)", exact: true }).click();
   await row("Pending").getByText("Linked", { exact: true }).waitFor();
@@ -379,8 +405,24 @@ try {
   await page.getByRole("button", { name: "Become admin fixture", exact: true }).click();
   await page.getByRole("tab", { name: "Event log", exact: true }).click();
   const previewButton = row("Former Athlete").getByRole("button", { name: "Preview account deletion", exact: true });
-  await previewButton.click();
   const deletion = page.getByRole("dialog").filter({ hasText: "Account deletion preview" });
+  const blockedMessage = "Staff and administrator accounts cannot be deleted from a roster.";
+  await page.evaluate((message) => {
+    window.previewError = { isAxiosError: true, response: { status: 400, data: [message] } };
+  }, blockedMessage);
+  await previewButton.click();
+  await deletion.getByRole("alert").getByText(blockedMessage, { exact: true }).waitFor();
+  assert.equal(await deletion.getByRole("button", { name: "Refresh preview", exact: true }).count(), 0);
+  assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).count(), 0);
+  await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await page.evaluate(() => {
+    window.previewError = new Error("Connection lost");
+  });
+  await previewButton.click();
+  await deletion.getByText("The deletion preview could not be loaded.", { exact: true }).waitFor();
+  await page.evaluate(() => (window.previewError = null));
+  await deletion.getByRole("button", { name: "Refresh preview", exact: true }).click();
   await deletion.getByText("Permanent deletion is disabled.", { exact: true }).waitFor();
   await deletion.getByText("Shared cards kept", { exact: true }).waitFor();
   assert.equal(await deletion.getByRole("button", { name: "Delete account", exact: true }).count(), 0);

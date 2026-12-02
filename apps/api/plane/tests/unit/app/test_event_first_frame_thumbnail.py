@@ -15,7 +15,7 @@ def fetch(meta=None, **overrides):
         meta=meta or {"event": {"primaryStreamName": "stream-first", "devices": [{"streamName": "stream-second"}]}},
         event_payload={},
         identity=("project", "package", "event"),
-        worker_base="http://thumbnail-service:5000",
+        worker_base="http://media-processing-service:5000",
         hls_base="http://llhls-server:59919",
         timeout=10,
     )

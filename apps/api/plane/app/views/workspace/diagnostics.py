@@ -18,6 +18,7 @@ from rest_framework.response import Response
 
 from plane.app.permissions import ROLE, allow_permission
 from plane.app.views.base import BaseAPIView
+from plane.db.models import Workspace
 
 
 MAX_RESPONSE_BYTES = 512 * 1024
@@ -109,6 +110,11 @@ def _read_signed_diagnostics(user_id, workspace, path, maximum=MAX_RESPONSE_BYTE
         "actor": hmac.new(actor_key.encode(), f"product-actor:{user_id}".encode(), hashlib.sha256).hexdigest(),
         "role": "admin",
     }
+    if path == OVERVIEW_PATH and settings.CUSTOMER_DIAGNOSTICS_WORKSPACE_DAILY_SUMMARIES:
+        workspace_id = Workspace.objects.filter(slug=workspace).values_list("id", flat=True).first()
+        if workspace_id is None:
+            raise DiagnosticsBridgeError(404)
+        principal["workspace_id"] = str(workspace_id)
     claims = base64.urlsafe_b64encode(json.dumps(principal, separators=(",", ":")).encode()).decode().rstrip("=")
     stamp, nonce = str(int(time.time())), uuid4().hex
     message = "\n".join(["GET", path, stamp, nonce, claims, hashlib.sha256(b"").hexdigest()])
