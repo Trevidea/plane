@@ -1,6 +1,5 @@
 "use client";
 
-
 import type { ReactNode } from "react";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -337,7 +336,7 @@ export const MediaLibraryProvider = ({ children }: { children: ReactNode }) => {
           status: isTranscodableUpload && transcodeJobId ? "processing" : "completed",
           transcodeJobId,
         });
-        refreshLibrary();
+        if (!job.coachingCardId) refreshLibrary();
 
         if (isTranscodableUpload && transcodeJobId) {
           logMediaUploadLifecycle({
@@ -406,13 +405,23 @@ export const MediaLibraryProvider = ({ children }: { children: ReactNode }) => {
   const processUploadBatch = useCallback(
     async (jobs: TMediaLibraryUploadJob[]) => {
       if (jobs.length === 0) return;
-      const { workspaceSlug, projectId } = jobs[0];
+      const { workspaceSlug, projectId, coachingCardId } = jobs[0];
       const uploadedAt = Date.now();
       let packageId: string | null = null;
 
       try {
-        const manifest = await mediaLibraryService.ensureProjectLibrary(workspaceSlug, projectId);
-        packageId = typeof manifest?.id === "string" ? manifest.id : null;
+        if (coachingCardId) {
+          const cardPackageId = `coaching-card-${coachingCardId}`;
+          const manifest = await mediaLibraryService.ensurePackage(workspaceSlug, projectId, {
+            id: cardPackageId,
+            name: cardPackageId,
+            title: "Coaching card uploads",
+          });
+          packageId = manifest?.id === cardPackageId ? cardPackageId : null;
+        } else {
+          const manifest = await mediaLibraryService.ensureProjectLibrary(workspaceSlug, projectId);
+          packageId = typeof manifest?.id === "string" ? manifest.id : null;
+        }
       } catch {
         jobs.forEach((job) => {
           const latestJob = uploadJobsRef.current.find((entry) => entry.id === job.id);
@@ -420,7 +429,7 @@ export const MediaLibraryProvider = ({ children }: { children: ReactNode }) => {
           updateUploadJob(job.id, {
             status: "failed",
             failedPhase: "upload",
-            error: "Unable to initialize media library",
+            error: coachingCardId ? "Unable to prepare the coaching card upload" : "Unable to initialize media library",
           });
         });
         return;
@@ -433,7 +442,7 @@ export const MediaLibraryProvider = ({ children }: { children: ReactNode }) => {
           updateUploadJob(job.id, {
             status: "failed",
             failedPhase: "upload",
-            error: "Media library package not available",
+            error: coachingCardId ? "Coaching card uploads are unavailable" : "Media library package not available",
           });
         });
         return;
