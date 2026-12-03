@@ -57,6 +57,7 @@ export interface ICustomMenuDropdownProps extends IDropdownProps {
 
 export interface ICustomSelectProps extends IDropdownProps {
   children: React.ReactNode;
+  closeOnSelect?: boolean;
   value: any;
   onChange: any;
 }

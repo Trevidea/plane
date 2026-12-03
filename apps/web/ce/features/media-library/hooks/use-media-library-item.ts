@@ -3,8 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "@/hooks/store/use-workspace";
 import { useUserReadOnly } from "@/hooks/use-user-readonly";
-
-
 import { MediaLibraryService } from "@/services/media-library.service";
 import type { TMediaItem } from "../types/media-library.types";
 import { mapArtifactsToMediaItems } from "../utils/media-items";
@@ -13,7 +11,8 @@ export const useMediaLibraryItem = (
   workspaceSlug?: string,
   projectId?: string,
   mediaId?: string,
-  refreshKey?: string | number
+  refreshKey?: string | number,
+  sourcePackageId?: string
 ) => {
   const [item, setItem] = useState<TMediaItem | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -37,8 +36,10 @@ export const useMediaLibraryItem = (
 
     const load = async () => {
       try {
-        const manifest = await mediaLibraryService.ensureProjectLibrary(workspaceSlug, projectId, undefined, readOnly);
-        const packageId = typeof manifest?.id === "string" ? manifest.id : null;
+        const manifest = sourcePackageId
+          ? null
+          : await mediaLibraryService.ensureProjectLibrary(workspaceSlug, projectId, undefined, readOnly);
+        const packageId = sourcePackageId || (typeof manifest?.id === "string" ? manifest.id : null);
         const metadataMap =
           manifest && typeof manifest === "object" && manifest.metadata && typeof manifest.metadata === "object"
             ? (manifest.metadata as Record<string, Record<string, unknown>>)
@@ -82,6 +83,7 @@ export const useMediaLibraryItem = (
     normalizedId,
     projectId,
     refreshKey,
+    sourcePackageId,
     workspaceSlug,
   ]);
 

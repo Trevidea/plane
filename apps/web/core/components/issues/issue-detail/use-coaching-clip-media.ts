@@ -1,8 +1,8 @@
-import { useUserReadOnly } from "@/hooks/use-user-readonly";
 import useSWR from "swr";
+import { useUserReadOnly } from "@/hooks/use-user-readonly";
+import { MediaLibraryService } from "@/services/media-library.service";
 import type { TMediaItem } from "ce/features/media-library/types/media-library.types";
 import { mapArtifactsToMediaItems } from "ce/features/media-library/utils/media-items";
-import { MediaLibraryService } from "@/services/media-library.service";
 import type { CoachingCardDetailClip } from "./coaching-card-clips-model";
 
 const mediaService = new MediaLibraryService();
@@ -19,17 +19,18 @@ export const useCoachingClipMedia = (
     async () => {
       if (!source) return null;
       const load = async () => {
-        const [manifest, artifacts] = await Promise.all([
-          mediaService.ensureProjectLibrary(workspaceSlug, projectId, undefined, readOnly),
-          mediaService.getArtifactDetail(workspaceSlug, projectId, source.package_id, source.artifact_id),
-        ]);
+        const artifacts = await mediaService.getArtifactDetail(
+          workspaceSlug,
+          projectId,
+          source.package_id,
+          source.artifact_id
+        );
         const entries = Array.isArray(artifacts) ? artifacts : [];
         const artifact = entries.find((entry) => entry.name === source.artifact_id);
         const item = mapArtifactsToMediaItems(entries, {
           workspaceSlug,
           projectId,
           packageId: source.package_id,
-          metadata: manifest?.metadata,
           groupBatches: false,
         }).find((entry) => entry.id === source.artifact_id);
         return { item, artifact };

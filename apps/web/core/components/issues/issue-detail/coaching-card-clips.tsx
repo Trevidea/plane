@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useResolvedMediaSources } from "ce/features/media-library/hooks/media-detail-hooks";
-import { useMediaLibraryItem } from "ce/features/media-library/hooks/use-media-library-item";
 import dynamic from "next/dynamic";
 import { Plus, Video, Play, Maximize } from "lucide-react";
 import { API_BASE_URL } from "@plane/constants";
@@ -13,6 +11,8 @@ import { ImageWithFallback, AlertModalCore, Badge, Button, CustomMenu, CustomSel
 import { cn, renderFormattedDate } from "@plane/utils";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { IssueService } from "@/services/issue/issue.service";
+import { useResolvedMediaSources } from "ce/features/media-library/hooks/media-detail-hooks";
+import { useMediaLibraryItem } from "ce/features/media-library/hooks/use-media-library-item";
 import { CoachingCardAddClip } from "./coaching-card-add-clip";
 import { CoachingCardClipBrowser } from "./coaching-card-clip-browser";
 import type { CoachingCardDetailClip, ClipGroup, ClipSort } from "./coaching-card-clips-model";
@@ -92,7 +92,13 @@ const CoachingCardClipManager = ({
   const playerContainer = useRef<HTMLDivElement>(null);
   const clips = savedClips;
   const activeClip = clips.find((clip) => clip.key === selectedKey) ?? filterAndSortClips(clips, "all", "oldest")[0];
-  const { item: selectedMedia } = useMediaLibraryItem(workspaceSlug, projectId, activeClip?.sourceMedia?.artifact_id);
+  const { item: selectedMedia } = useMediaLibraryItem(
+    workspaceSlug,
+    projectId,
+    activeClip?.sourceMedia?.artifact_id,
+    undefined,
+    activeClip?.sourceMedia?.package_id
+  );
   const { effectiveVideoSrc: selectedMediaSrc } = useResolvedMediaSources({
     item: activeClip?.sourceMedia ? selectedMedia : null,
     meta: selectedMedia?.meta ?? {},
@@ -509,6 +515,7 @@ const CoachingCardClipManager = ({
         <CoachingCardAddClip
           workspaceSlug={workspaceSlug}
           projectId={projectId}
+          cardId={issue.id}
           saving={saving}
           onClose={() => {
             if (!saving) {

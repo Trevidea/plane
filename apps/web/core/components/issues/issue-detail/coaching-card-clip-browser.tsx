@@ -1,8 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useResolvedMediaSources } from "ce/features/media-library/hooks/media-detail-hooks";
-import { useMediaLibraryItem } from "ce/features/media-library/hooks/use-media-library-item";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import useSWR from "swr";
 import { ChevronRight, Loader2, Play, Plus, Video } from "lucide-react";
@@ -15,11 +13,14 @@ import { getSgEventMediaReferenceAnnotations, normalizePlaylistAnnotations } fro
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { IssueService } from "@/services/issue/issue.service";
 import { MediaLibraryService } from "@/services/media-library.service";
+import { useResolvedMediaSources } from "ce/features/media-library/hooks/media-detail-hooks";
+import { useMediaLibraryItem } from "ce/features/media-library/hooks/use-media-library-item";
 import { CoachingCardAddClip } from "./coaching-card-add-clip";
 import { CoachingCardClipThumbnail } from "./coaching-card-clip-thumbnail";
 import type { CoachingCardDetailClip, CoachingCardDetailPlaylist } from "./coaching-card-clips-model";
 import {
   buildCoachingCardClips,
+  clipTypeConfig,
   resolveCoachingClipSource,
   resolveCoachingClipThumbnail,
   groupCoachingCardPlaylists,
@@ -69,6 +70,7 @@ export const CoachingCardClipBrowser = ({
     issue: { fetchIssue },
     fetchActivities,
   } = useIssueDetail();
+  const clipsHeadingId = useId();
   const [persisted, setPersisted] = useState<{ cardId: string; data: TCoachingCardData } | null>(null);
   const card = persisted?.cardId === issue.id ? persisted.data : issue.coaching_card_data;
   const [adding, setAdding] = useState(false);
@@ -143,7 +145,11 @@ export const CoachingCardClipBrowser = ({
       setSaving(false);
     }
   };
-  const activeClip = clips.find((clip) => selection?.cardId === issue.id && clip.key === selection.key) ?? clips[0];
+  const activeClipIndex = Math.max(
+    0,
+    clips.findIndex((clip) => selection?.cardId === issue.id && clip.key === selection.key)
+  );
+  const activeClip = clips[activeClipIndex];
   const activePlaylistIndex = playlists.findIndex((playlist) =>
     playlist.clips.some((clip) => clip.key === activeClip?.key)
   );
@@ -224,140 +230,164 @@ export const CoachingCardClipBrowser = ({
 
   if (issue.category !== "Coaching Card") return null;
   return (
-    <section aria-label="Clips" className="min-w-0 space-y-5">
-      {isLoading ? (
-        <Loader>
-          <Loader.Item width="100%" height="240px" />
-        </Loader>
-      ) : activeClip ? (
-        waitingForVideo ? (
-          <div
-            role="status"
-            className="flex aspect-video flex-col items-center justify-center gap-3 rounded-lg border border-custom-border-300 bg-custom-background-90 p-6 text-center text-sm text-custom-text-100"
-          >
-            <Loader2 className="h-6 w-6 animate-spin text-custom-primary-100" aria-hidden="true" />
-            <p>
-              {selectedMedia?.isTranscodeActive
-                ? `Video processing · ${selectedMedia.transcodeProgress ?? 0}%`
-                : "Checking video…"}
-            </p>
-            <p className="text-xs text-custom-text-300">The clip will be ready to play when processing finishes.</p>
-          </div>
-        ) : selectedMedia?.isTranscodeFailed ? (
-          <div
-            role="status"
-            className="flex aspect-video items-center justify-center rounded-lg border border-custom-border-300 bg-custom-background-90 p-6 text-center text-sm text-custom-text-100"
-          >
-            {selectedMedia.transcodeError || "Video processing failed. Please retry from the media library."}
-          </div>
-        ) : source ? (
-          <CoachingCardClipPlayer
-            clip={activeClip}
-            src={source}
-            poster={poster}
-            autoPlay={playRequest > 0}
-            playRequest={playRequest}
-            paused={adding}
-            onComplete={advanceClip}
-            annotations={annotations}
-            annotationTimeline={
-              !activeClip.sourceMedia && !card?.source_media && playlistAnnotations.length ? "playlist" : "source"
-            }
-            showPrecisionControls={false}
-          />
-        ) : (
-          <div className="flex aspect-video items-center justify-center rounded-lg border border-custom-border-300 bg-custom-background-90 text-sm text-custom-text-100">
-            This clip has no saved video source.
-          </div>
-        )
-      ) : (
-        <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-lg border border-custom-border-300 bg-custom-background-90 text-sm text-custom-text-100">
-          <Video className="h-6 w-6" aria-hidden="true" />
-          No clips added yet.
+    <section aria-labelledby={clipsHeadingId} className="mx-auto w-full min-w-0 max-w-5xl space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-custom-border-200 pb-3">
+        <div className="flex items-baseline gap-2">
+          <h3 id={clipsHeadingId} className="text-sm font-semibold text-custom-text-100">
+            Clips
+          </h3>
+          <span className="text-xs text-custom-text-300">
+            {clips.length} {clips.length === 1 ? "clip" : "clips"}
+          </span>
         </div>
-      )}
-      {!isLoading && !waitingForVideo && !selectedMedia?.isTranscodeFailed && (
-        <CoachingCardStreamLink source={source} />
-      )}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="text-sm font-medium text-custom-text-100">{playlists.length > 1 ? "Playlists" : "Clips"}</h3>
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-custom-text-100">
-              {clips.length} {clips.length === 1 ? "clip" : "clips"}
-            </span>
-            {canAdd && (
-              <Button variant="link-primary" size="sm" type="button" onClick={() => setAdding(true)}>
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Add clip
-              </Button>
+        {canAdd && (
+          <Button variant="primary" size="sm" type="button" prependIcon={<Plus />} onClick={() => setAdding(true)}>
+            Add clip
+          </Button>
+        )}
+      </header>
+      <section aria-label="Current clip" className="min-w-0 space-y-2">
+        {activeClip && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 flex-1 basis-40">
+              <h4 className="break-words text-base font-semibold text-custom-text-100">
+                {formatLooseLabel(activeClip.title)}
+              </h4>
+              <p className="text-xs text-custom-text-300">
+                {clipTypeConfig(activeClip.clipType).label} · Clip {activeClipIndex + 1} of {clips.length}
+              </p>
+            </div>
+            {!isLoading && !waitingForVideo && !selectedMedia?.isTranscodeFailed && (
+              <CoachingCardStreamLink source={source} compact />
             )}
           </div>
-        </div>
-        {playlists.map((playlist, playlistIndex) => (
-          <div key={playlist.id} className="min-w-0 space-y-2">
+        )}
+        {isLoading ? (
+          <Loader>
+            <Loader.Item width="100%" height="240px" />
+          </Loader>
+        ) : activeClip ? (
+          waitingForVideo ? (
             <div
-              className={cn(
-                "flex w-full items-center rounded border border-custom-border-300 text-sm text-custom-text-100",
-                activePlaylistIndex === playlistIndex && "border-custom-primary-100 bg-custom-primary-100/10"
-              )}
+              role="status"
+              className="flex aspect-video flex-col items-center justify-center gap-3 rounded-lg border border-custom-border-300 bg-custom-background-90 p-6 text-center text-sm text-custom-text-100"
             >
-              <Button
-                unstyled
-                type="button"
-                aria-label={`Toggle playlist: ${playlist.name}`}
-                aria-expanded={expandedPlaylistId === playlist.id}
-                aria-controls={`coaching-playlist-${issue.id}-${playlistIndex}`}
-                onClick={() =>
-                  setExpanded({ cardId: issue.id, playlistId: expandedPlaylistId === playlist.id ? null : playlist.id })
-                }
-                className="flex min-w-0 flex-1 items-center gap-2 rounded px-3 py-2 text-left hover:bg-custom-background-90 focus-visible:outline-custom-primary-100"
-              >
-                <ChevronRight
-                  className={cn(
-                    "h-4 w-4 shrink-0 transition-transform",
-                    expandedPlaylistId === playlist.id && "rotate-90"
-                  )}
-                  aria-hidden="true"
-                />
-                <span className="min-w-0 flex-1 truncate">{formatLooseLabel(playlist.name)}</span>
-                <span className="shrink-0 text-xs">
-                  {playlist.clips.length} {playlist.clips.length === 1 ? "clip" : "clips"}
-                </span>
-              </Button>
-              <Button
-                unstyled
-                type="button"
-                aria-label={`Play playlist: ${playlist.name}`}
-                onClick={() => playClip(playlist.clips[0].key)}
-                className="mr-1 rounded p-2 hover:bg-custom-background-90 focus-visible:outline-custom-primary-100"
-              >
-                <Play className="h-4 w-4" aria-hidden="true" />
-              </Button>
+              <Loader2 className="h-6 w-6 animate-spin text-custom-primary-100" aria-hidden="true" />
+              <p>
+                {selectedMedia?.isTranscodeActive
+                  ? `Video processing · ${selectedMedia.transcodeProgress ?? 0}%`
+                  : "Checking video…"}
+              </p>
+              <p className="text-xs text-custom-text-300">The clip will be ready to play when processing finishes.</p>
             </div>
-            <div id={`coaching-playlist-${issue.id}-${playlistIndex}`} hidden={expandedPlaylistId !== playlist.id}>
-              <ScrollArea type="hover" size="sm" className="w-full">
-                <ul aria-label={`${playlist.name} clips`} className="flex w-max min-w-full flex-row gap-3 p-1 pb-3">
-                  {playlist.clips.map((clip) => (
-                    <CoachingCardClipThumbnail
-                      key={clip.key}
-                      clip={clip}
-                      workspaceSlug={workspaceSlug}
-                      projectId={projectId}
-                      selected={activeClip?.key === clip.key}
-                      onSelect={() => playClip(clip.key)}
-                    />
-                  ))}
-                </ul>
-              </ScrollArea>
+          ) : selectedMedia?.isTranscodeFailed ? (
+            <div
+              role="status"
+              className="flex aspect-video items-center justify-center rounded-lg border border-custom-border-300 bg-custom-background-90 p-6 text-center text-sm text-custom-text-100"
+            >
+              {selectedMedia.transcodeError || "Video processing failed. Please retry from the media library."}
             </div>
+          ) : source ? (
+            <CoachingCardClipPlayer
+              clip={activeClip}
+              src={source}
+              poster={poster}
+              autoPlay={playRequest > 0}
+              playRequest={playRequest}
+              paused={adding}
+              onComplete={advanceClip}
+              annotations={annotations}
+              annotationTimeline={
+                !activeClip.sourceMedia && !card?.source_media && playlistAnnotations.length ? "playlist" : "source"
+              }
+              showPrecisionControls={false}
+            />
+          ) : (
+            <div className="flex aspect-video items-center justify-center rounded-lg border border-custom-border-300 bg-custom-background-90 text-sm text-custom-text-100">
+              This clip has no saved video source.
+            </div>
+          )
+        ) : (
+          <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-lg border border-custom-border-300 bg-custom-background-90 text-sm text-custom-text-100">
+            <Video className="h-6 w-6" aria-hidden="true" />
+            No clips added yet.
           </div>
-        ))}
-      </div>
+        )}
+      </section>
+      {playlists.length > 0 && (
+        <div className="min-w-0 space-y-3">
+          <h4 className="text-sm font-medium text-custom-text-100">
+            {playlists.length > 1 ? "Playlists" : "Clip list"}
+          </h4>
+          {playlists.map((playlist, playlistIndex) => (
+            <div key={playlist.id} className="min-w-0 space-y-2">
+              <div
+                className={cn(
+                  "flex w-full items-center rounded border border-custom-border-300 text-sm text-custom-text-100",
+                  activePlaylistIndex === playlistIndex && "border-custom-primary-100 bg-custom-primary-100/10"
+                )}
+              >
+                <Button
+                  unstyled
+                  type="button"
+                  aria-label={`Toggle playlist: ${playlist.name}`}
+                  aria-expanded={expandedPlaylistId === playlist.id}
+                  aria-controls={`coaching-playlist-${issue.id}-${playlistIndex}`}
+                  onClick={() =>
+                    setExpanded({
+                      cardId: issue.id,
+                      playlistId: expandedPlaylistId === playlist.id ? null : playlist.id,
+                    })
+                  }
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded px-3 py-2 text-left hover:bg-custom-background-90 focus-visible:outline-custom-primary-100"
+                >
+                  <ChevronRight
+                    className={cn(
+                      "h-4 w-4 shrink-0 transition-transform",
+                      expandedPlaylistId === playlist.id && "rotate-90"
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1 truncate">{formatLooseLabel(playlist.name)}</span>
+                  <span className="shrink-0 text-xs">
+                    {playlist.clips.length} {playlist.clips.length === 1 ? "clip" : "clips"}
+                  </span>
+                </Button>
+                <Button
+                  unstyled
+                  type="button"
+                  aria-label={`Play playlist: ${playlist.name}`}
+                  onClick={() => playClip(playlist.clips[0].key)}
+                  className="mr-1 rounded p-2 hover:bg-custom-background-90 focus-visible:outline-custom-primary-100"
+                >
+                  <Play className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+              <div id={`coaching-playlist-${issue.id}-${playlistIndex}`} hidden={expandedPlaylistId !== playlist.id}>
+                <ScrollArea type="hover" size="sm" className="w-full">
+                  <ul aria-label={`${playlist.name} clips`} className="flex w-max min-w-full flex-row gap-3 p-1 pb-3">
+                    {playlist.clips.map((clip) => (
+                      <CoachingCardClipThumbnail
+                        key={clip.key}
+                        clip={clip}
+                        workspaceSlug={workspaceSlug}
+                        projectId={projectId}
+                        selected={activeClip?.key === clip.key}
+                        onSelect={() => playClip(clip.key)}
+                      />
+                    ))}
+                  </ul>
+                </ScrollArea>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {adding && canAdd && (
         <CoachingCardAddClip
           workspaceSlug={workspaceSlug}
           projectId={projectId}
+          cardId={issue.id}
           saving={saving}
           sources={clips}
           currentClip={activeClip}

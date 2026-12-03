@@ -1,11 +1,12 @@
 "use client";
 
 import { useId } from "react";
+import { Copy } from "lucide-react";
 import { TOAST_TYPE, setToast } from "@plane/propel/toast";
 import { Button } from "@plane/ui";
 import { isCoachingClipHls, resolveCoachingStreamLink } from "./coaching-card-clips-model";
 
-export const CoachingCardStreamLink = ({ source }: { source: string }) => {
+export const CoachingCardStreamLink = ({ source, compact = false }: { source: string; compact?: boolean }) => {
   const inputId = useId();
   if (!source) return null;
   const streamLink = resolveCoachingStreamLink(source);
@@ -17,6 +18,13 @@ export const CoachingCardStreamLink = ({ source }: { source: string }) => {
       setToast({ type: TOAST_TYPE.ERROR, title: "Unable to copy stream link" });
     }
   };
+  if (compact) {
+    return (
+      <Button variant="neutral-primary" size="sm" type="button" prependIcon={<Copy />} onClick={() => void copyLink()}>
+        Copy stream link
+      </Button>
+    );
+  }
   return (
     <div className="min-w-0 space-y-2" role="group" aria-label="Stream link">
       <label htmlFor={inputId} className="block text-sm font-semibold text-custom-text-100">

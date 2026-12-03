@@ -1,9 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CheckCircle2, X } from "lucide-react";
+import { Dialog } from "@headlessui/react";
+import { Button, CustomSelect, EModalWidth, Input, Loader, ModalCore, TextArea } from "@plane/ui";
 import { useResolvedMediaSources } from "ce/features/media-library/hooks/media-detail-hooks";
 import { useMediaLibraryItem } from "ce/features/media-library/hooks/use-media-library-item";
 import { useMediaLibraryItems } from "ce/features/media-library/hooks/use-media-library-items";
-import { Dialog } from "@headlessui/react";
-import { Button, CustomSelect, EModalWidth, Input, Loader, ModalCore, TextArea } from "@plane/ui";
+import type { TMediaItem } from "ce/features/media-library/types/media-library.types";
 import { CoachingCardClipUpload } from "./coaching-card-clip-upload";
 import type { CoachingCardDetailClip } from "./coaching-card-clips-model";
 import {
@@ -14,6 +16,8 @@ import {
 } from "./coaching-card-clips-model";
 import { getArchivedHlsBaseUrl } from "./sg-event-detail-page/utils";
 
+const LIBRARY_PAGE_SIZE = 25;
+
 // Uses the same project library query and media resolution as the existing media UI.
 const LibrarySourcePicker = ({
   workspaceSlug,
@@ -22,23 +26,21 @@ const LibrarySourcePicker = ({
 }: {
   workspaceSlug: string;
   projectId: string;
-  onSelect: (source: Partial<CoachingCardDetailClip>) => void;
+  onSelect: (item: TMediaItem) => void;
 }) => {
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState("");
   const [page, setPage] = useState(1);
-  const { items, isLoading, pagination } = useMediaLibraryItems(workspaceSlug, projectId, undefined, {
-    query,
-    perPage: 25,
-    page,
-  });
-  const item = items.find((entry) => entry.id === selectedId);
-  const { effectiveVideoSrc } = useResolvedMediaSources({
-    item,
-    meta: item?.meta ?? {},
-    documentFormat: item?.format ?? "",
-    normalizedAction: item?.action ?? "",
-  });
+  const [refreshKey, setRefreshKey] = useState(0);
+  const { items, isLoading, hasError } = useMediaLibraryItems(workspaceSlug, projectId, refreshKey);
+  const search = query.trim().toLowerCase();
+  // Paginate after filtering so documents and poster artifacts cannot fill a page of video choices.
+  const videos = items.filter(
+    (entry) =>
+      entry.mediaType === "video" &&
+      Boolean(entry.videoSrc) &&
+      (entry.title.toLowerCase().includes(search) || entry.id.toLowerCase().includes(search))
+  );
+  const visibleVideos = videos.slice((page - 1) * LIBRARY_PAGE_SIZE, page * LIBRARY_PAGE_SIZE);
   return (
     <div className="space-y-2">
       <Input
@@ -49,81 +51,101 @@ const LibrarySourcePicker = ({
         onChange={(event) => {
           setQuery(event.target.value);
           setPage(1);
-          setSelectedId("");
         }}
       />
-      {isLoading ? (
+      {isLoading && (
         <Loader>
           <Loader.Item width="100%" height="28px" />
         </Loader>
-      ) : (
-        <CustomSelect
-          input
-          value={selectedId}
-          label={item?.title || "Select project video"}
-          onChange={setSelectedId}
-          optionsClassName="z-50"
-        >
-          {items
-            .filter((entry) => entry.mediaType === "video" || entry.linkedMediaType === "video")
-            .map((entry) => (
-              <CustomSelect.Option key={entry.id} value={entry.id}>
-                {entry.title}
-              </CustomSelect.Option>
-            ))}
-        </CustomSelect>
       )}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex gap-2">
-          <Button
-            variant="link-primary"
-            size="sm"
-            type="button"
-            disabled={page === 1 || isLoading}
-            onClick={() => {
-              setPage(page - 1);
-              setSelectedId("");
-            }}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="link-primary"
-            size="sm"
-            type="button"
-            disabled={!pagination?.nextPageResults || isLoading}
-            onClick={() => {
-              setPage(page + 1);
-              setSelectedId("");
-            }}
-          >
-            Next
+      {hasError && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="alert" className="text-xs text-custom-text-300">
+            Unable to load videos from the media library.
+          </p>
+          <Button variant="neutral-primary" size="sm" type="button" onClick={() => setRefreshKey((value) => value + 1)}>
+            Retry
           </Button>
         </div>
-        <Button
-          variant="neutral-primary"
-          size="sm"
-          type="button"
-          disabled={!item || !effectiveVideoSrc}
-          onClick={() => {
-            if (item && effectiveVideoSrc)
-              onSelect({
-                sourceUrl: effectiveVideoSrc,
-                sourceName: item.title,
-                thumbnail: item.thumbnail || null,
-                sourceMedia: item.packageId ? { package_id: item.packageId, artifact_id: item.id } : undefined,
-                playbackMode: "source",
-              });
-          }}
-        >
-          Use video
-        </Button>
-      </div>
-      {!isLoading && !items.some((entry) => entry.mediaType === "video" || entry.linkedMediaType === "video") && (
-        <p className="text-xs text-custom-text-300">No videos found. Try another search or upload a new video.</p>
       )}
+      {!isLoading &&
+        !hasError &&
+        (visibleVideos.length ? (
+          <>
+            <CustomSelect
+              input
+              closeOnSelect
+              value=""
+              label="Select project video"
+              onChange={(id: string) => {
+                const item = visibleVideos.find((entry) => entry.id === id);
+                if (item) onSelect(item);
+              }}
+              optionsClassName="z-50"
+            >
+              {visibleVideos.map((entry) => (
+                <CustomSelect.Option key={entry.id} value={entry.id}>
+                  {entry.title}
+                </CustomSelect.Option>
+              ))}
+            </CustomSelect>
+            {videos.length > LIBRARY_PAGE_SIZE && (
+              <div className="flex gap-2">
+                <Button
+                  variant="link-primary"
+                  size="sm"
+                  type="button"
+                  disabled={page === 1}
+                  onClick={() => setPage(page - 1)}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="link-primary"
+                  size="sm"
+                  type="button"
+                  disabled={page * LIBRARY_PAGE_SIZE >= videos.length}
+                  onClick={() => setPage(page + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            )}
+          </>
+        ) : (
+          <p role="status" className="text-xs text-custom-text-300">
+            No videos found. Try another search or upload a new video.
+          </p>
+        ))}
     </div>
   );
+};
+
+const LibraryVideoSelection = ({
+  item,
+  onSelect,
+}: {
+  item: TMediaItem;
+  onSelect: (source: Partial<CoachingCardDetailClip>) => void;
+}) => {
+  const { effectiveVideoSrc } = useResolvedMediaSources({
+    item,
+    meta: item.meta ?? {},
+    documentFormat: item.format,
+    normalizedAction: (item.action ?? "").toLowerCase(),
+  });
+  useEffect(() => {
+    if (!effectiveVideoSrc) return;
+    onSelect({
+      sourceUrl: effectiveVideoSrc,
+      sourceName: item.title,
+      thumbnail: item.thumbnail || null,
+      sourceMedia: item.packageId ? { package_id: item.packageId, artifact_id: item.id } : undefined,
+      playbackMode: "source",
+    });
+  }, [effectiveVideoSrc, item, onSelect]);
+
+  return null;
 };
 
 export const CoachingCardAddClip = ({
@@ -135,6 +157,7 @@ export const CoachingCardAddClip = ({
   getPosition,
   workspaceSlug,
   projectId,
+  cardId,
   saving = false,
   capturedRange,
 }: {
@@ -146,6 +169,7 @@ export const CoachingCardAddClip = ({
   getPosition?: () => number;
   workspaceSlug?: string;
   projectId?: string;
+  cardId?: string;
   saving?: boolean;
   capturedRange?: { start: number; end: number | null };
 }) => {
@@ -153,11 +177,13 @@ export const CoachingCardAddClip = ({
   const base = initialClip || (capturedRange ? currentClip : undefined);
   const showClipDetails = Boolean(initialClip || capturedRange);
   const requestId = useRef(crypto.randomUUID());
+  const libraryButton = useRef<HTMLButtonElement>(null);
   const [title, setTitle] = useState(initialClip?.title || "");
   const [url, setUrl] = useState(base?.sourceUrl || "");
   const [source, setSource] = useState<Partial<CoachingCardDetailClip>>(base || {});
   const [sourceKey, setSourceKey] = useState(base?.key || "");
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryVideo, setLibraryVideo] = useState<TMediaItem>();
   const [start, setStart] = useState(
     String(initialClip?.startSeconds ?? capturedRange?.start ?? base?.startSeconds ?? "0")
   );
@@ -172,7 +198,13 @@ export const CoachingCardAddClip = ({
   const [submitting, setSubmitting] = useState(false);
   const [uploadPending, setUploadPending] = useState(false);
   const busy = saving || submitting;
-  const { item: sourceItem } = useMediaLibraryItem(workspaceSlug, projectId, source.sourceMedia?.artifact_id);
+  const { item: sourceItem } = useMediaLibraryItem(
+    workspaceSlug,
+    projectId,
+    source.sourceMedia?.artifact_id,
+    undefined,
+    source.sourceMedia?.package_id
+  );
   const { effectiveVideoSrc: mediaSourceUrl } = useResolvedMediaSources({
     item: sourceItem?.id === source.sourceMedia?.artifact_id ? sourceItem : null,
     meta: sourceItem?.meta ?? {},
@@ -182,6 +214,15 @@ export const CoachingCardAddClip = ({
   const resolvedSourceUrl =
     (source.sourceMedia && sourceItem?.id === source.sourceMedia.artifact_id ? mediaSourceUrl : "") ||
     resolveCoachingClipSource(url, getArchivedHlsBaseUrl());
+  const submitHint = uploadPending
+    ? "Wait for the upload to finish."
+    : libraryVideo
+      ? "Preparing the selected video…"
+      : !resolvedSourceUrl
+        ? "Choose a video source."
+        : !title.trim()
+          ? "Enter a clip title."
+          : "";
   const selectSource = (next: Partial<CoachingCardDetailClip>) => {
     setError("");
     setSource(next);
@@ -192,6 +233,7 @@ export const CoachingCardAddClip = ({
     setPeriod(next.period || "");
     setClock(next.gameClock || "");
     setLibraryOpen(false);
+    setLibraryVideo(undefined);
   };
   const readDraft = (): CoachingCardDetailClip | null => {
     if (!title.trim()) {
@@ -255,7 +297,7 @@ export const CoachingCardAddClip = ({
     return clip;
   };
   const submit = async () => {
-    if (busy || uploadPending) return;
+    if (busy || uploadPending || libraryVideo) return;
     const clip = readDraft();
     if (!clip) return;
     setSubmitting(true);
@@ -298,6 +340,7 @@ export const CoachingCardAddClip = ({
               <span>Clip type</span>
               <CustomSelect
                 input
+                closeOnSelect
                 value={type}
                 label={clipTypeConfig(type).label}
                 onChange={setType}
@@ -338,19 +381,55 @@ export const CoachingCardAddClip = ({
             )}
             {workspaceSlug && projectId && (
               <div className="space-y-2">
+                <p className="text-xs font-medium text-custom-text-200">Video</p>
+                {!showClipDetails && sourceName && (
+                  <div className="flex items-center gap-2 rounded-md border border-custom-border-200 bg-custom-background-90 px-2.5 py-1.5">
+                    <CheckCircle2 className="size-4 shrink-0 text-custom-primary-100" aria-hidden="true" />
+                    <p role="status" className="min-w-0 flex-1 break-words text-xs text-custom-text-300">
+                      Selected video <span className="font-medium text-custom-text-100">{sourceName}</span>
+                    </p>
+                    <Button
+                      unstyled
+                      type="button"
+                      aria-label="Remove selected video"
+                      title="Remove selected video"
+                      disabled={uploadPending || Boolean(libraryVideo)}
+                      className="inline-flex size-7 shrink-0 items-center justify-center rounded text-custom-text-300 hover:bg-custom-background-80 hover:text-custom-text-100 focus-visible:outline focus-visible:outline-custom-primary-100 disabled:opacity-50"
+                      onClick={() => {
+                        setSourceKey("");
+                        selectSource({});
+                        libraryButton.current?.focus();
+                      }}
+                    >
+                      <X className="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
                 <Button
-                  variant="link-primary"
+                  ref={libraryButton}
+                  variant="neutral-primary"
                   size="sm"
                   type="button"
-                  disabled={uploadPending}
+                  disabled={uploadPending || Boolean(libraryVideo)}
+                  aria-expanded={libraryOpen}
                   onClick={() => setLibraryOpen(!libraryOpen)}
                 >
-                  Choose from media library
+                  {libraryOpen ? "Hide media library" : "Choose from media library"}
                 </Button>
-                {libraryOpen && (
+                {libraryOpen && !uploadPending && (
                   <LibrarySourcePicker
                     workspaceSlug={workspaceSlug}
                     projectId={projectId}
+                    onSelect={(item) => {
+                      setLibraryOpen(false);
+                      setLibraryVideo(item);
+                    }}
+                  />
+                )}
+                {libraryVideo && (
+                  <LibraryVideoSelection
+                    key={libraryVideo.id}
+                    item={libraryVideo}
                     onSelect={(next) => {
                       setSourceKey("");
                       selectSource(next);
@@ -359,11 +438,12 @@ export const CoachingCardAddClip = ({
                 )}
               </div>
             )}
-            {!initialClip && workspaceSlug && projectId && (
+            {!initialClip && workspaceSlug && projectId && cardId && (
               <CoachingCardClipUpload
                 workspaceSlug={workspaceSlug}
                 projectId={projectId}
-                disabled={busy}
+                cardId={cardId}
+                disabled={busy || Boolean(libraryVideo)}
                 onPendingChange={setUploadPending}
                 onSelect={(next) => {
                   setSourceKey("");
@@ -382,6 +462,7 @@ export const CoachingCardAddClip = ({
                     value={url}
                     placeholder="https://…/playlist.m3u8"
                     onChange={(event) => {
+                      setLibraryVideo(undefined);
                       setUrl(event.target.value);
                       setSource({ playbackMode: "source" });
                       setSourceKey("");
@@ -507,19 +588,20 @@ export const CoachingCardAddClip = ({
             {error}
           </p>
         )}
-        <div className="mt-4 flex justify-end gap-2 border-t border-custom-border-200 pt-4">
-          <Button variant="neutral-primary" size="sm" type="button" disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            type="submit"
-            disabled={busy || uploadPending || !resolvedSourceUrl || !title.trim()}
-            loading={busy}
-          >
-            {initialClip ? "Save changes" : "Add clip"}
-          </Button>
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-custom-border-200 pt-4">
+          {!busy && !error && submitHint && (
+            <p role="status" className="min-w-0 flex-1 basis-32 text-xs text-custom-text-300">
+              {submitHint}
+            </p>
+          )}
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <Button variant="neutral-primary" size="sm" type="button" disabled={busy} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button variant="primary" size="sm" type="submit" disabled={busy || Boolean(submitHint)} loading={busy}>
+              {initialClip ? "Save changes" : "Add clip"}
+            </Button>
+          </div>
         </div>
       </form>
     </ModalCore>

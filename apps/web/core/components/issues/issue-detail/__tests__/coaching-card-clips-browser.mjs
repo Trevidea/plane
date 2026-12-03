@@ -57,10 +57,7 @@ export const useWorkspace = () => ({ currentWorkspace: { date_format: 'yyyy-MM-d
 await writeFile(
   path.join(temp, "media.ts"),
   `export const useMediaLibraryItem = () => ({ item: null, isLoading: false });
-export const useMediaLibraryItems = () => ({ items: [
-  { id: 'library-video', packageId: 'library', title: 'Library practice', mediaType: 'video', format: 'm3u8', action: 'play_hls', videoSrc: '/film.m3u8', meta: {} },
-  { id: 'unavailable-video', packageId: 'library', title: 'Unavailable film', mediaType: 'video', format: 'm3u8', action: 'play_hls', videoSrc: '/unavailable.m3u8', meta: {} },
-], isLoading: false });`
+`
 );
 await writeFile(
   path.join(temp, "services.ts"),
@@ -94,7 +91,7 @@ import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.share
 function Fixture() {
  const [issue, setIssue] = useState(null); const [open, setOpen] = useState(true);
  useEffect(() => { if (open) fetch('/data').then((r) => r.json()).then(setIssue); }, [open]);
- const clips = open && issue && <CoachingCardClips issue={issue} workspaceSlug='team' projectId='project' viewOnly={${viewOnly}} allowAdding={${allowAdding}} />;
+ const clips = open && issue && <CoachingCardClips issue={issue} workspaceSlug='team' projectId='project' viewOnly={${viewOnly || uploadVideo}} allowAdding={${allowAdding || uploadVideo}} />;
  return <main style={{ width: 'min(740px, 100%)', margin: 'auto' }}>
  <button onClick={() => { setOpen(!open); setIssue(null); }}>{open ? 'Close card' : 'Reopen card'}</button>
  <button onClick={() => fetch('/fail', { method: 'POST' })}>Fail next save</button>
@@ -127,7 +124,6 @@ const bundle = await build({
     "@/hooks/use-user-readonly": path.join(temp, "store.ts"),
     "@/services/issue/issue.service": path.join(temp, "services.ts"),
     ...(!uploadVideo ? { "ce/features/media-library/hooks/use-media-library-item": path.join(temp, "media.ts") } : {}),
-    "ce/features/media-library/hooks/use-media-library-items": path.join(temp, "media.ts"),
     "hls.js": path.join(temp, "hls.ts"),
   },
   nodePaths: [path.join(web, "node_modules"), path.resolve(web, "../../node_modules")],
@@ -209,10 +205,31 @@ if (viewOnly) {
 let fail = false;
 let failUpload = true;
 let uploadedArtifact = null;
+let uploadedPackageId;
 let finishProcessing = false;
 let uploadAttempts = 0;
 let processingProgress = 25;
 const libraryPath = "/api/workspaces/team/projects/project/media-library/";
+const cardPackageId = "coaching-card-card";
+let cardPackageExists = false;
+let failLibraryList = viewOnly && allowAdding;
+const libraryArtifacts = [
+  ...Array.from({ length: 25 }, (_, index) => ({
+    name: `notes-${index}`,
+    title: `Practice notes ${index + 1}`,
+    format: "pdf",
+    action: "download",
+  })),
+  { name: "library-video", title: "Library practice", format: "m3u8", action: "play_hls", path: "/film.m3u8" },
+  { name: "library-poster", title: "Library practice", format: "thumbnail", action: "preview", link: "library-video" },
+  {
+    name: "unavailable-video",
+    title: "Unavailable film",
+    format: "m3u8",
+    action: "play_hls",
+    path: "/unavailable.m3u8",
+  },
+];
 const issue = () => ({ id: "card", category: "Coaching Card", created_at: "2026-10-01", coaching_card_data: data });
 const themeRequire = createRequire(path.resolve(web, "../../packages/tailwind-config/package.json"));
 const postcss = themeRequire("postcss");
@@ -235,8 +252,36 @@ const server = createServer(async (req, res) => {
   const requestUrl = new URL(req.url, "http://localhost");
   if (requestUrl.pathname === libraryPath)
     return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ id: "library" }));
-  if (requestUrl.pathname === `${libraryPath}packages/library/artifacts/` && req.method === "POST") {
+  if (requestUrl.pathname === `${libraryPath}packages/` && req.method === "POST") {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const request = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    assert.equal(request.id, cardPackageId);
+    const status = cardPackageExists ? 200 : 201;
+    cardPackageExists = true;
+    return res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify({ id: cardPackageId }));
+  }
+  if (requestUrl.pathname === `${libraryPath}packages/library/artifacts/` && req.method === "GET") {
+    if (failLibraryList) {
+      failLibraryList = false;
+      return res.writeHead(503, { "Content-Type": "application/json" }).end(JSON.stringify({ detail: "Unavailable" }));
+    }
+    const query = requestUrl.searchParams.get("q")?.toLowerCase() ?? "";
+    const matches = libraryArtifacts.filter((artifact) => artifact.title.toLowerCase().includes(query));
+    const pageSize = Number(requestUrl.searchParams.get("per_page"));
+    const payload = pageSize
+      ? { results: matches.slice(0, pageSize), next_page_results: matches.length > pageSize }
+      : matches;
+    return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(payload));
+  }
+  if (
+    [`${libraryPath}packages/library/artifacts/`, `${libraryPath}packages/${cardPackageId}/artifacts/`].includes(
+      requestUrl.pathname
+    ) &&
+    req.method === "POST"
+  ) {
     uploadAttempts++;
+    uploadedPackageId = requestUrl.pathname.split("/").at(-3);
     const bytes = [];
     for await (const chunk of req) bytes.push(chunk);
     const form = await new Response(Buffer.concat(bytes), {
@@ -245,6 +290,7 @@ const server = createServer(async (req, res) => {
     assert.equal(form.get("file").name, "Practice upload.mp4");
     assert.equal(form.get("format"), "mp4");
     assert.equal(form.get("action"), "play");
+    assert.equal(form.get("work_item_id"), "card");
     const { program, level, season } = JSON.parse(form.get("meta"));
     assert.deepEqual({ program, level, season }, { program: "Men", level: "Varsity", season: "2026-2027" });
     assert.ok(form.get("file").size > 0);
@@ -282,7 +328,10 @@ const server = createServer(async (req, res) => {
         progress: finishProcessing ? 100 : processingProgress,
       })
     );
-  if (uploadedArtifact && requestUrl.pathname === `${libraryPath}packages/library/artifacts/${uploadedArtifact.name}/`)
+  if (
+    uploadedArtifact &&
+    requestUrl.pathname === `${libraryPath}packages/${uploadedPackageId}/artifacts/${uploadedArtifact.name}/`
+  )
     return res.writeHead(200, { "Content-Type": "application/json" }).end(
       JSON.stringify([
         {
@@ -354,8 +403,32 @@ try {
     throw error;
   }
   assert.equal(await page.locator("video").count(), 1);
+  if (viewOnly || uploadVideo) {
+    const currentClip = page.getByRole("region", { name: "Current clip", exact: true });
+    await currentClip.getByRole("heading", { name: "Original Film", exact: true }).waitFor({ timeout: 2500 });
+    assert.equal(await currentClip.locator("video").count(), 1);
+    assert.equal(await page.getByRole("textbox", { name: /Stream link/ }).count(), 0);
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await currentClip.getByRole("button", { name: "Copy stream link", exact: true }).click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), new URL("/film.m3u8", page.url()).href);
+    for (const width of [390, 2483]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.locator("main").evaluate((main, viewportWidth) => {
+        main.style.width = viewportWidth > 1600 ? "50vw" : "100%";
+      }, width);
+      const player = await currentClip.locator("video").boundingBox();
+      assert.ok(player && player.x >= 0 && player.x + player.width <= width);
+      assert.ok(player.width <= 1024, "the inline player stays a readable size on a wide display");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      assert.equal(await page.locator("video").count(), 1);
+    }
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.locator("main").evaluate((main) => {
+      main.style.width = "min(740px, 100%)";
+    });
+  }
   if (uploadVideo) {
-    const clipHeader = page.getByRole("heading", { name: /^(Clips|Playlists)$/ }).locator("..");
+    const clipHeader = page.getByRole("heading", { name: "Clips", exact: true }).locator("../..");
     assert.equal(
       await clipHeader.getByRole("button", { name: "Add clip", exact: true }).count(),
       1,
@@ -383,7 +456,11 @@ try {
       assert.equal(colors.title, theme === "light" ? "rgb(23, 23, 23)" : "rgb(229, 229, 229)");
       const titleField = dialog.getByLabel("Clip title", { exact: true });
       assert.ok(
-        await titleField.evaluate((input) => input.clientWidth >= input.closest("fieldset").clientWidth - 2),
+        await titleField.evaluate((input) => {
+          const field = input.getBoundingClientRect();
+          const form = input.closest("fieldset").getBoundingClientRect();
+          return Math.abs(field.left - form.left) <= 1 && Math.abs(field.right - form.right) <= 1;
+        }),
         "Clip title fills the form width"
       );
       await page.screenshot({ path: path.join(temp, `add-clip-${theme}-desktop.png`) });
@@ -478,7 +555,8 @@ try {
     const added = data.playlists
       .flatMap((playlist) => playlist.clips)
       .find((clip) => clip.title === "Uploaded practice rep");
-    assert.deepEqual(added.source_media, { package_id: "library", artifact_id: uploadedArtifact.name });
+    assert.equal(uploadedPackageId, cardPackageId, "clip uploads bypass the program Media Library");
+    assert.deepEqual(added.source_media, { package_id: cardPackageId, artifact_id: uploadedArtifact.name });
     assert.equal(added.start_seconds, 0);
     assert.equal(added.end_seconds, null);
     assert.equal(added.note, "Watch the first step.\nKeep your shoulders square.");
@@ -526,12 +604,56 @@ try {
     await page.getByRole("button", { name: "Fail next save", exact: true }).click();
     await page.getByRole("button", { name: "Add clip", exact: true }).click();
     const dialog = page.getByRole("dialog");
+    const clipType = dialog.locator("label").filter({ hasText: "Clip type" }).getByRole("button");
+    const clipTypes = page.locator('[role="listbox"][data-prevent-outside-click]');
+    for (const label of ["Game Film", "Game Film", "Coach Added Clip"]) {
+      await clipType.click();
+      await clipTypes.getByText(label, { exact: true }).click();
+      await clipTypes.waitFor({ state: "detached", timeout: 2000 });
+      assert.equal(await clipType.textContent(), label);
+    }
     await dialog.getByRole("button", { name: "Choose from media library", exact: true }).click();
+    await dialog.getByRole("alert").filter({ hasText: "Unable to load videos from the media library." }).waitFor();
+    await dialog.getByRole("button", { name: "Retry", exact: true }).click();
+    const searchVideos = dialog.getByRole("textbox", { name: "Search project videos", exact: true });
+    await dialog.getByRole("button", { name: "Select project video", exact: true }).waitFor();
+    await searchVideos.fill("Practice notes");
+    await dialog.getByRole("status").filter({ hasText: "No videos found" }).waitFor();
+    assert.equal(await dialog.getByRole("button", { name: "Select project video", exact: true }).count(), 0);
+    await searchVideos.fill("");
+    const addClip = dialog.getByRole("button", { name: "Add clip", exact: true });
+    await dialog.getByRole("status").filter({ hasText: "Choose a video source." }).waitFor();
+    await dialog.getByLabel("Clip title", { exact: true }).fill("New coaching footage");
+    assert.equal(await addClip.isDisabled(), true, "a title alone does not provide a video source");
     await dialog.getByRole("button", { name: "Select project video", exact: true }).click();
-    await page.getByRole("option", { name: "Library practice", exact: true }).click();
-    await dialog.getByRole("button", { name: "Use video", exact: true }).click();
+    const libraryVideo = page.getByRole("option", { name: "Library practice", exact: true });
+    await libraryVideo.waitFor({ timeout: 2000 });
+    assert.equal(await libraryVideo.count(), 1, "the video and its poster must appear as one choice");
+    assert.equal(await page.getByRole("option", { name: /Practice notes/ }).count(), 0);
+    await libraryVideo.click();
+    await clipTypes.waitFor({ state: "detached", timeout: 2000 });
+    await dialog.getByRole("status").filter({ hasText: "Selected video Library practice" }).waitFor({ timeout: 2500 });
+    assert.equal(await addClip.isEnabled(), true, "selecting a video with a title enables Add clip");
+    assert.equal(await dialog.getByRole("button", { name: "Use video", exact: true }).count(), 0);
+    const clipTitle = dialog.getByLabel("Clip title", { exact: true });
+    const coachNote = dialog.getByRole("textbox", { name: "Coach note", exact: true });
+    await coachNote.fill("Review the first step.");
+    await dialog.getByRole("button", { name: "Remove selected video", exact: true }).click({ timeout: 2500 });
+    await dialog.getByRole("status").filter({ hasText: "Choose a video source." }).waitFor();
+    assert.equal(await addClip.isDisabled(), true);
+    assert.equal(await clipTitle.inputValue(), "New coaching footage");
+    assert.equal(await coachNote.inputValue(), "Review the first step.");
+    const chooseVideo = dialog.getByRole("button", { name: "Choose from media library", exact: true });
+    assert.equal(await chooseVideo.evaluate((button) => button === document.activeElement), true);
+    await chooseVideo.click();
+    await dialog.getByRole("button", { name: "Select project video", exact: true }).click();
+    await libraryVideo.click();
+    await dialog.getByRole("status").filter({ hasText: "Selected video Library practice" }).waitFor();
+    await clipTitle.clear();
+    await dialog.getByRole("status").filter({ hasText: "Enter a clip title." }).waitFor();
+    assert.equal(await addClip.isDisabled(), true);
+    await clipTitle.fill("New coaching footage");
     assert.equal(await dialog.locator("video").count(), 0, "Choosing library footage does not create a preview player");
-    await dialog.getByText("Clip title", { exact: true }).locator("..").locator("input").fill("New coaching footage");
     await dialog.getByRole("button", { name: "Add clip", exact: true }).click();
     await dialog.getByRole("alert").waitFor();
     assert.equal(
@@ -540,6 +662,10 @@ try {
     );
     await dialog.getByRole("button", { name: "Add clip", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
+    const savedVideo = data.playlists
+      .flatMap((playlist) => playlist.clips)
+      .find((clip) => clip.title === "New coaching footage");
+    assert.deepEqual(savedVideo.source_media, { package_id: "library", artifact_id: "library-video" });
     await page.getByRole("button", { name: "Play clip: New coaching footage", exact: true }).click();
     await page.waitForFunction(
       () => document.querySelector("video")?.currentTime > 0 && !document.querySelector("video").paused
@@ -606,6 +732,10 @@ try {
       window.originalVideo = document.querySelector("video");
     });
     await page.getByRole("button", { name: "Play clip: Practice Film", exact: true }).click();
+    await page
+      .getByRole("region", { name: "Current clip", exact: true })
+      .getByRole("heading", { name: "Practice Film", exact: true })
+      .waitFor();
     await page.waitForFunction(
       () => document.querySelector("video")?.currentTime >= 2 && !document.querySelector("video").paused
     );
@@ -995,7 +1125,7 @@ try {
     await failureDialog.getByRole("button", { name: "Choose from media library", exact: true }).click();
     await failureDialog.getByRole("button", { name: "Select project video", exact: true }).click();
     await page.getByRole("option", { name: "Unavailable film", exact: true }).click();
-    await failureDialog.getByRole("button", { name: "Use video", exact: true }).click();
+    await failureDialog.getByRole("status").filter({ hasText: "Selected video Unavailable film" }).waitFor();
     await failureDialog
       .getByText("Clip title", { exact: true })
       .locator("..")

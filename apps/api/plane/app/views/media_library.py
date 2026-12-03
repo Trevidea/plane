@@ -37,12 +37,14 @@ from plane.api.middleware.api_authentication import APIKeyAuthentication
 from plane.authentication.session import BaseSessionAuthentication
 from plane.db.models import FileAsset, Issue
 from plane.settings.storage import S3Storage
+from plane.utils.coaching_card import COACHING_CARD_CATEGORY
 from plane.utils.exception_logger import log_exception
 from plane.utils.event_first_frame_thumbnail import (
     get_event_first_frame_thumbnail,
     resolve_event_first_stream_name,
 )
 from plane.utils.media_library import (
+    COACHING_CARD_CLIP_PACKAGE_PREFIX,
     _now_iso,
     create_manifest,
     ensure_manifest_metadata,
@@ -53,6 +55,7 @@ from plane.utils.media_library import (
     get_document_thumbnail_hint,
     hydrate_artifacts_with_meta,
     is_inline_image_data_url,
+    list_project_library_packages,
     manifest_path,
     media_library_root,
     manifest_write_lock,
@@ -1487,6 +1490,33 @@ class MediaPackageCreateAPIView(BaseAPIView):
         root = package_root(project_id_str, package_id)
         manifest_file = manifest_path(project_id_str, package_id)
 
+        if package_id.startswith(COACHING_CARD_CLIP_PACKAGE_PREFIX):
+            try:
+                card_id = UUID(package_id.removeprefix(COACHING_CARD_CLIP_PACKAGE_PREFIX))
+            except ValueError:
+                raise NotFound("Coaching card not found.")
+            if (
+                package_id != f"{COACHING_CARD_CLIP_PACKAGE_PREFIX}{card_id}"
+                or not Issue.issue_objects.filter(
+                    pk=card_id,
+                    project_id=project_id,
+                    project__workspace__slug=slug,
+                    category=COACHING_CARD_CATEGORY,
+                    archived_at__isnull=True,
+                ).exists()
+            ):
+                raise NotFound("Coaching card not found.")
+
+            root.mkdir(parents=True, exist_ok=True)
+            with manifest_write_lock(manifest_file):
+                if manifest_file.exists():
+                    return Response(read_manifest(manifest_file), status=status.HTTP_200_OK)
+                (root / "artifacts").mkdir(exist_ok=True)
+                (root / "attachment").mkdir(exist_ok=True)
+                manifest = create_manifest(project_id_str, package_id, package_id, "Coaching card uploads")
+                write_manifest_atomic(manifest_file, manifest)
+            return Response(manifest, status=status.HTTP_201_CREATED)
+
         if root.exists() or manifest_file.exists():
             return Response({"error": "Package already exists."}, status=status.HTTP_409_CONFLICT)
 
@@ -1515,7 +1545,7 @@ class MediaLibraryInitAPIView(BaseAPIView):
         validate_segment(project_id_str, "projectId")
         packages = media_library_root() / "projects" / project_id_str / "packages"
         if packages.is_dir():
-            for directory in sorted(packages.iterdir(), key=lambda path: path.name):
+            for directory in list_project_library_packages(packages):
                 manifest_file = directory / "manifest.json"
                 if directory.is_dir() and manifest_file.is_file():
                     return Response(read_manifest(manifest_file), status=status.HTTP_200_OK)
@@ -1527,9 +1557,9 @@ class MediaLibraryInitAPIView(BaseAPIView):
         validate_segment(project_id_str, "projectId")
         packages_root = ensure_project_library(project_id_str)
 
-        package_dirs = [path for path in packages_root.iterdir() if path.is_dir()]
+        package_dirs = list_project_library_packages(packages_root)
         if package_dirs:
-            for package_dir in sorted(package_dirs, key=lambda path: path.name):
+            for package_dir in package_dirs:
                 manifest_file = package_dir / "manifest.json"
                 if manifest_file.exists():
                     try:
@@ -3726,9 +3756,9 @@ def _build_issue_manifest_meta(issue: Issue) -> dict:
 
 def _ensure_media_library_manifest(project_id: str) -> dict:
     packages_root = ensure_project_library(project_id)
-    package_dirs = [path for path in packages_root.iterdir() if path.is_dir()]
+    package_dirs = list_project_library_packages(packages_root)
     if package_dirs:
-        for package_dir in sorted(package_dirs, key=lambda path: path.name):
+        for package_dir in package_dirs:
             manifest_file = package_dir / "manifest.json"
             if manifest_file.exists():
                 try:

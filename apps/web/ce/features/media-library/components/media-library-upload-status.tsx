@@ -122,7 +122,8 @@ export const MediaLibraryUploadJobRow = ({ job }: { job: TMediaLibraryUploadJob 
 };
 
 export const MediaLibraryUploadStatus = () => {
-  const { uploadJobs, clearCompletedUploadJobs } = useMediaLibrary();
+  const { uploadJobs: allJobs, clearCompletedUploadJobs } = useMediaLibrary();
+  const uploadJobs = useMemo(() => allJobs.filter((job) => !job.coachingCardId), [allJobs]);
   const summary = useMemo(() => {
     const activeJobs = uploadJobs.filter((job) => isActiveUploadStatus(job.status));
     const uploadingJobs = uploadJobs.filter((job) => job.status === "uploading");

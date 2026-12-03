@@ -146,10 +146,7 @@ def strip_inline_image_annotation_content(value):
     if not isinstance(value, dict):
         return value
 
-    cleaned = {
-        key: strip_inline_image_annotation_content(child)
-        for key, child in value.items()
-    }
+    cleaned = {key: strip_inline_image_annotation_content(child) for key, child in value.items()}
     annotation_type = str(cleaned.get("type") or "").strip().lower()
     if annotation_type == "image" and is_inline_image_data_url(cleaned.get("content")):
         cleaned.pop("content", None)
@@ -187,7 +184,9 @@ def update_manifest_event_meta(manifest: dict, work_item_id: str, updates: dict)
             continue
         if str(artifact.get("work_item_id") or "") != work_item_id:
             continue
-        metadata_ref = normalize_metadata_ref(artifact.get("metadata_ref")) or normalize_metadata_ref(artifact.get("name"))
+        metadata_ref = normalize_metadata_ref(artifact.get("metadata_ref")) or normalize_metadata_ref(
+            artifact.get("name")
+        )
         if metadata_ref:
             updated_refs.add(metadata_ref)
             continue
@@ -391,9 +390,7 @@ def _normalize_meta_values(value: object) -> list[str]:
 
 
 def _normalize_meta_key(key: str) -> str:
-    normalized = re.sub(
-        r"([a-z0-9])([A-Z])", r"\1 \2", key.replace("-", " ").replace("_", " ")
-    )
+    normalized = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", key.replace("-", " ").replace("_", " "))
     return re.sub(r"\s+", "_", normalized.strip().lower())
 
 
@@ -562,9 +559,7 @@ def filter_media_library_artifacts(
     normalized_query = (query or "").strip().lower()
     normalized_section = (section or "").strip()
     normalized_batch_id = (batch_id or "").strip()
-    normalized_formats = {
-        str(entry).lower() for entry in (formats or []) if str(entry).strip()
-    }
+    normalized_formats = {str(entry).lower() for entry in (formats or []) if str(entry).strip()}
 
     def matches_filters(artifact: dict) -> bool:
         if not filters:
@@ -578,7 +573,7 @@ def filter_media_library_artifacts(
             property_name = condition.get("property")
             if not isinstance(property_name, str) or not property_name.startswith("meta."):
                 continue
-            meta_key = property_name[len("meta."):]
+            meta_key = property_name[len("meta.") :]
             if not meta_key or meta_key in META_FILTER_EXCLUDED_KEYS:
                 continue
             item_values = _get_meta_filter_values(meta, meta_key)
@@ -586,11 +581,7 @@ def filter_media_library_artifacts(
                 return False
             value = condition.get("value")
             condition_values = value if isinstance(value, list) else [value]
-            condition_values = [
-                str(entry)
-                for entry in condition_values
-                if entry is not None and str(entry).strip()
-            ]
+            condition_values = [str(entry) for entry in condition_values if entry is not None and str(entry).strip()]
             if not condition_values:
                 continue
             operator = condition.get("operator")
@@ -644,11 +635,7 @@ def _thumbnail_within_limit(path: Path, max_bytes: int) -> bool:
 
 
 def _thumbnail_scale_filter(max_dim: int) -> str:
-    return (
-        "scale="
-        f"'min({max_dim},iw)':'min({max_dim},ih)':"
-        "force_original_aspect_ratio=decrease"
-    )
+    return f"scale='min({max_dim},iw)':'min({max_dim},ih)':force_original_aspect_ratio=decrease"
 
 
 def generate_thumbnail(
@@ -716,14 +703,15 @@ def generate_thumbnail(
             pass
     return False
 
+
 _DOCUMENT_ICON_MAP = {
-  "pdf": "pdf-icon.png",
-  "doc": "doc-icon.png",
-  "docx": "doc-icon.png",
-  "ppt": "doc-icon.png",
-  "pptx": "doc-icon.png",
-  "xls": "excel-icon.png",
-  "xlsx": "excel-icon.png",
+    "pdf": "pdf-icon.png",
+    "doc": "doc-icon.png",
+    "docx": "doc-icon.png",
+    "ppt": "doc-icon.png",
+    "pptx": "doc-icon.png",
+    "xls": "excel-icon.png",
+    "xlsx": "excel-icon.png",
     "csv": "csv-icon.png",
     "txt": "txt-icon.png",
     "json": "txt-icon.png",
@@ -924,6 +912,20 @@ def ensure_project_library(project_id: str) -> Path:
     return packages_root
 
 
+COACHING_CARD_CLIP_PACKAGE_PREFIX = "coaching-card-"
+
+
+def list_project_library_packages(packages_root: Path) -> list[Path]:
+    return sorted(
+        (
+            path
+            for path in packages_root.iterdir()
+            if path.is_dir() and not path.name.startswith(COACHING_CARD_CLIP_PACKAGE_PREFIX)
+        ),
+        key=lambda path: path.name,
+    )
+
+
 def manifest_path(project_id: str, package_id: str) -> Path:
     return package_root(project_id, package_id) / "manifest.json"
 
@@ -1109,9 +1111,7 @@ def transcode_mp4_to_hls(
                 variant_playlist_name,
             ]
             _run_ffmpeg(cmd)
-            master_lines.append(
-                f"#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},RESOLUTION={width}x{height}"
-            )
+            master_lines.append(f"#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},RESOLUTION={width}x{height}")
             master_lines.append(variant_playlist_name)
         (output_dir / playlist_name).write_text("\n".join(master_lines) + "\n", encoding="utf-8")
 
