@@ -6,7 +6,7 @@ from uuid import uuid4
 from django.db import transaction
 from django.utils import timezone
 
-from plane.db.models import RosterInvitationDelivery
+from plane.db.models import ReturningPlayerInvitationDelivery, RosterInvitationDelivery
 from plane.utils.diagnostic_logging import current, emit
 
 State = RosterInvitationDelivery.State
@@ -28,6 +28,62 @@ def delivery_details(state, changed_at):
             state = State.UNCONFIRMED
         retry_after = None
     return {"status": state, "retry_after": retry_after}
+
+
+def get_returning_delivery(player):
+    delivery = getattr(player, "returning_invitation_delivery", None)
+    if delivery and delivery.email.casefold() == player.email.casefold():
+        return delivery
+    return None
+
+
+def queue_returning_player_invitation(player):
+    """Queue the sign-in email while the roster save holds the workspace and program locks."""
+    from plane.bgtasks.workspace_invitation_task import roster_returning_player_invitation
+    from plane.utils.roster_account_matching import returning_invitation_accounts
+
+    accounts = list(returning_invitation_accounts(player).values_list("id", flat=True)[:2])
+    if len(accounts) != 1:
+        return False
+
+    account_id = accounts[0]
+    delivery = (
+        ReturningPlayerInvitationDelivery.objects.select_for_update()
+        .filter(roster_player=player, email__iexact=player.email)
+        .first()
+    )
+    if (
+        delivery
+        and delivery.account_id == account_id
+        and delivery_details(delivery.state, delivery.changed_at)["retry_after"]
+    ):
+        return True
+
+    attempt_id = uuid4()
+    delivery, _ = ReturningPlayerInvitationDelivery.objects.update_or_create(
+        roster_player=player,
+        defaults={
+            "account_id": account_id,
+            "email": player.email,
+            "attempt_id": attempt_id,
+            "state": State.QUEUED,
+            "changed_at": timezone.now(),
+        },
+    )
+    player.returning_invitation_delivery = delivery
+
+    def enqueue():
+        try:
+            roster_returning_player_invitation.apply_async(
+                args=(str(player.pk), str(account_id), str(attempt_id)), retry=False
+            )
+        except Exception:
+            ReturningPlayerInvitationDelivery.objects.filter(
+                roster_player=player, attempt_id=attempt_id, state=State.QUEUED
+            ).update(state=State.FAILED, changed_at=timezone.now())
+
+    transaction.on_commit(enqueue, robust=True)
+    return True
 
 
 def change_state(invitation_id, attempt_id, previous, state):

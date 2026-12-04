@@ -11,9 +11,11 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
-from plane.authentication.adapter.error import AuthenticationException
+from plane.authentication.adapter.error import AUTHENTICATION_ERROR_CODES, AuthenticationException
 from plane.license.utils.instance_value import get_configuration_value
+from plane.utils.diagnostic_logging import emit
 from plane.utils.player_invitations import (
+    IncorrectInvitationPassword,
     InvalidPlayerInvitation,
     accept_player_ticket,
     player_app_url,
@@ -34,6 +36,42 @@ def private(response, script_nonce=None):
             "base-uri 'none'; frame-ancestors 'none'"
         )
     return response
+
+
+@sensitive_variables()
+def render_invitation_form(request, token, *, form_error=None):
+    try:
+        details = preview_player_ticket(token)
+    except InvalidPlayerInvitation:
+        details = None
+
+    if details is None:
+        error = "Invitation unavailable or expired. Ask your coach for a new invitation."
+    elif request.user.is_authenticated and request.user.email.lower() != details["email"].lower():
+        error = (
+            "You are signed in with a different account. Open this invitation in a private "
+            "browser window, or sign out of Plane first, then reopen the invitation "
+            "to continue with your invited email."
+        )
+    else:
+        script_nonce = secrets.token_urlsafe(24)
+        return private(
+            render(
+                request,
+                "emails/invitations/player_onboarding.html",
+                {
+                    "script_nonce": script_nonce,
+                    "invitation": details,
+                    "token": token,
+                    "app_url": player_app_url(token),
+                    "form_error": form_error,
+                },
+                status=400 if form_error else 200,
+            ),
+            script_nonce=script_nonce,
+        )
+
+    return private(render(request, "emails/invitations/player_onboarding.html", {"error": error}, status=400))
 
 
 @method_decorator(sensitive_post_parameters(), name="dispatch")
@@ -64,88 +102,70 @@ class PlayerInvitationLandingEndpoint(View):
                 script_nonce=nonce,
             )
         tokens = request.GET.getlist("token")
-        return self.confirm(request, tokens[0] if len(tokens) == 1 else "")
+        return render_invitation_form(request, tokens[0] if len(tokens) == 1 else "")
 
     @sensitive_variables()
     def post(self, request):
         if request.content_type != "application/x-www-form-urlencoded" or len(request.body) > 4096:
-            return self.confirm(request, "")
+            return render_invitation_form(request, "")
         tokens = request.POST.getlist("token")
-        return self.confirm(request, tokens[0] if len(tokens) == 1 else "")
-
-    @sensitive_variables()
-    def confirm(self, request, token):
-        try:
-            details = preview_player_ticket(token)
-            if request.user.is_authenticated and request.user.email.lower() != details["email"].lower():
-                return private(
-                    render(
-                        request,
-                        "emails/invitations/player_onboarding.html",
-                        {
-                            "error": (
-                                "You are signed in with a different account. Open this invitation in a private "
-                                "browser window, or sign out of Plane first, then reopen the invitation "
-                                "to continue with your invited email."
-                            )
-                        },
-                        status=400,
-                    )
-                )
-            script_nonce = secrets.token_urlsafe(24)
-            return private(
-                render(
-                    request,
-                    "emails/invitations/player_onboarding.html",
-                    {
-                        "script_nonce": script_nonce,
-                        "invitation": details,
-                        "token": token,
-                        "app_url": player_app_url(token),
-                    },
-                ),
-                script_nonce=script_nonce,
-            )
-        except InvalidPlayerInvitation:
-            return private(
-                render(
-                    request,
-                    "emails/invitations/player_onboarding.html",
-                    {
-                        "error": "Invitation unavailable or expired. Ask your coach for a new invitation.",
-                    },
-                    status=400,
-                )
-            )
+        return render_invitation_form(request, tokens[0] if len(tokens) == 1 else "")
 
 
 @method_decorator(sensitive_post_parameters(), name="dispatch")
 class PlayerInvitationAcceptEndpoint(View):
     @sensitive_variables()
     def post(self, request):
+        values = request.POST
+        token = values.get("token", "")
+        browser = values.get("browser")
+        generic_error = "Invitation acceptance failed. Check the invitation and your password."
+        password_error = (
+            "The password did not match this account. Try your Player password or ask your coach to reset it."
+        )
+
+        def reject(code, message):
+            emit("player.invitation.rejected", outcome="error", fields={"error_code": code})
+            if browser:
+                return render_invitation_form(request, token, form_error=message)
+            return private(JsonResponse({"detail": message}, status=400))
+
         try:
-            values = request.POST
             if set(values) - {"token", "name", "password", "csrfmiddlewaretoken", "browser", "password_confirm"}:
                 raise InvalidPlayerInvitation()
-            token, name, password = values.get("token", ""), values.get("name", ""), values.get("password", "")
+            name, password = values.get("name", ""), values.get("password", "")
             if not password or len(password) > 128 or len(name) > 150:
                 raise InvalidPlayerInvitation()
             (enabled,) = get_configuration_value([{"key": "ENABLE_EMAIL_PASSWORD", "default": "1"}])
             if enabled == "0":
-                raise InvalidPlayerInvitation()
-            if (
-                values.get("browser")
-                and not preview_player_ticket(token)["account_exists"]
-                and password != values.get("password_confirm")
-            ):
-                raise InvalidPlayerInvitation()
+                return reject("PASSWORD_LOGIN_DISABLED", "Password sign-in is disabled. Ask your coach for help.")
+            details = preview_player_ticket(token) if browser else {}
+            if browser and not details["account_exists"] and password != values.get("password_confirm"):
+                return reject("PASSWORD_CONFIRMATION_MISMATCH", "The passwords did not match. Enter them again.")
             user = accept_player_ticket(request, token, name, password)
-            if values.get("browser"):
-                return private(render(request, "emails/invitations/player_onboarding.html", {"completed": True}))
-            return private(JsonResponse({"accepted": True, "user_id": str(user.id)}))
-        except (InvalidPlayerInvitation, AuthenticationException, ValidationError, IntegrityError):
-            return private(
-                JsonResponse(
-                    {"detail": "Invitation acceptance failed. Check the invitation and your password."}, status=400
+            if browser:
+                return private(
+                    render(
+                        request,
+                        "emails/invitations/player_onboarding.html",
+                        {
+                            "completed": True,
+                            "pending_program": details["program_name"] if details.get("link_existing_player") else "",
+                        },
+                    )
                 )
+            return private(JsonResponse({"accepted": True, "user_id": str(user.id)}))
+        except IncorrectInvitationPassword:
+            return reject("INCORRECT_PASSWORD", password_error)
+        except AuthenticationException as exc:
+            if exc.error_code == AUTHENTICATION_ERROR_CODES["AUTHENTICATION_FAILED_SIGN_IN"]:
+                return reject("INCORRECT_PASSWORD", password_error)
+            if exc.error_code == AUTHENTICATION_ERROR_CODES["INVALID_PASSWORD"]:
+                return reject("INVALID_PASSWORD", "Choose a stronger password and try again.")
+            return reject("INVITATION_AUTHENTICATION_FAILED", generic_error)
+        except (InvalidPlayerInvitation, ValidationError):
+            return reject("INVALID_INVITATION", generic_error)
+        except IntegrityError:
+            return reject(
+                "INVITATION_LINK_CONFLICT", "We could not link your account. Try again or ask your coach for help."
             )
