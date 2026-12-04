@@ -29,6 +29,10 @@ class InvalidPlayerInvitation(ValueError):
     pass
 
 
+class IncorrectInvitationPassword(InvalidPlayerInvitation):
+    pass
+
+
 def public_player_api_origin():
     value = getattr(settings, "PLAYER_APP_API_URL", "") or settings.WEB_URL
     parsed = urlsplit(value)
@@ -109,6 +113,19 @@ def validated_invitation(token):
 
 
 def preview_player_ticket(token):
+    data = ticket_data(token)
+    if "roster" in data:
+        player, account = returning_invitation_target(data)
+        return {
+            "email": account.email,
+            "player_name": player.player_name,
+            "program_name": player.project.name,
+            "expires_at": timezone.datetime.fromtimestamp(
+                data["expires"], tz=timezone.get_fixed_timezone(0)
+            ).isoformat(),
+            "account_exists": True,
+            "link_existing_player": True,
+        }
     invite, players, data = validated_invitation(token)
     program_label = ", ".join(dict.fromkeys(player.project.name for player in players))
     if len(program_label) > 255:
@@ -123,21 +140,78 @@ def preview_player_ticket(token):
 
 
 def player_invitation_url(invitation):
-    return (
-        public_player_api_origin()
-        + "/auth/player-invitation/#"
-        + urlencode({"token": create_player_ticket(invitation)})
+    return _invitation_url(create_player_ticket(invitation))
+
+
+def returning_player_invitation_url(player, account):
+    token = signing.dumps(
+        {
+            "roster": str(player.pk),
+            "account": str(account.pk),
+            "email": account.email.strip().lower(),
+            "expires": int((timezone.now() + timedelta(seconds=MAX_AGE)).timestamp()),
+        },
+        salt=SALT,
     )
+    return _invitation_url(token)
+
+
+def _invitation_url(token):
+    return public_player_api_origin() + "/auth/player-invitation/#" + urlencode({"token": token})
+
+
+def returning_invitation_target(data, *, lock=False):
+    from plane.utils.roster_account_matching import returning_invitation_accounts
+
+    players = RosterPlayer.objects.select_related("workspace", "project__workspace")
+    if lock:
+        players = players.select_for_update(of=("self",))
+    player = players.filter(pk=data["roster"], email__iexact=data["email"]).first()
+    if player:
+        accounts = returning_invitation_accounts(player).filter(pk=data["account"], email__iexact=data["email"])
+        account = (accounts.select_for_update(of=("self",)) if lock else accounts).first()
+        if account:
+            return player, account
+    raise InvalidPlayerInvitation("Invitation unavailable or expired.")
 
 
 def player_app_url(token):
     return "kanavioplayerapp://signup?" + urlencode({"token": token, "server": public_player_api_origin()})
 
 
+def _accept_returning_player_ticket(request, data, password):
+    from plane.authentication.provider.credentials.email import EmailProvider
+    from plane.authentication.utils.login import user_login
+    from plane.utils.enrollment_reports import bind_project
+    from plane.utils.player_registration import InvalidRegistration, submit_registration_request
+
+    player, _ = returning_invitation_target(data)
+    if not Workspace.objects.select_for_update().filter(pk=player.workspace_id).exists() or (
+        not Project.objects.select_for_update().filter(pk=player.project_id).exists()
+    ):
+        raise InvalidPlayerInvitation("Invitation unavailable or expired.")
+    player, account = returning_invitation_target(data, lock=True)
+    if request.user.is_authenticated and request.user.pk != account.pk:
+        raise InvalidPlayerInvitation("Sign in with the invited email address.")
+    user = EmailProvider(request=request, key=account.email, code=password).authenticate()
+    try:
+        submit_registration_request(player, user)
+    except InvalidRegistration:
+        raise InvalidPlayerInvitation("Invitation unavailable or expired.") from None
+    request._roster_registration_state = "pending"
+    user_login(request, user, is_app=True)
+    bind_project(request, player.workspace.slug, player.project_id)
+    return user
+
+
 @transaction.atomic
 def accept_player_ticket(request, token, name, password):
     from plane.authentication.provider.credentials.email import EmailProvider
     from plane.authentication.utils.login import user_login
+
+    data = ticket_data(token)
+    if "roster" in data:
+        return _accept_returning_player_ticket(request, data, password)
 
     # Same workspace-first lock order as imports, linking, and member removal.
     invite, _, _ = validated_invitation(token)
@@ -152,8 +226,11 @@ def accept_player_ticket(request, token, name, password):
     if request.user.is_authenticated and request.user.email.lower() != email:
         raise InvalidPlayerInvitation("Sign in with the invited email address.")
     existing = User.objects.filter(email__iexact=email).first()
-    if existing and (not existing.is_active or existing.is_bot or not existing.check_password(password)):
-        raise InvalidPlayerInvitation("Sign in with the invited account password.")
+    if existing:
+        if not existing.is_active or existing.is_bot:
+            raise InvalidPlayerInvitation("Invitation unavailable or expired.")
+        if not existing.check_password(password):
+            raise IncorrectInvitationPassword()
     if any(player.user_id and (not existing or player.user_id != existing.id) for player in players):
         raise InvalidPlayerInvitation("Invitation unavailable or expired.")
     user = EmailProvider(

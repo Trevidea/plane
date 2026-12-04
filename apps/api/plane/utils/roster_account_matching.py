@@ -34,9 +34,7 @@ def _eligible_accounts_and_prior_roster(project):
         project__deleted_at__isnull=True,
         user_id=OuterRef("pk"),
     )
-    prior = roster.exclude(project_id=project.pk).filter(
-        status__in=("active", "injured", "inactive", "removed")
-    )
+    prior = roster.exclude(project_id=project.pk).filter(status__in=("active", "injured", "inactive", "removed"))
     membership = WorkspaceMember.objects.filter(
         workspace_id=project.workspace_id, member_id=OuterRef("pk"), is_active=True, role__in=(1, 5)
     )
@@ -119,24 +117,44 @@ def returning_account_candidates(project, name, graduation_year, *, previous_pro
     )
 
 
-def returning_account_email_candidates(project, login_email, actor):
-    candidates, prior = _eligible_accounts_and_prior_roster(project)
-    visible_prior = _visible_previous_roster(project, prior, actor)
-    existing_contact = RosterPlayer.objects.filter(project=project, email__iexact=login_email)
-    held_link = RosterEvent.objects.filter(
+def _held_link(project):
+    return RosterEvent.objects.filter(
         project=project,
         action="account_link_revoked",
         previous_account_id=OuterRef("pk"),
         roster_player__account_link_held=True,
         roster_player__deleted_at__isnull=True,
     )
+
+
+def returning_account_email_candidates(project, login_email, actor):
+    candidates, prior = _eligible_accounts_and_prior_roster(project)
+    visible_prior = _visible_previous_roster(project, prior, actor)
+    existing_contact = RosterPlayer.objects.filter(project=project, email__iexact=login_email)
     return candidates.filter(
-        Exists(visible_prior), ~Exists(existing_contact), ~Exists(held_link), email__iexact=login_email
+        Exists(visible_prior), ~Exists(existing_contact), ~Exists(_held_link(project)), email__iexact=login_email
     ).annotate(
         player_name=Subquery(visible_prior.values("player_name")[:1]),
         previous_program=Subquery(visible_prior.values("project__name")[:1]),
         match_type=Value("email"),
     )
+
+
+def returning_invitation_accounts(player):
+    if (
+        player.user_id
+        or not player.email
+        or player.account_link_held
+        or player.status not in ("active", "injured")
+        or player.project.archived_at
+        or player.project.deleted_at
+        or player.workspace_id != player.project.workspace_id
+        or player.project.workspace.deleted_at
+        or PlayerRegistrationRequest.objects.filter(roster_player=player, approved_at__isnull=True).exists()
+    ):
+        return User.objects.none()
+    candidates, prior = _eligible_accounts_and_prior_roster(player.project)
+    return candidates.filter(Exists(prior), ~Exists(_held_link(player.project)), email__iexact=player.email)
 
 
 def lock_confirmed_returning_account(

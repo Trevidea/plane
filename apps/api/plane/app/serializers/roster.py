@@ -1,8 +1,10 @@
 # Python imports
 from typing import Any
+from datetime import timedelta
 
 # Django imports
 from django.db import transaction
+from django.utils import timezone
 
 # Third Party imports
 from rest_framework import serializers
@@ -20,7 +22,13 @@ from plane.db.models import (
     PlayerRegistrationRequest,
     ProjectMember,
 )
-from plane.utils.roster_invitation_delivery import delivery_details
+from plane.utils.player_invitations import MAX_AGE
+from plane.utils.roster_invitation_delivery import (
+    State,
+    delivery_details,
+    get_returning_delivery,
+    queue_returning_player_invitation,
+)
 from plane.utils.roster_membership import attach_imported_roster_member, pending_player_invitations
 from plane.utils.roster_account_matching import attach_confirmed_returning_account, lock_confirmed_returning_account
 from plane.utils.team_seasons import ensure_program_season, sync_jersey_assignment
@@ -120,6 +128,14 @@ class RosterPlayerSerializer(BaseSerializer):
             return "linked"
         if not player.email:
             return "email_missing"
+        if self.context.get("can_view_registration_claim") and player.status in ("active", "injured"):
+            delivery = get_returning_delivery(player)
+            if (
+                delivery
+                and delivery.state != State.FAILED
+                and delivery.changed_at > timezone.now() - timedelta(seconds=MAX_AGE)
+            ):
+                return "invitation_pending"
         pending = getattr(player, "_has_pending_invitation", None)
         if pending is None:
             pending = WorkspaceMemberInvite.objects.filter(
@@ -139,13 +155,18 @@ class RosterPlayerSerializer(BaseSerializer):
             or self.get_registration_status(player) == "pending"
         ):
             return None
+        returning_delivery = get_returning_delivery(player)
+        if returning_delivery:
+            return delivery_details(returning_delivery.state, returning_delivery.changed_at)
         if hasattr(player, "_player_invitation_exists"):
             if not player._player_invitation_exists:
                 return None
             return delivery_details(player._invitation_delivery_state, player._invitation_delivery_changed_at)
-        invitation = pending_player_invitations(player.workspace_id, player.email).values(
-            "roster_delivery__state", "roster_delivery__changed_at"
-        ).first()
+        invitation = (
+            pending_player_invitations(player.workspace_id, player.email)
+            .values("roster_delivery__state", "roster_delivery__changed_at")
+            .first()
+        )
         if invitation:
             return delivery_details(invitation["roster_delivery__state"], invitation["roster_delivery__changed_at"])
         return None
@@ -181,7 +202,9 @@ class RosterPlayerSerializer(BaseSerializer):
                 {"detail": "Removed roster identities cannot be edited. Refresh the roster."}
             )
         if self.instance and self.instance.account_link_held and (attrs.get("email") or attrs.get("user")):
-            raise serializers.ValidationError({"email": "This roster identity is held. Its account and email cannot be changed."})
+            raise serializers.ValidationError(
+                {"email": "This roster identity is held. Its account and email cannot be changed."}
+            )
         project = self.context["project"]
         if self.instance and not self.instance.user_id and self.get_registration_status(self.instance) == "pending":
             changes_link = "user" in attrs and (attrs["user"].pk if attrs["user"] else None) != self.instance.user_id
@@ -258,9 +281,20 @@ class RosterPlayerSerializer(BaseSerializer):
                 )
         return attrs
 
-    def _attach_email(self, player):
+    def _attach_email(self, player, *, email_changed=True):
+        from plane.utils.player_registration import can_manage_registration
+
+        request = self.context.get("request")
+        if (
+            request
+            and can_manage_registration(request.user, player.project)
+            and queue_returning_player_invitation(player)
+        ):
+            return
+        if not email_changed:
+            return
         try:
-            attach_imported_roster_member(player, self.context.get("request"))
+            attach_imported_roster_member(player, request)
         except serializers.ValidationError as error:
             # Imports retain their row errors; form saves report the email field.
             if isinstance(error.detail, dict) and "players" in error.detail:
@@ -290,6 +324,12 @@ class RosterPlayerSerializer(BaseSerializer):
         sync_jersey_assignment(player)
         if account:
             attach_confirmed_returning_account(player, self.context["request"].user)
+            from plane.bgtasks.workspace_invitation_task import roster_program_added_email
+
+            transaction.on_commit(
+                lambda: roster_program_added_email.apply_async(args=(str(player.pk), str(account.pk)), retry=False),
+                robust=True,
+            )
         elif player.email:
             self._attach_email(player)
         return player
@@ -318,8 +358,8 @@ class RosterPlayerSerializer(BaseSerializer):
             log = event(player, self.context["request"].user, "status_changed", previous_status)
             log.jersey_number = previous_jersey
             log.save(update_fields=["jersey_number"])
-        if email_changed and player.email:
-            self._attach_email(player)
+        if "email" in validated_data and player.email and not player.user_id:
+            self._attach_email(player, email_changed=email_changed)
         return player
 
 
@@ -329,7 +369,6 @@ class RosterImportPayloadSerializer(serializers.Serializer):
 
 
 class RosterPlayerImportSerializer(RosterImportPayloadSerializer):
-
     def _get_first_error_message(self, errors: Any) -> str:
         if isinstance(errors, dict):
             first_error = next(iter(errors.values()), "Please provide valid detail.")
@@ -434,23 +473,29 @@ class RosterPlayerImportSerializer(RosterImportPayloadSerializer):
             row = rows[index]
             try:
                 account = lock_confirmed_returning_account(
-                    project, request.user, account_id, name=row["player_name"],
-                    graduation_year=row.get("class_year"), roster_email=row.get("email"),
+                    project,
+                    request.user,
+                    account_id,
+                    name=row["player_name"],
+                    graduation_year=row.get("class_year"),
+                    roster_email=row.get("email"),
                 )
             except serializers.ValidationError as error:
                 message = self._get_first_error_message(error.detail)
-                raise serializers.ValidationError({
-                    "players": [f"Row {index + 1}: {message}"],
-                    "row_error": {"index": str(index), "message": message},
-                }) from error
+                raise serializers.ValidationError(
+                    {
+                        "players": [f"Row {index + 1}: {message}"],
+                        "row_error": {"index": str(index), "message": message},
+                    }
+                ) from error
             accounts[index] = account
             selected_login_emails.add(account.email.strip().casefold())
 
         for index, row in enumerate(rows):
             if index not in accounts and row["email"].casefold() in selected_login_emails:
-                raise serializers.ValidationError({
-                    "players": [f"Row {index + 1}: This email belongs to an account selected on another row."]
-                })
+                raise serializers.ValidationError(
+                    {"players": [f"Row {index + 1}: This email belongs to an account selected on another row."]}
+                )
 
         players = []
         season = ensure_program_season(project)

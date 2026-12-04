@@ -1,7 +1,12 @@
+from datetime import timedelta
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import pytest
+from django.core import mail
+from django.core.mail.backends.locmem import EmailBackend
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -10,7 +15,10 @@ from plane.db.models import (
     PlayerRegistrationRequest,
     Project,
     ProjectMember,
+    ReturningPlayerInvitationDelivery,
     RosterEvent,
+    RosterNotice,
+    RosterNoticeKind,
     RosterPlayer,
     User,
     Workspace,
@@ -57,7 +65,9 @@ def add(client, root, user, *, name=NAME, year=YEAR, email="", **options):
 
 
 @pytest.mark.django_db
-def test_confirmed_returning_player_reuses_account_without_invite_or_claim(session_client, programs, create_user):
+def test_confirmed_returning_player_reuses_account_and_emails_program_addition(
+    session_client, programs, create_user, django_capture_on_commit_callbacks
+):
     prior, target, root = programs
     player, old_roster = returning(prior, "jordan@example.test", name=" Jordan\t  Lee ", jersey="12")
     old_tag = Issue.objects.create(project=prior, name="Old match", description={"roster_id": str(old_roster.pk)})
@@ -72,11 +82,20 @@ def test_confirmed_returning_player_reuses_account_without_invite_or_claim(sessi
     assert result.status_code == 200, result.data
     assert result.json() == {"results": [{"id": str(player.pk), "email": player.email}], "has_more": False}
     assert "no-store" in result.headers["Cache-Control"]
-    with patch("plane.app.serializers.roster.attach_imported_roster_member") as invite:
+    with (
+        patch("plane.app.serializers.roster.attach_imported_roster_member") as invite,
+        patch("celery.app.task.Task.apply_async", autospec=True) as publish,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
         created = add(session_client, root, player)
+        assert publish.call_count == 0
         assert created.status_code == 201, created.data
         invite.assert_not_called()
+        assert add(session_client, root, player).status_code == 400
     roster = RosterPlayer.objects.get(project=target, user=player)
+    publish.assert_called_once()
+    assert publish.call_args.args[0].name == "plane.bgtasks.workspace_invitation_task.roster_program_added_email"
+    assert publish.call_args.kwargs["args"] == (str(roster.pk), str(player.pk))
     assert roster.pk != old_roster.pk
     assert roster.email == ""  # The login email and optional roster contact are independent.
     assert created.data["account_status"] == "linked"
@@ -85,7 +104,8 @@ def test_confirmed_returning_player_reuses_account_without_invite_or_claim(sessi
     assert RosterEvent.objects.filter(roster_player=roster, actor=create_user, action="account_linked").exists()
     assert not PlayerRegistrationRequest.objects.filter(project=target).exists()
     assert not WorkspaceMemberInvite.objects.filter(workspace=target.workspace).exists()
-    assert add(session_client, root, player).status_code == 400
+    assert User.objects.filter(email=player.email).count() == 1
+    assert WorkspaceMember.objects.filter(workspace=target.workspace, member=player).count() == 1
     assert RosterPlayer.objects.filter(project=target, user=player).count() == 1
     assert RosterPlayer.objects.get(pk=old_roster.pk).user_id == player.pk
     assert Issue.objects.get(pk=old_tag.pk).description == {"roster_id": str(old_roster.pk)}
@@ -95,6 +115,191 @@ def test_confirmed_returning_player_reuses_account_without_invite_or_claim(sessi
     assert str(target.pk) in {p["id"] for p in player_client.get("/api/player/programs/").json()["results"]}
     notices = player_client.get("/api/player/roster-notices/").json()["results"]
     assert [(notice["kind"], notice["program_id"]) for notice in notices] == [("team_added", str(target.pk))]
+
+
+@pytest.mark.django_db
+def test_program_addition_email_uses_login_email_and_skips_removed_player(session_client, programs):
+    from plane.bgtasks.workspace_invitation_task import roster_program_added_email
+
+    prior, target, root = programs
+    player, _ = returning(prior, "player@example.test")
+    assert add(session_client, root, player).status_code == 201
+    roster = RosterPlayer.objects.get(project=target, user=player)
+    with patch(
+        "plane.bgtasks.workspace_invitation_task._email_connection",
+        return_value=(EmailBackend(), "coaching@example.test"),
+    ):
+        roster_program_added_email.run(str(roster.pk), str(player.pk))
+        assert len(mail.outbox) == 1
+        email = mail.outbox[0]
+        assert email.to == [player.email]
+        assert target.name in email.subject
+        assert target.workspace.name in email.body
+        assert "sign in with your existing account" in email.body
+        roster.status = "removed"
+        roster.save(update_fields=["status"])
+        roster_program_added_email.run(str(roster.pk), str(player.pk))
+        assert len(mail.outbox) == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("save", ["add", "edit", "change-email"])
+@override_settings(
+    PLAYER_APP_API_URL="https://player.fixture.test",
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+)
+def test_returning_roster_email_requires_coach_approval_after_sign_in(
+    session_client, programs, create_user, django_capture_on_commit_callbacks, save
+):
+    from plane.bgtasks import workspace_invitation_task
+
+    prior, target, root = programs
+    player, _ = returning(prior, "returning@example.test")
+    password = "Fixture-player-password-827!"
+    player.set_password(password)
+    player.save(update_fields=["password"])
+    other = Project.objects.create(workspace=target.workspace, name="Basketball", identifier="BB")
+    unrelated = RosterPlayer.objects.create(project=other, player_name=NAME, email=player.email)
+    old_invite = WorkspaceMemberInvite.objects.create(
+        workspace=target.workspace, email=player.email, role=1, accepted=True, responded_at=timezone.now()
+    )
+    existing = (
+        RosterPlayer.objects.create(project=target, player_name=NAME, email=player.email if save == "edit" else "")
+        if save != "add"
+        else None
+    )
+
+    with (
+        patch("celery.app.task.Task.apply_async", autospec=True) as publish,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        if existing:
+            response = session_client.patch(f"{root}{existing.pk}/", {"email": player.email}, format="json")
+            assert response.status_code == 200, response.data
+            assert response.json()["id"] == str(existing.pk)
+        else:
+            response = session_client.post(root, {"player_name": NAME, "email": player.email}, format="json")
+            assert response.status_code == 201, response.data
+    roster = RosterPlayer.objects.get(pk=response.data["id"])
+    assert response.data["account_status"] == "invitation_pending"
+    assert response.data["invitation_delivery"]["status"] == "queued"
+    assert roster.user_id is None
+    assert not ProjectMember.objects.filter(project=target, member=player).exists()
+    deliveries = [
+        call
+        for call in publish.call_args_list
+        if call.args[0].name == "plane.bgtasks.workspace_invitation_task.roster_returning_player_invitation"
+    ]
+    assert len(deliveries) == 1
+    with patch.object(
+        workspace_invitation_task, "_email_connection", return_value=(EmailBackend(), "coach@example.test")
+    ):
+        original_message_count = len(getattr(mail, "outbox", []))
+        deliveries[0].args[0].run(*deliveries[0].kwargs["args"])
+        deliveries[0].args[0].run(*deliveries[0].kwargs["args"])
+        assert len(mail.outbox) == original_message_count + 1
+    details = session_client.get(f"{root}{roster.pk}/").json()
+    assert details["account_status"] == "invitation_pending"
+    assert details["invitation_delivery"]["status"] == "accepted"
+    email = mail.outbox[-1]
+    assert email.to == [player.email]
+    assert target.name in email.subject
+    assert "already have a Kanavio Player account" in email.body
+    assert "Sign in and request access" in email.alternatives[0][0]
+    link = next(line for line in email.body.splitlines() if line.startswith("https://"))
+    ticket = parse_qs(urlsplit(link).fragment)["token"][0]
+
+    client = APIClient()
+    preview = client.post("/api/player/invitations/preview/", {"token": ticket}, format="json")
+    assert preview.status_code == 200, preview.content
+    assert preview.json()["account_exists"] is True
+    assert preview.json()["program_name"] == target.name
+    accept_url = "/auth/player-invitation/accept/"
+    other_account = APIClient()
+    other_account.force_login(create_user)
+    assert other_account.post(accept_url, {"token": ticket, "password": password}).status_code == 400
+    rejected = client.post(accept_url, {"token": ticket, "password": "incorrect", "browser": "1"})
+    assert rejected.status_code == 400
+    assert rejected.headers["Content-Type"].startswith("text/html")
+    assert rejected.headers["Cache-Control"] == "private, no-store"
+    assert b"The password did not match this account." in rejected.content
+    assert b'id="invitation-form"' in rejected.content
+    assert b'value="incorrect"' not in rejected.content
+    assert not ProjectMember.objects.filter(project=target, member=player).exists()
+    response = client.post(accept_url, {"token": ticket, "password": password, "browser": "1"})
+    assert response.status_code == 200, response.content
+    assert not ProjectMember.objects.filter(project=target, member=player).exists()
+    assert b"Waiting for coach approval" in response.content
+    assert client.get("/api/users/me/").status_code == 200
+    assert str(target.pk) not in {program["id"] for program in client.get("/api/player/programs/").json()["results"]}
+    [pending] = client.get("/api/player/registration/requests/").json()["results"]
+    assert pending["program_name"] == target.name
+    registration = PlayerRegistrationRequest.objects.get(roster_player=roster, user=player)
+    assert registration.approved_at is None
+    assert (
+        RosterNotice.objects.filter(
+            receiver=create_user, project=target, roster_identity=roster.pk, kind=RosterNoticeKind.JOIN_REQUESTED
+        ).count()
+        == 1
+    )
+    details = session_client.get(f"{root}{roster.pk}/").json()
+    assert details["registration_status"] == "pending"
+    assert details["user"] is None
+    used = client.post(accept_url, {"token": ticket, "password": password, "browser": "1"})
+    assert used.status_code == 400
+    assert b"Invitation unavailable or expired." in used.content
+    assert b'id="invitation-form"' not in used.content
+    approved = session_client.post(f"{root}{roster.pk}/approve/", {}, format="json")
+    assert approved.status_code == 200, approved.data
+    assert str(target.pk) in {program["id"] for program in client.get("/api/player/programs/").json()["results"]}
+    assert client.get("/api/player/registration/requests/").json()["results"] == []
+    roster.refresh_from_db()
+    unrelated.refresh_from_db()
+    assert roster.user_id == player.pk
+    details = session_client.get(f"{root}{roster.pk}/").json()
+    assert details["account_status"] == "linked"
+    assert details["invitation_delivery"] is None
+    assert unrelated.user_id is None
+    assert ProjectMember.objects.get(project=target, member=player).role == 1
+    registration.refresh_from_db()
+    assert registration.approved_by_id == create_user.pk
+    assert User.objects.filter(email=player.email).count() == 1
+    assert WorkspaceMember.objects.filter(workspace=target.workspace, member=player).count() == 1
+    assert list(WorkspaceMemberInvite.objects.filter(workspace=target.workspace).values_list("pk", flat=True)) == [
+        old_invite.pk
+    ]
+
+
+@pytest.mark.django_db
+def test_failed_returning_invitation_is_visible_and_can_be_resent(
+    session_client, programs, django_capture_on_commit_callbacks
+):
+    from plane.bgtasks.workspace_invitation_task import roster_returning_player_invitation
+
+    prior, target, root = programs
+    player, _ = returning(prior, "resend@example.test")
+    roster = RosterPlayer.objects.create(project=target, player_name=NAME, email=player.email)
+    detail_url = f"{root}{roster.pk}/"
+    with (
+        patch.object(roster_returning_player_invitation, "apply_async", side_effect=ConnectionError),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        assert session_client.patch(detail_url, {"email": player.email}, format="json").status_code == 200
+    failed = session_client.get(detail_url).json()
+    assert failed["account_status"] == "not_linked"
+    assert failed["invitation_delivery"]["status"] == "failed"
+
+    ReturningPlayerInvitationDelivery.objects.filter(roster_player=roster).update(
+        changed_at=timezone.now() - timedelta(minutes=1)
+    )
+    with (
+        patch.object(roster_returning_player_invitation, "apply_async") as publish,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        retried = session_client.post(detail_url + "resend-invitation/")
+    assert retried.status_code == 200, retried.data
+    assert retried.json()["invitation_delivery"]["status"] == "queued"
+    publish.assert_called_once()
 
 
 @pytest.mark.django_db
@@ -248,9 +453,12 @@ def test_add_account_by_login_email_supports_a_class_label(session_client, progr
     assert session_client.post(root, {**row, "email": account.email}, format="json").status_code == 400
     assert session_client.post(root, selection, format="json").status_code == 400
     assert session_client.post(root, {**selection, "email": old_row.email}, format="json").status_code == 400
-    assert session_client.post(
-        root + "import/", {"players": [{**selection, "email": account.email}]}, format="json"
-    ).status_code == 400
+    assert (
+        session_client.post(
+            root + "import/", {"players": [{**selection, "email": account.email}]}, format="json"
+        ).status_code
+        == 400
+    )
     assert not RosterPlayer.objects.filter(project=target).exists()
 
     saved = session_client.post(root, {**selection, "email": " Returning@Example.Test "}, format="json")
@@ -357,17 +565,26 @@ def test_import_preview_groups_returning_matches_without_writing(session_client,
     prior, target, root = programs
     first, _ = returning(prior, "first@example.test")
     second, _ = returning(prior, "second@example.test")
-    response = session_client.post(root + "import-matches/", {"rows": [
-        {"player_name": NAME, "graduation_year": YEAR},
-        {"player_name": "New Player", "graduation_year": YEAR},
-    ]}, format="json")
+    response = session_client.post(
+        root + "import-matches/",
+        {
+            "rows": [
+                {"player_name": NAME, "graduation_year": YEAR},
+                {"player_name": "New Player", "graduation_year": YEAR},
+            ]
+        },
+        format="json",
+    )
     assert response.status_code == 200, response.content
     assert "no-store" in response.headers["Cache-Control"]
     matched, new = response.json()["rows"]
-    assert matched == {"results": [
-        {"id": str(first.pk), "email": first.email, "previous_program": prior.name},
-        {"id": str(second.pk), "email": second.email, "previous_program": prior.name},
-    ], "has_more": False}
+    assert matched == {
+        "results": [
+            {"id": str(first.pk), "email": first.email, "previous_program": prior.name},
+            {"id": str(second.pk), "email": second.email, "previous_program": prior.name},
+        ],
+        "has_more": False,
+    }
     assert new == {"results": [], "has_more": False}
     assert not RosterPlayer.objects.filter(project=target).exists()
 
@@ -376,11 +593,14 @@ def test_import_preview_groups_returning_matches_without_writing(session_client,
 def test_mixed_import_links_confirmed_row_and_replays_without_second_write(session_client, programs, create_user):
     prior, target, root = programs
     account, old_row = returning(prior, "returning@example.test")
-    payload = {"import_id": str(uuid4()), "players": [
-        {"player_name": NAME, "class_year": YEAR, "existing_account_id": str(account.pk)},
-        {"player_name": "Email Player", "email": "new@example.test"},
-        {"player_name": "QR Player"},
-    ]}
+    payload = {
+        "import_id": str(uuid4()),
+        "players": [
+            {"player_name": NAME, "class_year": YEAR, "existing_account_id": str(account.pk)},
+            {"player_name": "Email Player", "email": "new@example.test"},
+            {"player_name": "QR Player"},
+        ],
+    }
     with patch("plane.app.serializers.roster.attach_imported_roster_member") as invite:
         first = session_client.post(root + "import/", payload, format="json")
         assert first.status_code == 201, first.data
