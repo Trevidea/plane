@@ -102,7 +102,10 @@ function Fixture(){
    window.addedPlayer={payload,options};setAdding(false);return true;
  },
  closeImportRosterModal:()=>setOpen(false),pendingImportFile:null,setPendingImportFile:()=>{},
- allPlayers:[{id:'existing',player_name:'Existing Player',email:'existing@example.com',account_email:'existing@example.com',user:'existing-user',jersey_number:'7',status:'active'}],
+ allPlayers:[
+   {id:'existing',player_name:'Existing Player',email:'existing@example.com',account_email:'existing@example.com',account_avatar_url:'/fixture-profile.png',user:'existing-user',jersey_number:'7',status:'active'},
+   {id:'contact-only',player_name:'Contact Player',email:'contact@example.com',status:'inactive'},
+ ],
  importPlayers:async(rows,importId,retry)=>{
    window.importedRows=rows;window.importAttempts=[...(window.importAttempts||[]),{rows,importId}];
    window.isExactRetry=retry;
@@ -179,6 +182,14 @@ const server = createServer(async (request, response) => {
   if (request.url === "/app.js") {
     response.setHeader("Content-Type", "text/javascript");
     response.end(await readFile(path.join(temp, "app.js")));
+  } else if (request.url === "/fixture-profile.png") {
+    response.setHeader("Content-Type", "image/png");
+    response.end(
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jHF0AAAAASUVORK5CYII=",
+        "base64"
+      )
+    );
   } else {
     response.setHeader("Content-Type", "text/html");
     response.end(
@@ -530,19 +541,29 @@ try {
   assert.equal(await page.evaluate(() => window.addedPlayer.payload.class_year), "2028");
   await addForm.waitFor({ state: "hidden" });
   await openAddForm.click();
-  await enterExistingName();
-  await year.fill("Junior");
-  await email.fill("existing@example.com");
-  assert.equal(await find.isEnabled(), true, "a login email can be searched with a class label and a duplicate name");
-  await find.click();
-  await addForm
-    .getByText("This account is already linked to Existing Player on this roster.", { exact: true })
-    .waitFor();
+  await addForm.getByLabel("First name *", { exact: true }).fill("John");
+  await addForm.getByLabel("Last name *", { exact: true }).fill("Doe");
+  await year.fill("2023");
+  await email.fill("EXISTING@example.com");
+  await addForm.getByText("This account is already linked to this roster.", { exact: true }).waitFor();
+  await addForm.getByText("Existing Player", { exact: true }).waitFor();
+  await addForm.getByText("existing@example.com", { exact: true }).waitFor();
+  const profileImage = addForm.getByRole("img", { name: "Existing Player", exact: true });
+  await profileImage.waitFor();
+  assert.equal(await profileImage.getAttribute("src"), "/fixture-profile.png");
   assert.equal(await addForm.getByRole("button", { name: "Add player", exact: true }).isDisabled(), true);
-  await addForm.getByRole("button", { name: "View linked player", exact: true }).click();
+  await addForm.getByRole("button", { name: "View player Existing Player", exact: true }).click();
   assert.equal(await page.evaluate(() => window.viewedRosterPlayer), "existing");
   await addForm.waitFor({ state: "hidden" });
   await openAddForm.click();
+  await addForm.getByLabel("First name *", { exact: true }).fill("John");
+  await addForm.getByLabel("Last name *", { exact: true }).fill("Doe");
+  await email.fill("contact@example.com");
+  await addForm.getByText("This email is already used by a player on this roster.", { exact: true }).waitFor();
+  await addForm.getByText("Contact Player", { exact: true }).waitFor();
+  assert.equal(await addForm.getByRole("button", { name: "Add player", exact: true }).isDisabled(), true);
+  await email.fill("other@example.com");
+  assert.equal(await addForm.getByRole("button", { name: "Add player", exact: true }).isEnabled(), true);
   await addForm.getByLabel("First name *", { exact: true }).fill("Returning");
   await addForm.getByLabel("Last name *", { exact: true }).fill("Player");
   await year.fill("Junior");

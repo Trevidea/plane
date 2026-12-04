@@ -19,7 +19,7 @@ import {
   TextArea,
   ToggleSwitch,
 } from "@plane/ui";
-import { checkEmailValidity } from "@plane/utils";
+import { checkEmailValidity, getFileURL } from "@plane/utils";
 import { useUserPermissions } from "@/hooks/store/user";
 import { RosterService } from "@/services/roster.service";
 import { STATUS_SELECT_OPTIONS } from "../constants/roster.constants";
@@ -166,32 +166,36 @@ export const AddPlayerModal = observer(({ isOpen, onClose, onViewPlayer }: AddPl
   const graduationYear = formState.class_year.trim();
   const canSearchByName = validName && /^[0-9]{4}$/.test(graduationYear);
   const email = formState.email.trim().toLowerCase();
-  const loginEmail = !canSearchByName && checkEmailValidity(email) ? email : undefined;
-  const searchKey = JSON.stringify([workspaceSlug, projectId, fullName, graduationYear, loginEmail]);
-  const canSearch = canLookup && formState.status === "active" && (canSearchByName || Boolean(loginEmail));
-  const searchActive = modalOpen && !editingPlayer && canSearch && matchSearch === searchKey;
-  const linkedPlayer =
-    searchActive && loginEmail
+  const validEmail = checkEmailValidity(email);
+  const existingEmailPlayer =
+    !editingPlayer && canLookup && validEmail
       ? allPlayers.find(
           (player) =>
-            player.status !== "removed" && player.user && player.account_email?.trim().toLowerCase() === loginEmail
+            player.status !== "removed" &&
+            (player.email?.trim().toLowerCase() === email || player.account_email?.trim().toLowerCase() === email)
         )
       : undefined;
+  const matchesLinkedAccount =
+    existingEmailPlayer?.user && existingEmailPlayer.account_email?.trim().toLowerCase() === email;
+  const loginEmail = !canSearchByName && validEmail ? email : undefined;
+  const searchKey = JSON.stringify([workspaceSlug, projectId, fullName, graduationYear, loginEmail]);
+  const canSearch = canLookup && formState.status === "active" && (canSearchByName || Boolean(loginEmail));
+  const searchActive = modalOpen && !editingPlayer && !existingEmailPlayer && canSearch && matchSearch === searchKey;
   const {
     data: matches,
     error: matchError,
     isValidating: searching,
     mutate: searchAgain,
   } = useSWR(
-    searchActive && !linkedPlayer
+    searchActive
       ? (["roster-account-matches", workspaceSlug, projectId, fullName, graduationYear, loginEmail] as const)
       : null,
     ([, slug, programId, name, year, accountEmail]) =>
       rosterService.findReturningAccounts(slug, programId, name, year, true, accountEmail),
     { revalidateOnFocus: false, shouldRetryOnError: false }
   );
-  const isSearching = searchActive && !linkedPlayer && (searching || (!matches && !matchError));
-  const candidates = searchActive && !linkedPlayer && !isSearching && !matchError ? matches?.results : undefined;
+  const isSearching = searchActive && (searching || (!matches && !matchError));
+  const candidates = searchActive && !isSearching && !matchError ? matches?.results : undefined;
   const confirmed = candidates?.find(({ id }) => id === selectedAccount);
   const emailConflicts = Boolean(
     confirmed && formState.email.trim() && formState.email.trim().toLowerCase() !== confirmed.email.toLowerCase()
@@ -205,7 +209,7 @@ export const AddPlayerModal = observer(({ isOpen, onClose, onViewPlayer }: AddPl
     !validName ||
     Boolean(jerseyConflict) ||
     Boolean(duplicatePlayers.length) ||
-    Boolean(linkedPlayer) ||
+    Boolean(existingEmailPlayer) ||
     matchBlocked;
   const submit = async () => {
     if (isSubmitting || cannotSubmit) return;
@@ -452,7 +456,7 @@ export const AddPlayerModal = observer(({ isOpen, onClose, onViewPlayer }: AddPl
                 </p>
               ) : (
                 <>
-                  {!linkedPlayer && (!candidates?.length || (saveError && confirmed)) && (
+                  {!existingEmailPlayer && (!candidates?.length || (saveError && confirmed)) && (
                     <div className="flex flex-wrap items-center gap-3">
                       <Button
                         type="button"
@@ -493,12 +497,34 @@ export const AddPlayerModal = observer(({ isOpen, onClose, onViewPlayer }: AddPl
                       Account lookup failed. Try again.
                     </p>
                   )}
-                  {linkedPlayer && (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p role="status" className="min-w-0 break-words text-xs text-custom-text-200">
-                        This account is already linked to {linkedPlayer.player_name} on this roster.
-                      </p>
-                      {viewPlayerButton(linkedPlayer.id, "View linked player")}
+                  {existingEmailPlayer && (
+                    <div className="flex flex-col gap-3 rounded-md border border-custom-border-200 bg-custom-background-100 p-3 sm:flex-row sm:items-center">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <div className="shrink-0">
+                          <Avatar
+                            size={40}
+                            name={existingEmailPlayer.player_name}
+                            src={getFileURL(existingEmailPlayer.account_avatar_url ?? "")}
+                            showTooltip={false}
+                          />
+                        </div>
+                        <div className="min-w-0 space-y-0.5 break-words">
+                          <p className="text-sm font-semibold text-custom-text-100">
+                            {existingEmailPlayer.player_name}
+                          </p>
+                          <p className="text-xs text-custom-text-300">
+                            {matchesLinkedAccount ? existingEmailPlayer.account_email : existingEmailPlayer.email}
+                          </p>
+                          <p role="status" className="text-xs text-custom-text-200">
+                            {matchesLinkedAccount
+                              ? "This account is already linked to this roster."
+                              : "This email is already used by a player on this roster."}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="shrink-0 self-start sm:self-center">
+                        {viewPlayerButton(existingEmailPlayer.id, `View player ${existingEmailPlayer.player_name}`)}
+                      </div>
                     </div>
                   )}
                   {candidates?.length ? (
