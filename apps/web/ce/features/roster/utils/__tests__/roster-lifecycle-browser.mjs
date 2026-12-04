@@ -305,10 +305,10 @@ try {
   }
   await teamLink.click();
   const joinDialog = layout.getByRole("dialog");
-  await joinDialog.getByRole("heading", { name: "Invite players", exact: true }).waitFor();
-  const openRegistration = joinDialog.getByRole("button", { name: "Open registration", exact: true });
-  const replaceInvite = joinDialog.getByRole("button", { name: "Replace invite", exact: true });
-  await openRegistration.click();
+  await joinDialog.getByRole("heading", { name: "Team join code", exact: true }).waitFor();
+  const generateQR = joinDialog.getByRole("button", { name: "Generate QR", exact: true });
+  const replaceInvite = joinDialog.getByRole("button", { name: "Replace QR", exact: true });
+  await generateQR.click();
   await replaceInvite.waitFor();
   await joinDialog.getByRole("button", { name: "Done", exact: true }).click();
   await joinDialog.waitFor({ state: "hidden" });
@@ -325,7 +325,7 @@ try {
   assert.ok(qrBounds.width >= 156);
   assert.ok(qrBounds.x >= 0 && qrBounds.x + qrBounds.width <= 320);
   assert.equal(await qr.locator("xpath=..").getAttribute("data-support-private"), "true");
-  const teamCodeLabel = joinDialog.getByText("Team code", { exact: true });
+  const teamCodeLabel = joinDialog.getByText("Short code", { exact: true });
   await teamCodeLabel.waitFor({ timeout: 2000 });
   const teamCode = teamCodeLabel.locator("xpath=..").locator("code");
   assert.equal(await teamCode.innerText(), "KT47-JF6P");
@@ -343,21 +343,25 @@ try {
   );
   const qrPath = await qr.locator("path").last().getAttribute("d");
   await replaceInvite.click();
+  const replaceConfirmation = layout.getByRole("dialog", { name: "Replace this QR?", exact: true });
+  await replaceConfirmation.getByRole("button", { name: "Replace QR", exact: true }).click();
   await layout.waitForFunction(() => document.getElementById("roster-registration-link")?.value.endsWith("fixture-2"));
   assert.notEqual(await qr.locator("path").last().getAttribute("d"), qrPath);
   assert.equal(await teamCode.innerText(), "XZ79-WM5D");
   await copyTeamCode.waitFor();
   await joinDialog.getByRole("button", { name: "Close registration", exact: true }).click();
-  await openRegistration.waitFor();
+  const closeConfirmation = layout.getByRole("dialog", { name: "Close registration?", exact: true });
+  await closeConfirmation.getByRole("button", { name: "Close registration", exact: true }).click();
+  await generateQR.waitFor();
   await qr.waitFor({ state: "hidden" });
   await layout.evaluate(() => {
     window.qrLifetime = 2000;
   });
-  await openRegistration.click();
+  await generateQR.click();
   await qr.waitFor();
   await qr.waitFor({ state: "hidden", timeout: 5000 });
-  await openRegistration.waitFor();
-  await joinDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await generateQR.waitFor();
+  await joinDialog.getByRole("button", { name: "Done", exact: true }).click();
   await joinDialog.waitFor({ state: "hidden" });
   await layout.close();
   const page = await browser.newPage();
@@ -624,9 +628,9 @@ try {
     ["decline", "claim"],
   ]);
   await page.getByRole("button", { name: "Add delivery fixture", exact: true }).click();
-  await row("Mail Athlete").getByText("Email failed", { exact: true }).waitFor();
   await row("Mail Athlete").getByRole("button", { name: "Mail Athlete", exact: true }).click();
   const details = page.getByRole("complementary", { name: "Mail Athlete" });
+  await details.getByText("Email failed", { exact: true }).waitFor();
   await details.getByText(/share the team join link/).waitFor();
   await details.getByRole("button", { name: "Resend invitation", exact: true }).click();
   await details.getByText("Email queued", { exact: true }).waitFor();
