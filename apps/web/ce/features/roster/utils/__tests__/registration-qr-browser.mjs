@@ -33,6 +33,7 @@ await writeFile(
   `
 export { Input } from ${JSON.stringify(path.join(repo, "packages/ui/src/form-fields/input.tsx"))};
 export { Button } from ${JSON.stringify(path.join(repo, "packages/ui/src/button/button.tsx"))};
+export { AlertModalCore } from ${JSON.stringify(path.join(repo, "packages/ui/src/modals/alert-modal.tsx"))};
 export { ModalCore } from ${JSON.stringify(path.join(repo, "packages/ui/src/modals/modal-core.tsx"))};
 export { EModalWidth } from ${JSON.stringify(path.join(repo, "packages/ui/src/modals/constants.ts"))};
 `
@@ -62,7 +63,7 @@ import { RegistrationQRModal } from ${JSON.stringify(path.join(web, "ce/features
 import { RosterApprovalButton } from ${JSON.stringify(path.join(web, "ce/features/roster/components/roster-approval-button.tsx"))};
 import { RosterContext } from ${JSON.stringify(context)};
 function Fixture() { const [open,setOpen]=useState(true); const [pending,setPending]=useState(true); const [coach,setCoach]=useState(true); return <>
-<button onClick={()=>setOpen(true)}>Invite players</button>
+<button onClick={()=>setOpen(true)}>Team join link</button>
 <button onClick={()=>{setCoach(false);setPending(true);}}>View as athlete</button>
 <RosterContext.Provider value={{workspaceSlug:'fixture-school',projectId:'fixture-program',canManage:coach,refetchRoster:async()=>setPending(false)}}>
   <span data-testid="approval">{pending?'Waiting for approval':'Linked'}</span>
@@ -152,12 +153,26 @@ try {
   const origin = "http://127.0.0.1:" + server.address().port;
   await browser.contexts()[0].grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await page.goto(origin);
-  await page.getByRole("button", { name: "Open registration", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Team join code", exact: true });
+  const generateQR = dialog.getByRole("button", { name: "Generate QR", exact: true });
+  const done = dialog.getByRole("button", { name: "Done", exact: true });
+  const teamJoinLink = page.getByRole("button", { name: "Team join link", exact: true });
+  await generateQR.waitFor();
+  const [generateBounds, doneBounds] = await Promise.all([generateQR.boundingBox(), done.boundingBox()]);
+  assert.ok(generateBounds && doneBounds && generateBounds.x + generateBounds.width < doneBounds.x);
+  await done.click();
+  await dialog.waitFor({ state: "hidden" });
+  await teamJoinLink.click();
+  await generateQR.click();
   await page.getByRole("button", { name: "Close registration", exact: true }).waitFor();
   await page.getByText("Registration open", { exact: true }).waitFor();
   const qr = page.getByRole("img", { name: "Scan team registration QR", exact: true });
   assert.equal(await qr.count(), 1);
   await page.getByText("KT47-JF6P", { exact: true }).waitFor();
+  await dialog.getByText("Short code", { exact: true }).waitFor();
+  await dialog.getByText(/remaining$/).waitFor();
+  const [qrBounds, linkBounds] = await Promise.all([qr.boundingBox(), dialog.getByLabel("Join link").boundingBox()]);
+  assert.ok(qrBounds && linkBounds && qrBounds.x + qrBounds.width < linkBounds.x);
   await page.getByRole("button", { name: "Copy code", exact: true }).click();
   await page.getByRole("button", { name: "Code copied", exact: true }).waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "KT47-JF6P");
@@ -176,15 +191,33 @@ try {
       mask: [privateFields],
       maskColor: "#101820",
     });
-  await page.getByRole("button", { name: "Enlarge QR", exact: true }).click();
-  assert.equal(await qr.getAttribute("width"), "288");
-  await page.getByRole("button", { name: "Shrink QR", exact: true }).click();
-  assert.equal(await qr.getAttribute("width"), "180");
+  await dialog.getByRole("button", { name: "Show full screen", exact: true }).click();
+  const expandedDialog = page.getByRole("dialog", { name: "Invite players", exact: true });
+  await expandedDialog.getByText("Scan to join", { exact: true }).waitFor();
+  const expandedQR = await qr.boundingBox();
+  const expandedLink = await expandedDialog.getByLabel("Join link").boundingBox();
+  assert.ok(expandedQR && expandedLink && expandedQR.width === 288);
+  assert.ok(expandedQR.y + expandedQR.height < expandedLink.y);
+  await expandedDialog.getByText("Team code", { exact: true }).waitFor();
+  await expandedDialog.getByRole("button", { name: "Replace invite", exact: true }).waitFor();
+  await expandedDialog.getByRole("button", { name: "Close registration", exact: true }).waitFor();
+  await expandedDialog.getByRole("button", { name: "Copy code", exact: true }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "KT47-JF6P");
+  const inviteLink = await expandedDialog.getByLabel("Join link").inputValue();
+  await expandedDialog.getByRole("button", { name: "Replace invite", exact: true }).click();
+  const replaceConfirmation = page.getByRole("dialog", { name: "Replace this QR?", exact: true });
+  await replaceConfirmation.getByText("KT47-JF6P", { exact: true }).waitFor();
+  await replaceConfirmation.getByRole("button", { name: "Cancel", exact: true }).click();
+  await replaceConfirmation.waitFor({ state: "hidden" });
+  assert.equal(await expandedDialog.getByLabel("Join link").inputValue(), inviteLink);
   await page.setViewportSize({ width: 320, height: 720 });
-  const dialog = page.getByRole("dialog", { name: "Invite players", exact: true });
+  const narrowQR = await qr.boundingBox();
+  assert.ok(narrowQR && narrowQR.x >= 0 && narrowQR.x + narrowQR.width <= 320);
+  await expandedDialog.getByRole("button", { name: "Shrink QR", exact: true }).click();
+  assert.equal(await qr.getAttribute("width"), "180");
   const shareControls = [
     qr,
-    dialog.getByRole("button", { name: "Copy code", exact: true }),
+    dialog.getByRole("button", { name: "Code copied", exact: true }),
     dialog.getByLabel("Join link"),
   ];
   for (const control of shareControls) {
@@ -192,13 +225,21 @@ try {
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320);
   }
   await page.getByRole("button", { name: "Close invite window", exact: true }).click();
-  await page.getByRole("button", { name: "Invite players", exact: true }).click();
+  await teamJoinLink.click();
   await page.getByRole("button", { name: "Close registration", exact: true }).waitFor();
   await page.clock.fastForward(604801000);
   await page.getByText("The team invite expired.", { exact: true }).waitFor();
   assert.equal(await qr.count(), 0);
-  await page.getByRole("button", { name: "Open registration", exact: true }).click();
-  await page.getByRole("button", { name: "Close registration", exact: true }).click();
+  await generateQR.click();
+  const closeRegistration = dialog.getByRole("button", { name: "Close registration", exact: true });
+  const closeConfirmation = page.getByRole("dialog", { name: "Close registration?", exact: true });
+  await closeRegistration.click();
+  await closeConfirmation.getByText(/Requests already sent stay in Join requests/).waitFor();
+  await page.keyboard.press("Escape");
+  await closeConfirmation.waitFor({ state: "hidden" });
+  await qr.waitFor();
+  await closeRegistration.click();
+  await closeConfirmation.getByRole("button", { name: "Close registration", exact: true }).click();
   await page.getByText("Registration is closed.", { exact: false }).waitFor();
   await page.getByRole("button", { name: "Close invite window", exact: true }).click();
   await page.getByRole("button", { name: "Approve Alex", exact: true }).click();

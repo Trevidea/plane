@@ -11,10 +11,10 @@ Routes import this feature through `@/plane-web/features/roster`, which keeps th
 
 ## Athlete QR signup
 
-**Team join link** opens the **Invite players** dialog, including on an empty
+**Team join link** opens the **Team join code** dialog, including on an empty
 roster. It requires active workspace and program roster-management
-permissions. **Open registration** creates a QR, team code and join link.
-**Replace invite** and **Close registration** invalidate the current invite.
+permissions. **Generate QR** creates a QR, team code and join link.
+**Replace QR** and **Close registration** invalidate the current invite.
 Closing the dialog leaves registration open until expiry.
 
 The Player App's **Join a team** action previews school/program and supports

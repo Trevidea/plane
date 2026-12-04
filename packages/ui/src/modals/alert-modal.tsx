@@ -1,3 +1,4 @@
+import { Dialog } from "@headlessui/react";
 import { AlertTriangle, Info, LucideIcon } from "lucide-react";
 import React from "react";
 // components
@@ -78,8 +79,10 @@ export const AlertModalCore: React.FC<Props> = (props) => {
           </span>
         )}
         <div className="text-center sm:text-left">
-          <h3 className="text-lg font-medium">{title}</h3>
-          <p className="mt-1 text-sm text-custom-text-200">{content}</p>
+          <Dialog.Title as="h3" className="text-lg font-medium">
+            {title}
+          </Dialog.Title>
+          <Dialog.Description className="mt-1 text-sm text-custom-text-200">{content}</Dialog.Description>
         </div>
       </div>
       <div className="px-5 py-4 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t-[0.5px] border-custom-border-200">
