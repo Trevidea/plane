@@ -22,6 +22,7 @@ from plane.db.models import FileAsset
 from plane.settings.storage import S3Storage
 from plane.utils.exception_logger import log_exception
 from plane.utils.media_library import (
+    COACHING_CARD_CLIP_PACKAGE_PREFIX,
     _now_iso,
     create_manifest,
     ensure_project_library,
@@ -30,6 +31,7 @@ from plane.utils.media_library import (
     get_document_icon_source,
     get_document_thumbnail_hint,
     hydrate_artifacts_with_meta,
+    list_project_library_packages,
     manifest_path,
     media_library_root,
     manifest_write_lock,
@@ -230,6 +232,11 @@ class MediaPackageCreateAPIEndpoint(BaseAPIView):
         validate_segment(project_id_str, "projectId")
         validate_segment(package_id, "packageId")
 
+        if package_id.startswith(COACHING_CARD_CLIP_PACKAGE_PREFIX):
+            return Response(
+                {"error": "Package ID is reserved for coaching card uploads."}, status=status.HTTP_400_BAD_REQUEST
+            )
+
         root = package_root(project_id_str, package_id)
         manifest_file = manifest_path(project_id_str, package_id)
 
@@ -259,9 +266,9 @@ class MediaLibraryInitAPIEndpoint(BaseAPIView):
         validate_segment(project_id_str, "projectId")
         packages_root = ensure_project_library(project_id_str)
 
-        package_dirs = [path for path in packages_root.iterdir() if path.is_dir()]
+        package_dirs = list_project_library_packages(packages_root)
         if package_dirs:
-            for package_dir in sorted(package_dirs, key=lambda path: path.name):
+            for package_dir in package_dirs:
                 manifest_file = package_dir / "manifest.json"
                 if manifest_file.exists():
                     try:
@@ -332,7 +339,9 @@ class MediaManifestDetailAPIEndpoint(BaseAPIView):
         if meta is not None and not isinstance(meta, dict):
             return Response({"error": "meta must be an object."}, status=status.HTTP_400_BAD_REQUEST)
         if artifact_fields is not None and not artifact_id:
-            return Response({"error": "artifact_id is required for artifact updates."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {"error": "artifact_id is required for artifact updates."}, status=status.HTTP_400_BAD_REQUEST
+            )
         if artifact_fields is not None and not isinstance(artifact_fields, dict):
             return Response({"error": "artifact fields must be an object."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -603,7 +612,6 @@ class MediaArtifactsListAPIEndpoint(BaseAPIView):
             primary_updated_at = updated_at
             artifacts_root = package_root(project_id_str, package_id) / "artifacts"
             attachment_root = package_root(project_id_str, package_id) / "attachment"
-            is_video_upload = format_value in _VIDEO_FORMATS or extension in _VIDEO_FORMATS
             # Keep uploaded videos in their original format; do not auto-transcode to HLS on upload.
             should_transcode = False
             if should_transcode:
@@ -616,7 +624,8 @@ class MediaArtifactsListAPIEndpoint(BaseAPIView):
                 artifact_file_name = "index.m3u8"
                 file_path = artifact_dir / artifact_file_name
                 relative_path = (
-                    f"projects/{project_id_str}/packages/{package_id}/artifacts/{primary_artifact_name}/{artifact_file_name}"
+                    f"projects/{project_id_str}/packages/{package_id}/artifacts/"
+                    f"{primary_artifact_name}/{artifact_file_name}"
                 )
                 thumbnail_name = f"{primary_artifact_name}-thumbnail"
                 thumbnail_path = artifact_dir / "thumbnail.webp"
@@ -628,9 +637,7 @@ class MediaArtifactsListAPIEndpoint(BaseAPIView):
             else:
                 artifact_file_name = f"{artifact_name}.{extension}"
                 file_path = artifacts_root / artifact_file_name
-                relative_path = (
-                    f"projects/{project_id_str}/packages/{package_id}/artifacts/{artifact_file_name}"
-                )
+                relative_path = f"projects/{project_id_str}/packages/{package_id}/artifacts/{artifact_file_name}"
                 if format_value in _VIDEO_FORMATS and format_value != "m3u8":
                     video_thumbnail_name = f"{primary_artifact_name}-thumbnail"
                     video_thumbnail_file_name = f"{primary_artifact_name}-thumbnail.webp"
@@ -764,11 +771,7 @@ class MediaArtifactsListAPIEndpoint(BaseAPIView):
                 manifest = read_manifest(manifest_file)
                 artifacts = manifest.get("artifacts") or []
                 existing_artifact = next(
-                    (
-                        item
-                        for item in artifacts
-                        if isinstance(item, dict) and item.get("name") == artifact_name
-                    ),
+                    (item for item in artifacts if isinstance(item, dict) and item.get("name") == artifact_name),
                     None,
                 )
                 if not existing_artifact:
@@ -951,7 +954,9 @@ class MediaArtifactsListAPIEndpoint(BaseAPIView):
                     except OSError:
                         pass
                     if not use_existing:
-                        if not (image_thumbnail_path and generate_thumbnail(file_path, image_thumbnail_path, seek=None)):
+                        if not (
+                            image_thumbnail_path and generate_thumbnail(file_path, image_thumbnail_path, seek=None)
+                        ):
                             thumbnail_relative_path = None
                     if thumbnail_relative_path:
                         thumbnail_entry = {
@@ -1074,10 +1079,7 @@ class MediaArtifactsListAPIEndpoint(BaseAPIView):
 
                     if resolved_path and resolved_path.exists():
                         try:
-                            if (
-                                resolved_path.suffix.lower() == ".webp"
-                                and resolved_path.stat().st_size <= max_bytes
-                            ):
+                            if resolved_path.suffix.lower() == ".webp" and resolved_path.stat().st_size <= max_bytes:
                                 thumbnail_relative_path = raw_path
                                 created_thumbnail = True
                         except OSError:

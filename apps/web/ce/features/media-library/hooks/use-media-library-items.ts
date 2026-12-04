@@ -3,8 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "@/hooks/store/use-workspace";
 import { useUserReadOnly } from "@/hooks/use-user-readonly";
-
-
 import type { TMediaArtifactsPaginatedResponse, TMediaTranscodeJobResponse } from "@/services/media-library.service";
 import { MediaLibraryService } from "@/services/media-library.service";
 import type { TMediaTranscodeJobTrackerInput } from "../store/media-library-context";
@@ -132,6 +130,7 @@ export const useMediaLibraryItems = (
 ) => {
   const [items, setItems] = useState<TMediaItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [hasError, setHasError] = useState(false);
   const [pagination, setPagination] = useState<TMediaLibraryPagination | null>(null);
   const mediaLibraryService = useMemo(() => new MediaLibraryService(), []);
   const { currentWorkspace } = useWorkspace();
@@ -172,6 +171,7 @@ export const useMediaLibraryItems = (
     let isMounted = true;
     const abortController = new AbortController();
     setIsLoading(true);
+    setHasError(false);
     setPagination(null);
 
     const load = async () => {
@@ -288,9 +288,10 @@ export const useMediaLibraryItems = (
           }
         }
       } catch (error) {
-        if (abortController.signal.aborted || isRequestCanceled(error)) return;
-        if (isMounted) setItems([]);
-        if (isMounted) setPagination(null);
+        if (!isMounted || abortController.signal.aborted || isRequestCanceled(error)) return;
+        setItems([]);
+        setPagination(null);
+        setHasError(true);
       } finally {
         if (isMounted && !abortController.signal.aborted) setIsLoading(false);
       }
@@ -322,5 +323,5 @@ export const useMediaLibraryItems = (
     options?.groupBatches,
   ]);
 
-  return { items, isLoading, pagination };
+  return { items, isLoading, pagination, hasError };
 };

@@ -3,6 +3,7 @@ import pytest
 from plane.utils.media_library import (
     get_document_icon_source,
     get_document_thumbnail_hint,
+    list_project_library_packages,
     manifest_path,
     read_manifest,
     strip_inline_image_annotation_content,
@@ -10,6 +11,17 @@ from plane.utils.media_library import (
 )
 
 PNG_DATA_URL = "data:image/png;base64,aGVsbG8="
+
+
+@pytest.mark.unit
+def test_project_library_ignores_coaching_card_upload_packages(tmp_path):
+    (tmp_path / "coaching-card-d7a6274f-eee3-4c9a-ab30-d75e265343ed").mkdir()
+    assert list_project_library_packages(tmp_path) == []
+
+    (tmp_path / "package-b").mkdir()
+    (tmp_path / "package-a").mkdir()
+    (tmp_path / "unrelated-file").touch()
+    assert list_project_library_packages(tmp_path) == [tmp_path / "package-a", tmp_path / "package-b"]
 
 
 @pytest.mark.unit

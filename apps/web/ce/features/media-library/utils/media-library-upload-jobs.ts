@@ -50,6 +50,7 @@ export type TMediaLibraryUploadJob = {
   abortController?: AbortController;
   retryCount?: number;
   meta: Record<string, unknown>;
+  coachingCardId?: string;
   workItemId?: string | null;
   batchId?: string | null;
   batchName?: string | null;
@@ -64,6 +65,7 @@ export type TMediaLibraryUploadBatchInput = {
   projectId: string;
   files: File[];
   meta: Record<string, unknown>;
+  coachingCardId?: string;
   workItemId?: string | null;
   batchName?: string | null;
 };
@@ -258,6 +260,7 @@ export const buildMediaLibraryUploadJobs = ({
   projectId,
   files,
   meta,
+  coachingCardId,
   workItemId,
   batchName,
 }: TMediaLibraryUploadBatchInput): TMediaLibraryUploadJob[] => {
@@ -286,6 +289,7 @@ export const buildMediaLibraryUploadJobs = ({
       uploadId,
       retryCount: 0,
       meta: jobMeta,
+      coachingCardId,
       workItemId,
       batchId: uploadBatchId,
       batchName: uploadBatchId ? normalizedBatchName : null,

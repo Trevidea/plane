@@ -18,6 +18,7 @@ const CustomSelect = (props: ICustomSelectProps) => {
     buttonClassName = "",
     placement,
     children,
+    closeOnSelect = false,
     className = "",
     customButton,
     disabled = false,
@@ -60,7 +61,10 @@ const CustomSelect = (props: ICustomSelectProps) => {
       ref={dropdownRef}
       tabIndex={tabIndex}
       value={value}
-      onChange={onChange}
+      onChange={(nextValue) => {
+        if (closeOnSelect) closeDropdown();
+        onChange(nextValue);
+      }}
       className={cn("relative flex-shrink-0 text-left", className)}
       onKeyDown={handleKeyDown}
       disabled={disabled}

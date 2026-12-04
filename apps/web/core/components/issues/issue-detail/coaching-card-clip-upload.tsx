@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { UploadCloud } from "lucide-react";
+import { Button } from "@plane/ui";
+import { useInstance } from "@/hooks/store/use-instance";
+import { useProject } from "@/hooks/store/use-project";
 import { MediaLibraryUploadJobRow } from "ce/features/media-library/components/media-library-upload-status";
 import {
   MediaLibraryProvider,
@@ -14,21 +18,18 @@ import {
   isActiveUploadStatus,
   readMediaLibraryFileSizeLimit,
 } from "ce/features/media-library/utils/media-library-upload-jobs";
-import { UploadCloud } from "lucide-react";
-import { Button } from "@plane/ui";
-import { useInstance } from "@/hooks/store/use-instance";
-import { useProject } from "@/hooks/store/use-project";
 import type { CoachingCardDetailClip } from "./coaching-card-clips-model";
 
 type Props = {
   workspaceSlug: string;
   projectId: string;
+  cardId: string;
   disabled: boolean;
   onSelect: (source: Partial<CoachingCardDetailClip>) => void;
   onPendingChange: (pending: boolean) => void;
 };
 
-const ClipUpload = ({ workspaceSlug, projectId, disabled, onSelect, onPendingChange }: Props) => {
+const ClipUpload = ({ workspaceSlug, projectId, cardId, disabled, onSelect, onPendingChange }: Props) => {
   const { config } = useInstance();
   const { getProjectById } = useProject();
   const { enqueueUploadBatch, uploadJobs } = useMediaLibrary();
@@ -76,6 +77,8 @@ const ClipUpload = ({ workspaceSlug, projectId, disabled, onSelect, onPendingCha
     const [queued] = enqueueUploadBatch({
       workspaceSlug,
       projectId,
+      coachingCardId: cardId,
+      workItemId: cardId,
       files: [file],
       meta: { source: "web", ...getProgramUploadMetadata(getProjectById(projectId)) },
     });
@@ -110,7 +113,7 @@ const ClipUpload = ({ workspaceSlug, projectId, disabled, onSelect, onPendingCha
         Upload new video
       </Button>
       <p className="text-xs text-custom-text-300">
-        MP4 or MOV · Up to {formatFileSize(maxFileSize)}. Saved to this program’s media library.
+        MP4 or MOV · Up to {formatFileSize(maxFileSize)}. Uploaded for this coaching card.
       </p>
       {job && <MediaLibraryUploadJobRow job={job} />}
       {job?.status === "processing" && (

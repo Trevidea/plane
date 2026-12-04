@@ -26,7 +26,13 @@ from plane.utils.coaching_card_clips import CLIP_TYPES, mutate_card_clips
 from plane.utils.coaching_card_media import build_uploaded_video_card_source, choose_card_context_value
 from plane.utils.player_card_annotations import player_card_annotations
 from plane.utils.coaching_card_stages import assigned_stage_id, can_edit_card_recipients
-from plane.utils.media_library import manifest_path, read_manifest, resolve_artifact_metadata, validate_segment
+from plane.utils.media_library import (
+    COACHING_CARD_CLIP_PACKAGE_PREFIX,
+    manifest_path,
+    read_manifest,
+    resolve_artifact_metadata,
+    validate_segment,
+)
 from plane.utils.coaching_card_lifecycle import (
     advance_card_after_review,
     ensure_project_card_states,
@@ -789,6 +795,11 @@ class CoachingCardClipsEndpoint(BaseAPIView):
                     raise serializers.ValidationError({"player_ids": "Players must belong to this program."})
                 values["player_ids"] = [str(value) for value in ids]
             if values.get("source_media"):
+                package_id = values["source_media"]["package_id"]
+                if package_id.startswith(COACHING_CARD_CLIP_PACKAGE_PREFIX) and package_id != (
+                    f"{COACHING_CARD_CLIP_PACKAGE_PREFIX}{card.id}"
+                ):
+                    raise serializers.ValidationError({"source_media": "Choose a video uploaded to this card."})
                 source = _resolve_media_source(card.project, slug, values["source_media"])
                 clip = source["playlists"][0]["clips"][0]
                 values["source_name"] = values.get("source_name") or source["source_media"]["title"]
