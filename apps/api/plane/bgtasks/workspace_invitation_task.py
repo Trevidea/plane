@@ -8,17 +8,47 @@ from urllib.parse import urlencode
 from celery import shared_task
 
 # Django imports
-from django.core.mail import EmailMultiAlternatives, get_connection
+from django.core.cache import cache
+from django.core.mail import EmailMessage, EmailMultiAlternatives, get_connection
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
+from django.utils import timezone
 
 # Module imports
-from plane.db.models import RosterPlayer, User, Workspace, WorkspaceMemberInvite
+from plane.db.models import (
+    ProjectMember,
+    ReturningPlayerInvitationDelivery,
+    RosterPlayer,
+    User,
+    Workspace,
+    WorkspaceMember,
+    WorkspaceMemberInvite,
+)
 from plane.license.utils.instance_value import get_email_configuration
 from plane.utils.exception_logger import log_exception
-from plane.utils.player_invitations import invitation_roster, player_invitation_url
+from plane.utils.player_invitations import invitation_roster, player_invitation_url, returning_player_invitation_url
 from plane.utils.player_invitation_email import attach_player_invitation_images
-from plane.utils.roster_invitation_delivery import State, change_state, claim_queued_invitation, log_delivery
+from plane.utils.roster_invitation_delivery import (
+    RETRY_DELAYS,
+    State,
+    change_state,
+    claim_queued_invitation,
+    log_delivery,
+)
+
+
+def _email_connection(*, timeout=None):
+    host, username, password, port, use_tls, use_ssl, from_email = get_email_configuration()
+    connection = get_connection(
+        host=host,
+        port=int(port),
+        username=username,
+        password=password,
+        use_tls=use_tls == "1",
+        use_ssl=use_ssl == "1",
+        **({"timeout": timeout} if timeout is not None else {}),
+    )
+    return connection, from_email
 
 
 def invitation_message(invitation, user, current_site="", *, roster=None):
@@ -64,16 +94,7 @@ def invitation_message(invitation, user, current_site="", *, roster=None):
         html = render_to_string("emails/invitations/workspace_invitation.html", context)
         body = strip_tags(html)
 
-    host, username, password, port, use_tls, use_ssl, from_email = get_email_configuration()
-    connection = get_connection(
-        host=host,
-        port=int(port),
-        username=username,
-        password=password,
-        use_tls=use_tls == "1",
-        use_ssl=use_ssl == "1",
-        **({"timeout": 10} if tracked else {}),
-    )
+    connection, from_email = _email_connection(timeout=10 if tracked else None)
     msg = EmailMultiAlternatives(subject=subject, body=body, from_email=from_email, to=[email], connection=connection)
     msg.attach_alternative(html, "text/html")
     if invitation.role == 1:
@@ -90,9 +111,7 @@ def workspace_invitation(email, workspace_id, token, current_site, inviter):
         )
         msg = invitation_message(invitation, user, current_site)
         # Player email bodies contain a live ticket and roster details.
-        WorkspaceMemberInvite.objects.filter(pk=invitation.pk).update(
-            message="" if invitation.role == 1 else msg.body
-        )
+        WorkspaceMemberInvite.objects.filter(pk=invitation.pk).update(message="" if invitation.role == 1 else msg.body)
         msg.send()
         logging.getLogger("plane.worker").info("Email sent successfully")
         return
@@ -101,6 +120,122 @@ def workspace_invitation(email, workspace_id, token, current_site, inviter):
     except Exception as e:
         log_exception(e)
         return
+
+
+@shared_task(soft_time_limit=45, time_limit=60, ignore_result=True)
+def roster_program_added_email(roster_player_id, expected_user_id):
+    """Notify a linked player about program access that has already been granted."""
+    logger = logging.getLogger("plane.worker")
+    try:
+        player = (
+            RosterPlayer.objects.select_related("project", "workspace", "user")
+            .filter(
+                pk=roster_player_id,
+                user_id=expected_user_id,
+                user__is_active=True,
+                user__is_bot=False,
+                user__email__isnull=False,
+                status="active",
+                account_link_held=False,
+                project__deleted_at__isnull=True,
+                project__archived_at__isnull=True,
+                workspace__deleted_at__isnull=True,
+            )
+            .first()
+        )
+        if not player or not player.user.email.strip():
+            return
+        if (
+            not WorkspaceMember.objects.filter(
+                workspace_id=player.workspace_id, member_id=expected_user_id, is_active=True
+            ).exists()
+            or not ProjectMember.objects.filter(
+                project_id=player.project_id, member_id=expected_user_id, is_active=True
+            ).exists()
+        ):
+            return
+
+        subject = " ".join(f"You've been added to {player.project.name}".splitlines())
+        body = (
+            f"Hi {player.player_name},\n\n"
+            f"You've been added to {player.project.name} in {player.workspace.name} as a player.\n\n"
+            "Open the Kanavio Player app and sign in with your existing account to see the program."
+        )
+        connection, from_email = _email_connection(timeout=10)
+        if EmailMessage(subject, body, from_email, [player.user.email], connection=connection).send() != 1:
+            logger.warning("Program addition email was not accepted")
+    except Exception:
+        logger.warning("Unable to send program addition email")
+
+
+@shared_task(soft_time_limit=45, time_limit=60, ignore_result=True)
+def roster_returning_player_invitation(roster_player_id, expected_user_id, attempt_id=None):
+    from plane.utils.roster_account_matching import returning_invitation_accounts
+
+    logger = logging.getLogger("plane.worker")
+    delivery = None
+    if attempt_id is not None:
+        delivery = ReturningPlayerInvitationDelivery.objects.filter(
+            roster_player_id=roster_player_id, account_id=expected_user_id, attempt_id=attempt_id
+        )
+        now = timezone.now()
+        if not delivery.filter(state=State.QUEUED, changed_at__gt=now - RETRY_DELAYS[State.QUEUED]).update(
+            state=State.SENDING, changed_at=now
+        ):
+            return
+
+    state = State.FAILED
+    try:
+        player = RosterPlayer.objects.select_related("project__workspace").filter(pk=roster_player_id).first()
+        if player is None:
+            return
+        account = returning_invitation_accounts(player).filter(pk=expected_user_id).first()
+        if account is None:
+            return
+        # Already-published jobs from before delivery tracking use the original retry window.
+        if delivery is None and not cache.add(f"returning-player-invite:{player.pk}:{account.pk}", True, timeout=60):
+            return
+
+        context = {
+            "player_name": player.player_name,
+            "program_name": player.project.name,
+            "workspace_name": player.project.workspace.name,
+            "email": account.email,
+            "sign_in_url": returning_player_invitation_url(player, account),
+        }
+        connection, from_email = _email_connection(timeout=10)
+        message = EmailMultiAlternatives(
+            subject=" ".join(f"{player.project.name}: Sign in to request access".splitlines()),
+            body=render_to_string("emails/invitations/returning_player_invitation.txt", context).strip(),
+            from_email=from_email,
+            to=[account.email],
+            connection=connection,
+        )
+        message.attach_alternative(
+            render_to_string("emails/invitations/returning_player_invitation.html", context), "text/html"
+        )
+        if (
+            delivery is not None
+            and not delivery.filter(
+                state=State.SENDING,
+                email__iexact=account.email,
+                roster_player__email__iexact=account.email,
+                roster_player__status__in=("active", "injured"),
+                roster_player__user__isnull=True,
+                roster_player__deleted_at__isnull=True,
+            ).exists()
+        ):
+            return
+        with message.connection:
+            state = State.UNCONFIRMED
+            state = State.ACCEPTED if message.send() == 1 else State.FAILED
+    except (SMTPRecipientsRefused, SMTPResponseException):
+        state = State.FAILED
+    except Exception:
+        logger.warning("Unable to confirm returning player invitation")
+    finally:
+        if delivery is not None:
+            delivery.filter(state=State.SENDING).update(state=state, changed_at=timezone.now())
 
 
 @shared_task(soft_time_limit=45, time_limit=60, ignore_result=True)

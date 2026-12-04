@@ -39,7 +39,6 @@ import {
   formatTimestamp,
   getRosterAccountStatus,
   getRosterDisplayEmail,
-  invitationDeliveryLabels,
   toDisplayStatus,
 } from "../utils/roster.utils";
 import { RegistrationQRModal } from "./registration-qr-modal";
@@ -153,7 +152,9 @@ export const RosterAccountStatusPill = ({ player }: { player: IRosterPlayer }) =
             : statusStyles.inactive
       )}
     >
-      {accountStatusLabels[status]}
+      {status === "invitation_pending" && player.invitation_delivery?.status === "accepted"
+        ? "Invitation sent"
+        : accountStatusLabels[status]}
     </span>
   );
 };
@@ -283,21 +284,7 @@ const ROSTER_COLUMNS: TRosterColumn[] = [
     icon: CircleDot,
     headerClassName: "min-w-32",
     cellClassName: "min-w-32",
-    render: (player) => (
-      <div className="flex flex-col items-start gap-1">
-        <RosterAccountStatusPill player={player} />
-        {player.invitation_delivery && (
-          <span
-            className={cn(
-              "text-xs",
-              player.invitation_delivery.status === "failed" ? "text-red-500" : "text-custom-text-300"
-            )}
-          >
-            {invitationDeliveryLabels[player.invitation_delivery.status]}
-          </span>
-        )}
-      </div>
-    ),
+    render: (player) => <RosterAccountStatusPill player={player} />,
   },
   {
     key: "status",

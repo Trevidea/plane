@@ -94,8 +94,14 @@ def registration_handoff(token):
         url = urlsplit(browser)
         local = url.scheme == "http" and url.hostname in {"localhost", "127.0.0.1", "::1"}
         if (
-            (url.scheme == "https" or local) and url.hostname and not url.username and not url.password
-            and url.path in ("", "/") and not url.query and not url.fragment and not any(c.isspace() for c in browser)
+            (url.scheme == "https" or local)
+            and url.hostname
+            and not url.username
+            and not url.password
+            and url.path in ("", "/")
+            and not url.query
+            and not url.fragment
+            and not any(c.isspace() for c in browser)
             and "\\" not in browser
         ):
             # A browser fragment keeps the credential out of the gateway access URL.
@@ -125,8 +131,13 @@ def _membership_revoked(membership, model, **scope):
 def _join_block_status(session, user, player, workspace_member, program_member):
     if player and player.status in ("removed", "inactive"):
         return player.status
-    if not user.is_active or user.is_bot or (
-        player and (player.status not in ("active", "injured") or workspace_member is None or program_member is None)
+    if (
+        not user.is_active
+        or user.is_bot
+        or (
+            player
+            and (player.status not in ("active", "injured") or workspace_member is None or program_member is None)
+        )
     ):
         return "unavailable"
     if _membership_revoked(workspace_member, WorkspaceMember, workspace=session.workspace, member=user) or (
@@ -152,7 +163,10 @@ def session_details(session, *, include_ticket=False, user=None, roster_offset=0
         elif player:
             details["enrollment_status"] = "member"
         elif PlayerRegistrationRequest.objects.filter(
-            project=session.project, user=user, approved_at__isnull=True, roster_player__deleted_at__isnull=True,
+            project=session.project,
+            user=user,
+            approved_at__isnull=True,
+            roster_player__deleted_at__isnull=True,
             roster_player__account_link_held=False,
         ).exists():
             details["enrollment_status"] = "pending"
@@ -161,11 +175,15 @@ def session_details(session, *, include_ticket=False, user=None, roster_offset=0
             claimed = PlayerRegistrationRequest.objects.filter(roster_player_id=OuterRef("pk"))
             candidates = (
                 RosterPlayer.objects.filter(
-                    project=session.project, workspace_id=session.workspace_id,
-                    user__isnull=True, status__in=["active", "injured"], account_link_held=False,
+                    project=session.project,
+                    workspace_id=session.workspace_id,
+                    user__isnull=True,
+                    status__in=["active", "injured"],
+                    account_link_held=False,
                 )
                 .filter(Q(email="") | Q(email__iexact=user.email))
-                .annotate(_claimed=Exists(claimed)).filter(_claimed=False)
+                .annotate(_claimed=Exists(claimed))
+                .filter(_claimed=False)
             )
             if RosterPlayer.objects.filter(project=session.project, email__iexact=user.email).exists():
                 # An account email already assigned to a roster identity cannot
@@ -176,10 +194,14 @@ def session_details(session, *, include_ticket=False, user=None, roster_offset=0
                     Q(player_name__icontains=roster_search) | Q(jersey_number__icontains=roster_search)
                 )
             details["roster_candidates"] = {
-                "total_count": candidates.count(), "limit": 50, "offset": roster_offset,
-                "results": list(candidates.order_by("player_name", "id").values(
-                    "id", "player_name", "jersey_number", "position", "class_year"
-                )[roster_offset:roster_offset + 50]),
+                "total_count": candidates.count(),
+                "limit": 50,
+                "offset": roster_offset,
+                "results": list(
+                    candidates.order_by("player_name", "id").values(
+                        "id", "player_name", "jersey_number", "position", "class_year"
+                    )[roster_offset : roster_offset + 50]
+                ),
             }
     if include_ticket:
         token = _ticket(session)
@@ -257,6 +279,24 @@ def registration_session(token):
         raise InvalidRegistrationToken() from None
 
 
+def submit_registration_request(player, user):
+    """Record a pending claim while the caller holds the workspace, program, and roster locks."""
+    previous = PlayerRegistrationRequest.all_objects.select_for_update().filter(roster_player=player).first()
+    if previous:
+        if previous.deleted_at is None or previous.approved_at:
+            raise InvalidRegistration()
+        previous.user = user
+        previous.deleted_at = None
+        previous.save(update_fields=["user", "deleted_at", "updated_at"])
+        submission_id = uuid4()
+    else:
+        registration = PlayerRegistrationRequest.objects.create(
+            project_id=player.project_id, user=user, roster_player=player
+        )
+        submission_id = registration.pk
+    notify_join_requested(player, user.pk, submission_id)
+
+
 @transaction.atomic
 def accept_registration(request, *, token, name, email, password, mode, roster_player_id="", account_only=False):
     from plane.authentication.provider.credentials.email import EmailProvider
@@ -325,7 +365,10 @@ def accept_registration(request, *, token, name, email, password, mode, roster_p
             raise InvalidRegistration()
         request._roster_registration_state = "linked"
     elif PlayerRegistrationRequest.objects.filter(
-        project=session.project, user=user, approved_at__isnull=True, roster_player__deleted_at__isnull=True,
+        project=session.project,
+        user=user,
+        approved_at__isnull=True,
+        roster_player__deleted_at__isnull=True,
         roster_player__account_link_held=False,
     ).exists():
         pending = PlayerRegistrationRequest.objects.get(
@@ -354,27 +397,15 @@ def accept_registration(request, *, token, name, email, password, mode, roster_p
         else:
             # The shared QR records a claim; it does not prove email ownership.
             if (
-                player.user_id or player.account_link_held or player.status not in ("active", "injured")
+                player.user_id
+                or player.account_link_held
+                or player.status not in ("active", "injured")
                 or (player.email and player.email.strip().lower() != email)
             ):
                 raise InvalidRegistration()
-            if (
-                RosterPlayer.objects.filter(project=session.project, email__iexact=email)
-                .exclude(pk=player.pk).exists()
-            ):
+            if RosterPlayer.objects.filter(project=session.project, email__iexact=email).exclude(pk=player.pk).exists():
                 raise InvalidRegistration()
-        previous = PlayerRegistrationRequest.all_objects.select_for_update().filter(roster_player=player).first()
-        if previous:
-            if previous.deleted_at is None or previous.approved_at:
-                raise InvalidRegistration()
-            previous.user = user
-            previous.deleted_at = None
-            previous.save(update_fields=["user", "deleted_at", "updated_at"])
-            submission_id = uuid4()
-        else:
-            registration = PlayerRegistrationRequest.objects.create(project=session.project, user=user, roster_player=player)
-            submission_id = registration.pk
-        notify_join_requested(player, user.pk, submission_id)
+        submit_registration_request(player, user)
         request._roster_registration_state = "pending"
     user_login(request, user, is_app=True)
     return user
@@ -416,10 +447,7 @@ def approve_registration(project, actor, player_id):
     if (
         (player.user_id is not None and player.user_id != user.pk)
         or player.status not in ("pending", "active", "injured")
-        or (
-            (player.email or "").strip().lower() != user.email.strip().lower()
-            and bool(player.email)
-        )
+        or ((player.email or "").strip().lower() != user.email.strip().lower() and bool(player.email))
     ):
         raise InvalidRegistration()
     workspace_member = WorkspaceMember.objects.filter(workspace=project.workspace, member=user).first()
@@ -483,6 +511,7 @@ def decline_registration(project, actor, player_id):
         # Only entries created by registration itself are pending. Coach-created
         # active identities, their jersey and historical references stay intact.
         from plane.utils.roster_lifecycle import remove_player
+
         remove_player(player, actor)
     return player
 
@@ -507,8 +536,12 @@ def manage_registration(project, user, action, *, expected=None):
             try:
                 with transaction.atomic():
                     session = PlayerRegistrationSession.objects.create(
-                        project=project, team_season=season, nonce=nonce, code_digest=digest,
-                        expires_at=timezone.now() + timedelta(seconds=LIFETIME), created_by=user,
+                        project=project,
+                        team_season=season,
+                        nonce=nonce,
+                        code_digest=digest,
+                        expires_at=timezone.now() + timedelta(seconds=LIFETIME),
+                        created_by=user,
                     )
                 break
             except IntegrityError:

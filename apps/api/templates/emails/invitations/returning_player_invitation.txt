@@ -1,0 +1,10 @@
+{% autoescape off %}Hi {{ player_name }},
+
+You've been added to the {{ program_name }} roster in {{ workspace_name }}.
+
+You already have a Kanavio Player account. Sign in as {{ email }} to request access. You can open the program after your coach approves.
+
+Sign in and request access
+{{ sign_in_url }}
+
+This link expires in 7 days. If you weren't expecting this invitation, you can ignore it.{% endautoescape %}

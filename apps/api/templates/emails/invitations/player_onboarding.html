@@ -10,20 +10,24 @@
   {% csrf_token %}<input type="hidden" name="token">
 </form>
 {% elif error %}<p role="alert">{{ error }}</p>
-{% elif completed %}<h2>Your account is ready</h2><p>Your join request has been sent. An admin or coach must approve access to each program. Open the player app and sign in with your invited email and password to check your requests.</p><a href="kanavioplayerapp://login">Open player app</a>
+{% elif completed %}
+{% if pending_program %}<h2>Waiting for coach approval</h2><p>Your request to join {{ pending_program }} has been sent. Once your coach approves it, the program will appear in Kanavio Player.</p>
+{% else %}<h2>Your account is ready</h2><p>Your join request has been sent. An admin or coach must approve access to each program. Open the player app and sign in with your invited email and password to check your requests.</p>{% endif %}
+<a href="kanavioplayerapp://login">Open player app</a>
 {% else %}
 <p>Hi {{ invitation.player_name }}, you are invited to {{ invitation.program_name }}.</p>
 <a href="{{ app_url }}">Open player app</a>
 <p><small>Requires the installed Kanavio Player app. You can also continue here in your browser.</small></p>
-<h2>{% if invitation.account_exists %}Sign in and accept{% else %}Create your account{% endif %}</h2>
-<p id="submission-error" role="alert" hidden></p>
+<h2>{% if invitation.link_existing_player %}Sign in to request access{% elif invitation.account_exists %}Sign in and accept{% else %}Create your account{% endif %}</h2>
+{% if invitation.link_existing_player %}<p>Your coach must approve your request before you can enter this program.</p>{% endif %}
+<p id="submission-error" role="alert" {% if not form_error %}hidden{% endif %}>{{ form_error }}</p>
 <form id="invitation-form" method="post" action="{% url 'player-invitation-accept' %}">{% csrf_token %}
 <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="browser" value="1">
 <input type="hidden" name="name" value="{{ invitation.player_name|truncatechars:150 }}">
 <label>Email<input type="email" value="{{ invitation.email }}" readonly autocomplete="username"></label>
 <label for="password">Password</label><span class="password-field"><input id="password" type="password" name="password" required maxlength="128" autocomplete="{% if invitation.account_exists %}current-password{% else %}new-password{% endif %}"><button type="button" class="password-toggle" aria-label="Show password" aria-controls="password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
 {% if not invitation.account_exists %}<label for="password-confirm">Confirm password</label><span class="password-field"><input id="password-confirm" type="password" name="password_confirm" required maxlength="128" autocomplete="new-password"><button type="button" class="password-toggle" aria-label="Show confirm password" aria-controls="password-confirm" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></span>{% endif %}
-<button type="submit" style="margin-top:24px">{% if invitation.account_exists %}Sign in and accept{% else %}Create account and accept{% endif %}</button>
+<button type="submit" style="margin-top:24px">{% if invitation.link_existing_player %}Sign in and request access{% elif invitation.account_exists %}Sign in and accept{% else %}Create account and accept{% endif %}</button>
 </form>{% endif %}</main>{% if script_nonce %}<script nonce="{{ script_nonce }}">
 var lookup = document.getElementById('invitation-lookup');
 if (lookup) {

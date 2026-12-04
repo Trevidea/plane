@@ -20,9 +20,16 @@ from rest_framework.response import Response
 from plane.app.permissions import ProjectEntityPermission, allow_permission, ROLE
 from plane.app.serializers import RosterPlayerImportSerializer, RosterPlayerSerializer
 from plane.app.serializers.roster import RosterImportPayloadSerializer
-from plane.db.models import PlayerRegistrationRequest, Project, RosterImportReceipt, RosterPlayer, Workspace, WorkspaceMember
+from plane.db.models import (
+    PlayerRegistrationRequest,
+    Project,
+    RosterImportReceipt,
+    RosterPlayer,
+    Workspace,
+    WorkspaceMember,
+)
 from plane.db.models.roster import RosterPlayerStatus
-from plane.utils.roster_invitation_delivery import queue_roster_invitation
+from plane.utils.roster_invitation_delivery import queue_returning_player_invitation, queue_roster_invitation
 from plane.utils.roster_membership import pending_player_invitations, roster_with_account_status
 from .base import BaseViewSet
 
@@ -160,7 +167,9 @@ class RosterPlayerViewSet(BaseViewSet):
             key = (" ".join(row["player_name"].split()), row["graduation_year"])
             if key not in matches:
                 candidates = returning_account_candidates(project, *key, previous_program_for=request.user)
-                found = list(candidates.order_by("email", "id").values("id", "email", "previous_program")[:MATCH_LIMIT + 1])
+                found = list(
+                    candidates.order_by("email", "id").values("id", "email", "previous_program")[: MATCH_LIMIT + 1]
+                )
                 matches[key] = {"results": found[:MATCH_LIMIT], "has_more": len(found) > MATCH_LIMIT}
             rows.append(matches[key])
         return Response({"rows": rows}, headers=headers)
@@ -179,7 +188,9 @@ class RosterPlayerViewSet(BaseViewSet):
                 raise PermissionDenied("Roster and workspace invitation permissions are required.")
             player = get_object_or_404(
                 RosterPlayer.objects.select_for_update().exclude(status="removed"),
-                pk=pk, project=project, workspace=workspace,
+                pk=pk,
+                project=project,
+                workspace=workspace,
             )
             if (
                 not player.email
@@ -188,10 +199,11 @@ class RosterPlayerViewSet(BaseViewSet):
                 or PlayerRegistrationRequest.objects.filter(roster_player=player, approved_at__isnull=True).exists()
             ):
                 return registration_conflict()
-            invitation = pending_player_invitations(workspace.pk, player.email).select_for_update().first()
-            if invitation is None:
-                return registration_conflict()
-            queue_roster_invitation(invitation, request.user.pk)
+            if not queue_returning_player_invitation(player):
+                invitation = pending_player_invitations(workspace.pk, player.email).select_for_update().first()
+                if invitation is None:
+                    return registration_conflict()
+                queue_roster_invitation(invitation, request.user.pk)
 
         player = get_object_or_404(self.get_queryset(), pk=pk)
         return Response(self.get_serializer(player).data, headers={"Cache-Control": "private, no-store"})
@@ -464,7 +476,9 @@ class RosterPlayerViewSet(BaseViewSet):
             if receipt:
                 if receipt.fingerprint != fingerprint:
                     return Response(
-                        {"detail": "This import was already completed with different rows."}, status=409, headers=headers
+                        {"detail": "This import was already completed with different rows."},
+                        status=409,
+                        headers=headers,
                     )
                 player_ids = receipt.player_ids
             else:

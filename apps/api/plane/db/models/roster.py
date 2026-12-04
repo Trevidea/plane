@@ -6,6 +6,7 @@ from django.db.models.functions import Cast
 
 # Module imports
 from .project import ProjectBaseModel
+from .workspace import RosterInvitationDelivery
 
 
 class RosterPlayerStatus(models.TextChoices):
@@ -69,6 +70,20 @@ class RosterPlayer(ProjectBaseModel):
             default=Value(2147483647),
             output_field=IntegerField(),
         )
+
+
+class ReturningPlayerInvitationDelivery(models.Model):
+    roster_player = models.OneToOneField(
+        RosterPlayer, on_delete=models.CASCADE, primary_key=True, related_name="returning_invitation_delivery"
+    )
+    account_id = models.UUIDField()
+    email = models.EmailField()
+    attempt_id = models.UUIDField()
+    state = models.CharField(max_length=16, choices=RosterInvitationDelivery.State.choices)
+    changed_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "returning_player_invitation_deliveries"
 
 
 class RosterEvent(ProjectBaseModel):
