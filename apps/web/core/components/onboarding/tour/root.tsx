@@ -41,7 +41,7 @@ const TOUR_STEPS: {
 }[] = [
   {
     key: "work-items",
-    title: "Plan with work items",
+    title: "Plan with cards",
     description:
       "The work item is the building block of the Plane. Most concepts in Plane are either associated with work items and their properties.",
     image: IssuesTour,
@@ -49,7 +49,7 @@ const TOUR_STEPS: {
   },
   {
     key: "cycles",
-    title: "Move with cycles",
+    title: "Move with phases",
     description:
       "Cycles help you and your team to progress faster, similar to the sprints commonly used in agile development.",
     image: CyclesTour,
@@ -58,8 +58,8 @@ const TOUR_STEPS: {
   },
   {
     key: "modules",
-    title: "Break into modules",
-    description: "Modules break your big thing into Programs or Features, to help you organize better.",
+    title: "Break into position groups",
+    description: "Position groups break your big thing into Programs or Features, to help you organize better.",
     image: ModulesTour,
     prevStep: "cycles",
     nextStep: "views",
@@ -76,7 +76,7 @@ const TOUR_STEPS: {
   {
     key: "pages",
     title: "Document with pages",
-    description: "Use Pages to quickly jot down work items when you're in a meeting or starting a day.",
+    description: "Use the playbook to capture notes, plan practices, and share plays with your team.",
     image: PagesTour,
     prevStep: "views",
   },
@@ -186,7 +186,7 @@ export const TourRoot: React.FC<Props> = observer((props) => {
                       toggleCreateProjectModal(true);
                     }}
                   >
-                    Create your first project
+                    Create your first program
                   </Button>
                 )}
               </div>

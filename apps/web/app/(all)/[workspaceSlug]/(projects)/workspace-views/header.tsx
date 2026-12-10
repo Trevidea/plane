@@ -24,6 +24,7 @@ import { WorkItemFiltersToggle } from "@/components/work-item-filters/filters-to
 import { DefaultWorkspaceViewQuickActions } from "@/components/workspace/views/default-view-quick-action";
 import { CreateUpdateWorkspaceViewModal } from "@/components/workspace/views/modal";
 import { WorkspaceViewQuickActions } from "@/components/workspace/views/quick-action";
+import { SHOW_CARD_SUBSCRIPTIONS } from "@/constants/kanavio-visibility";
 // hooks
 import { useGlobalView } from "@/hooks/store/use-global-view";
 import { useIssues } from "@/hooks/store/use-issues";
@@ -91,7 +92,9 @@ export const GlobalIssuesHeader = observer(() => {
 
   const defaultViewDetails = DEFAULT_GLOBAL_VIEWS_LIST.find((view) => view.key === globalViewId);
 
-  const defaultOptions = DEFAULT_GLOBAL_VIEWS_LIST.map((view) => ({
+  const defaultOptions = DEFAULT_GLOBAL_VIEWS_LIST.filter(
+    (view) => SHOW_CARD_SUBSCRIPTIONS || view.key !== "subscribed"
+  ).map((view) => ({
     value: view.key,
     query: view.key,
     content: <SwitcherLabel name={t(view.i18n_label)} LabelIcon={ViewsIcon} />,

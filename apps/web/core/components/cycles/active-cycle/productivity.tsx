@@ -9,6 +9,7 @@ import { Loader } from "@plane/ui";
 // components
 import ProgressChart from "@/components/core/sidebar/progress-chart";
 import { SimpleEmptyState } from "@/components/empty-state/simple-empty-state-root";
+import { SHOW_ESTIMATES } from "@/constants/kanavio-visibility";
 // constants
 import { useCycle } from "@/hooks/store/use-cycle";
 // plane web constants
@@ -28,7 +29,7 @@ export const ActiveCycleProductivity: FC<ActiveCycleProductivityProps> = observe
   // hooks
   const { getEstimateTypeByCycleId, setEstimateType } = useCycle();
   // derived values
-  const estimateType: TCycleEstimateType = (cycle && getEstimateTypeByCycleId(cycle.id)) || "issues";
+  const estimateType: TCycleEstimateType = SHOW_ESTIMATES && cycle ? getEstimateTypeByCycleId(cycle.id) : "issues";
   const resolvedPath = useResolvedAssetPath({ basePath: "/empty-state/active-cycle/chart" });
 
   const onChange = async (value: TCycleEstimateType) => {

@@ -15,21 +15,21 @@ export const INDIVIDUAL_WEBHOOK_OPTIONS: {
   {
     key: "cycle",
     label: "Cycles",
-    description: "Cycle created, updated, or deleted",
+    description: "Phase created, updated, or deleted",
   },
   {
     key: "issue",
-    label: "Work items",
-    description: "Work item created, updated, deleted, added to a cycle or module",
+    label: "Cards",
+    description: "Card created, updated, deleted, added to a phase or position group",
   },
   {
     key: "module",
     label: "Modules",
-    description: "Module created, updated, or deleted",
+    description: "Position group created, updated, or deleted",
   },
   {
     key: "issue_comment",
-    label: "Work item comments",
+    label: "Card comments",
     description: "Comment posted, updated, or deleted",
   },
 ];

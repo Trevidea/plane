@@ -1,8 +1,8 @@
 export default {
   aria_labels: {
     projects_sidebar: {
-      workspace_logo: "Workspace logo",
-      open_workspace_switcher: "Open workspace switcher",
+      workspace_logo: "Department logo",
+      open_workspace_switcher: "Open department switcher",
       open_user_menu: "Open user menu",
       open_command_palette: "Open command palette",
       open_extended_sidebar: "Open extended sidebar",

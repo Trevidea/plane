@@ -135,7 +135,7 @@ export const WorkspaceCreateStep: React.FC<Props> = observer(
     }
     return (
       <form className="flex flex-col gap-10" onSubmit={handleSubmit(handleCreateWorkspace)}>
-        <CommonOnboardingHeader title="Create your workspace" description="All your work — unified." />
+        <CommonOnboardingHeader title="Create your department" description="All your work — unified." />
 
         <div className="flex flex-col gap-8">
           <div className="flex flex-col gap-2">
@@ -171,7 +171,7 @@ export const WorkspaceCreateStep: React.FC<Props> = observer(
                         shouldValidate: true,
                       });
                     }}
-                    placeholder="Enter workspace name"
+                    placeholder="Enter department name"
                     ref={ref}
                     className={cn(
                       "w-full px-3 py-2 text-custom-text-200 border border-custom-border-300 rounded-md bg-custom-background-100 focus:outline-none focus:ring-2 focus:ring-custom-primary-100 placeholder:text-custom-text-400 focus:border-transparent transition-all duration-200",
@@ -310,7 +310,7 @@ export const WorkspaceCreateStep: React.FC<Props> = observer(
           </Button>
           {hasInvitations && (
             <Button variant="link-neutral" size="lg" className="w-full" onClick={handleCurrentViewChange}>
-              Join existing workspace
+              Join existing department
             </Button>
           )}
         </div>

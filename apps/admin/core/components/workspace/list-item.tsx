@@ -51,7 +51,7 @@ export const WorkspaceListItem = observer(({ workspaceId }: TWorkspaceListItemPr
         <div className="flex flex-col items-start gap-1">
           <div className="flex flex-wrap w-full items-center gap-2.5">
             <h3 className={`text-base font-medium capitalize`}>{workspace.name}</h3>/
-            <Tooltip tooltipContent="The unique URL of your workspace">
+            <Tooltip tooltipContent="The unique URL of your department">
               <h4 className="text-sm text-custom-text-300">[{workspace.slug}]</h4>
             </Tooltip>
           </div>
@@ -64,7 +64,7 @@ export const WorkspaceListItem = observer(({ workspaceId }: TWorkspaceListItemPr
           <div className="flex items-center gap-2.5 text-xs">
             {workspace.total_projects !== null && (
               <span className="flex items-center gap-1">
-                <h3 className="text-custom-text-200 font-medium">Total projects:</h3>
+                <h3 className="text-custom-text-200 font-medium">Total programs:</h3>
                 <h4 className="text-custom-text-300">{workspace.total_projects}</h4>
               </span>
             )}

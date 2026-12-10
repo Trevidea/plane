@@ -132,7 +132,7 @@ export const Invitations: React.FC<Props> = (props) => {
         onClick={handleCurrentViewChange}
         disabled={isJoiningWorkspaces}
       >
-        Create your own workspace
+        Create your own department
       </Button>
     </div>
   ) : (

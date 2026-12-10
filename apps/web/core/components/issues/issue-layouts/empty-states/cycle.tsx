@@ -70,14 +70,14 @@ export const CycleEmptyState: React.FC = observer(() => {
         setToast({
           type: TOAST_TYPE.SUCCESS,
           title: "Success!",
-          message: "Work items added to the cycle successfully.",
+          message: "Cards added to the phase successfully.",
         })
       )
       .catch(() =>
         setToast({
           type: TOAST_TYPE.ERROR,
           title: "Error!",
-          message: "Selected work items could not be added to the cycle. Please try again.",
+          message: "Selected cards could not be added to the phase. Please try again.",
         })
       );
   };

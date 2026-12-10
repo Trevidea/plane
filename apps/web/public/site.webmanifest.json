@@ -1,6 +1,6 @@
 {
-  "name": "Plane",
-  "short_name": "Plane",
+  "name": "Kanavio",
+  "short_name": "Kanavio",
   "description": "Plane helps you plan your issues, cycles, and product modules.",
   "start_url": ".",
   "display": "standalone",

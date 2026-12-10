@@ -58,7 +58,7 @@ export const ArchiveCycleModal: React.FC<Props> = (props) => {
         setToast({
           type: TOAST_TYPE.ERROR,
           title: "Error!",
-          message: "Cycle could not be archived. Please try again.",
+          message: "Phase could not be archived. Please try again.",
         });
         captureError({
           eventName: CYCLE_TRACKER_EVENTS.archive,
@@ -100,7 +100,7 @@ export const ArchiveCycleModal: React.FC<Props> = (props) => {
                 <div className="px-5 py-4">
                   <h3 className="text-xl font-medium 2xl:text-2xl">Archive cycle {cycleName}</h3>
                   <p className="mt-3 text-sm text-custom-text-200">
-                    Are you sure you want to archive the cycle? All your archives can be restored later.
+                    Are you sure you want to archive the phase? All your archives can be restored later.
                   </p>
                   <div className="mt-3 flex justify-end gap-2">
                     <Button variant="neutral-primary" size="sm" onClick={onClose}>

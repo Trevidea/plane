@@ -14,6 +14,7 @@ import { EIssuesStoreType } from "@plane/types";
 import { Button } from "@plane/ui";
 import { generateWorkItemLink, copyTextToClipboard } from "@plane/utils";
 // helpers
+import { SHOW_CARD_SUBSCRIPTIONS } from "@/constants/kanavio-visibility";
 import { captureError, captureSuccess } from "@/helpers/event-tracker.helper";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
@@ -154,7 +155,7 @@ export const IssueDetailQuickActions: FC<Props> = observer((props) => {
     <>
       <div className="flex items-center justify-end flex-shrink-0">
         <div className="flex flex-wrap items-center gap-4">
-          {currentUser && !issue?.archived_at && (
+          {SHOW_CARD_SUBSCRIPTIONS && currentUser && !issue?.archived_at && (
             <IssueSubscription workspaceSlug={workspaceSlug} projectId={projectId} issueId={issueId} />
           )}
           <div className="flex flex-wrap items-center gap-2.5 text-custom-text-300">

@@ -14,6 +14,7 @@ import { cn } from "@plane/utils";
 // components
 import { BreadcrumbLink } from "@/components/common/breadcrumb-link";
 import { ProfileIssuesFilter } from "@/components/profile/profile-issues-filter";
+import { SHOW_CARD_SUBSCRIPTIONS } from "@/constants/kanavio-visibility";
 // hooks
 import { useAppTheme } from "@/hooks/store/use-app-theme";
 import { useUser, useUserPermissions } from "@/hooks/store/user";
@@ -82,15 +83,17 @@ export const UserProfileHeader: FC<TUserProfileHeader> = observer((props) => {
             closeOnSelect
           >
             <></>
-            {tabsList.map((tab) => (
-              <CustomMenu.MenuItem
-                className="flex items-center gap-2"
-                key={tab.route}
-                onClick={() => router.push(`/${workspaceSlug}/profile/${userId}/${tab.route}`)}
-              >
-                <span className="w-full text-custom-text-300">{t(tab.i18n_label)}</span>
-              </CustomMenu.MenuItem>
-            ))}
+            {tabsList
+              .filter((tab) => SHOW_CARD_SUBSCRIPTIONS || tab.key !== "subscribed")
+              .map((tab) => (
+                <CustomMenu.MenuItem
+                  className="flex items-center gap-2"
+                  key={tab.route}
+                  onClick={() => router.push(`/${workspaceSlug}/profile/${userId}/${tab.route}`)}
+                >
+                  <span className="w-full text-custom-text-300">{t(tab.i18n_label)}</span>
+                </CustomMenu.MenuItem>
+              ))}
           </CustomMenu>
           <Button
             unstyled

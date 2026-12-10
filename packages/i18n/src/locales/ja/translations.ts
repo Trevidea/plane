@@ -82,7 +82,7 @@ export default {
       already_have_an_account: "すでにアカウントをお持ちですか？",
       login: "ログイン",
       create_account: "アカウントを作成",
-      new_to_plane: "Planeは初めてですか？",
+      new_to_plane: "Kanavioは初めてですか？",
       back_to_sign_in: "サインインに戻る",
       resend_in: "{seconds}秒後に再送信",
       sign_in_with_unique_code: "ユニークコードでサインイン",

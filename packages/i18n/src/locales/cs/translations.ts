@@ -82,7 +82,7 @@ export default {
       already_have_an_account: "Už máte účet?",
       login: "Přihlásit se",
       create_account: "Vytvořit účet",
-      new_to_plane: "Nový v Plane?",
+      new_to_plane: "Nový v Kanavio?",
       back_to_sign_in: "Zpět k přihlášení",
       resend_in: "Znovu odeslat za {seconds} sekund",
       sign_in_with_unique_code: "Přihlásit se pomocí jedinečného kódu",

@@ -4,6 +4,7 @@ import { SUPPORTED_LANGUAGES, useTranslation } from "@plane/i18n";
 import { TOAST_TYPE, setToast } from "@plane/propel/toast";
 import { CustomSelect } from "@plane/ui";
 import { TimezoneSelect } from "@/components/global";
+import { SHOW_LANGUAGE_PICKER } from "@/constants/kanavio-visibility";
 import { captureElementAndEvent } from "@/helpers/event-tracker.helper";
 import { useUser, useUserProfile } from "@/hooks/store/user";
 
@@ -114,30 +115,32 @@ export const LanguageTimezone = observer(() => {
             </div>
           </div>
         </div>
-        <div className="flex flex-col gap-1">
-          <div className="flex gap-4 sm:gap-16 w-full justify-between">
-            <div className="col-span-12 sm:col-span-6">
-              <h4 className="text-base font-medium text-custom-text-100"> {t("language")}&nbsp;</h4>
-              <p className="text-sm text-custom-text-200">{t("language_setting")}</p>
-            </div>
-            <div className="col-span-12 sm:col-span-6 my-auto">
-              <CustomSelect
-                value={profile?.language}
-                label={profile?.language ? getLanguageLabel(profile?.language) : "Select a language"}
-                onChange={handleLanguageChange}
-                buttonClassName={"border-none"}
-                className="rounded-md border !border-custom-border-200"
-                input
-              >
-                {SUPPORTED_LANGUAGES.map((item) => (
-                  <CustomSelect.Option key={item.value} value={item.value}>
-                    {item.label}
-                  </CustomSelect.Option>
-                ))}
-              </CustomSelect>
+        {SHOW_LANGUAGE_PICKER && (
+          <div className="flex flex-col gap-1">
+            <div className="flex gap-4 sm:gap-16 w-full justify-between">
+              <div className="col-span-12 sm:col-span-6">
+                <h4 className="text-base font-medium text-custom-text-100"> {t("language")}&nbsp;</h4>
+                <p className="text-sm text-custom-text-200">{t("language_setting")}</p>
+              </div>
+              <div className="col-span-12 sm:col-span-6 my-auto">
+                <CustomSelect
+                  value={profile?.language}
+                  label={profile?.language ? getLanguageLabel(profile?.language) : "Select a language"}
+                  onChange={handleLanguageChange}
+                  buttonClassName={"border-none"}
+                  className="rounded-md border !border-custom-border-200"
+                  input
+                >
+                  {SUPPORTED_LANGUAGES.map((item) => (
+                    <CustomSelect.Option key={item.value} value={item.value}>
+                      {item.label}
+                    </CustomSelect.Option>
+                  ))}
+                </CustomSelect>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

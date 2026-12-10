@@ -15,31 +15,31 @@ export const STATE_GROUPS: {
 } = {
   backlog: {
     key: "backlog",
-    label: "To Review",
+    label: "Identified",
     defaultStateName: "Backlog",
     color: "#d9d9d9",
   },
   unstarted: {
     key: "unstarted",
-    label: "Action Required",
+    label: "Assigned",
     defaultStateName: "Todo",
     color: "#3f76ff",
   },
   started: {
     key: "started",
-    label: "In Progress",
+    label: "Working on",
     defaultStateName: "In Progress",
     color: "#f59e0b",
   },
   completed: {
     key: "completed",
-    label: "Verified",
+    label: "Mastered",
     defaultStateName: "Done",
     color: "#16a34a",
   },
   cancelled: {
     key: "cancelled",
-    label: "Closed",
+    label: "Dropped",
     defaultStateName: "Cancelled",
     color: "#dc2626",
   },
@@ -85,22 +85,22 @@ export const STATE_DISTRIBUTION = {
 export const PROGRESS_STATE_GROUPS_DETAILS = [
   {
     key: "completed_issues",
-    title: "Verified",
+    title: "Mastered",
     color: "#16A34A",
   },
   {
     key: "started_issues",
-    title: "In Progress",
+    title: "Working on",
     color: "#F59E0B",
   },
   {
     key: "unstarted_issues",
-    title: "Action Required",
+    title: "Assigned",
     color: "#3A3A3A",
   },
   {
     key: "backlog_issues",
-    title: "To Review",
+    title: "Identified",
     color: "#A3A3A3",
   },
 ];

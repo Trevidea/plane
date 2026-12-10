@@ -10,6 +10,7 @@ import { Tooltip } from "@plane/propel/tooltip";
 import type { IProject } from "@plane/types";
 // components
 import { SettingsHeading } from "@/components/settings/heading";
+import { SHOW_PLANE_PROMOTIONS, SHOW_TIME_TRACKING_SETTINGS } from "@/constants/kanavio-visibility";
 // helpers
 import { captureSuccess } from "@/helpers/event-tracker.helper";
 // hooks
@@ -29,7 +30,7 @@ type Props = {
 export const ProjectFeaturesList: FC<Props> = observer((props) => {
   const { workspaceSlug, projectId, isAdmin } = props;
   // store hooks
-  const { t } = useTranslation();
+  const { t, currentLocale } = useTranslation();
   const { data: currentUser } = useUser();
   const { getProjectById, updateProject } = useProject();
   // derived values
@@ -69,50 +70,56 @@ export const ProjectFeaturesList: FC<Props> = observer((props) => {
 
   return (
     <div className="space-y-6">
-      {Object.entries(PROJECT_FEATURES_LIST).map(([featureSectionKey, feature]) => (
-        <div key={featureSectionKey} className="">
-          <SettingsHeading title={t(feature.key)} description={t(`${feature.key}_description`)} />
-          {Object.entries(feature.featureList).map(([featureItemKey, featureItem]) => (
-            <div
-              key={featureItemKey}
-              className="gap-x-8 gap-y-2 border-b border-custom-border-100 bg-custom-background-100 py-4"
-            >
-              <div key={featureItemKey} className="flex items-center justify-between">
-                <div className="flex items-start gap-3">
-                  <div className="flex items-center justify-center rounded bg-custom-background-90 p-3">
-                    {featureItem.icon}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-sm font-medium leading-5">{t(featureItem.key)}</h4>
-                      {featureItem.isPro && (
-                        <Tooltip tooltipContent="Pro feature" position="top">
-                          <UpgradeBadge className="rounded" />
-                        </Tooltip>
-                      )}
+      {Object.entries(PROJECT_FEATURES_LIST)
+        .filter(([key]) => SHOW_TIME_TRACKING_SETTINGS || key !== "project_others")
+        .map(([featureSectionKey, feature]) => (
+          <div key={featureSectionKey} className="">
+            <SettingsHeading title={t(feature.key)} description={t(`${feature.key}_description`)} />
+            {Object.entries(feature.featureList).map(([featureItemKey, featureItem]) => (
+              <div
+                key={featureItemKey}
+                className="gap-x-8 gap-y-2 border-b border-custom-border-100 bg-custom-background-100 py-4"
+              >
+                <div key={featureItemKey} className="flex items-center justify-between">
+                  <div className="flex items-start gap-3">
+                    <div className="flex items-center justify-center rounded bg-custom-background-90 p-3">
+                      {featureItem.icon}
                     </div>
-                    <p className="text-sm leading-5 tracking-tight text-custom-text-300">
-                      {t(`${featureItem.key}_description`)}
-                    </p>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-sm font-medium leading-5">
+                          {currentLocale === "en" && featureItemKey === "cycles"
+                            ? featureItem.title
+                            : t(featureItem.key)}
+                        </h4>
+                        {SHOW_PLANE_PROMOTIONS && featureItem.isPro && (
+                          <Tooltip tooltipContent="Pro feature" position="top">
+                            <UpgradeBadge className="rounded" />
+                          </Tooltip>
+                        )}
+                      </div>
+                      <p className="text-sm leading-5 tracking-tight text-custom-text-300">
+                        {t(`${featureItem.key}_description`)}
+                      </p>
+                    </div>
                   </div>
+                  <ProjectFeatureToggle
+                    workspaceSlug={workspaceSlug}
+                    projectId={projectId}
+                    featureItem={featureItem}
+                    value={Boolean(currentProjectDetails?.[featureItem.property as keyof IProject])}
+                    handleSubmit={handleSubmit}
+                    disabled={!isAdmin}
+                  />
                 </div>
-                <ProjectFeatureToggle
-                  workspaceSlug={workspaceSlug}
-                  projectId={projectId}
-                  featureItem={featureItem}
-                  value={Boolean(currentProjectDetails?.[featureItem.property as keyof IProject])}
-                  handleSubmit={handleSubmit}
-                  disabled={!isAdmin}
-                />
+                <div className="pl-14">
+                  {currentProjectDetails?.[featureItem.property as keyof IProject] &&
+                    featureItem.renderChildren?.(currentProjectDetails, workspaceSlug)}
+                </div>
               </div>
-              <div className="pl-14">
-                {currentProjectDetails?.[featureItem.property as keyof IProject] &&
-                  featureItem.renderChildren?.(currentProjectDetails, workspaceSlug)}
-              </div>
-            </div>
-          ))}
-        </div>
-      ))}
+            ))}
+          </div>
+        ))}
     </div>
   );
 });

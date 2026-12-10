@@ -20,8 +20,8 @@ const INSTANCE_ADMIN_LINKS = [
   },
   {
     Icon: WorkspaceIcon,
-    name: "Workspaces",
-    description: "Manage all workspaces on this instance.",
+    name: "Departments",
+    description: "Manage all departments on this instance.",
     href: `/workspace/`,
   },
   {
@@ -44,7 +44,7 @@ const INSTANCE_ADMIN_LINKS = [
   },
   {
     Icon: Image,
-    name: "Images in Plane",
+    name: "Images in Kanavio",
     description: "Allow third-party image libraries.",
     href: `/image/`,
   },
@@ -64,7 +64,7 @@ export const AdminSidebarMenu = observer(() => {
 
   return (
     <div className="flex h-full w-full flex-col gap-2.5 overflow-y-scroll vertical-scrollbar scrollbar-sm px-4 py-4">
-      {INSTANCE_ADMIN_LINKS.map((item, index) => {
+      {INSTANCE_ADMIN_LINKS.filter((item) => item.href !== "/ai/").map((item, index) => {
         const isActive = item.href === pathName || pathName.includes(item.href);
         return (
           <Link key={index} href={item.href} onClick={handleItemClick}>

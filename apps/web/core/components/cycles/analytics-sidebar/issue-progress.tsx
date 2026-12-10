@@ -13,6 +13,7 @@ import type { ICycle, TCyclePlotType, TProgressSnapshot } from "@plane/types";
 import { EIssuesStoreType } from "@plane/types";
 import { getDate } from "@plane/utils";
 // hooks
+import { SHOW_ESTIMATES } from "@/constants/kanavio-visibility";
 import { useCycle } from "@/hooks/store/use-cycle";
 // plane web components
 import { useWorkItemFilters } from "@/hooks/store/work-item-filters/use-work-item-filters";
@@ -31,7 +32,7 @@ type Options = {
 };
 
 export const cycleEstimateOptions: Options[] = [
-  { value: "issues", label: "Work items" },
+  { value: "issues", label: "Cards" },
   { value: "points", label: "Estimates" },
 ];
 export const cycleChartOptions: Options[] = [
@@ -72,7 +73,7 @@ export const CycleAnalyticsProgress: FC<TCycleAnalyticsProgress> = observer((pro
   const selectedStateGroups = cycleFilter?.findFirstConditionByPropertyAndOperator("state_group", "in");
   const cycleDetails = validateCycleSnapshot(getCycleById(cycleId));
   const plotType: TCyclePlotType = getPlotTypeByCycleId(cycleId);
-  const estimateType = getEstimateTypeByCycleId(cycleId);
+  const estimateType = SHOW_ESTIMATES ? getEstimateTypeByCycleId(cycleId) : "issues";
   const totalIssues = cycleDetails?.total_issues || 0;
   const totalEstimatePoints = cycleDetails?.total_estimate_points || 0;
   const chartDistributionData =

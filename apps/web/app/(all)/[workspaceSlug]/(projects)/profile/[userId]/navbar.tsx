@@ -8,6 +8,7 @@ import { useTranslation } from "@plane/i18n";
 // components
 // constants
 import { Header, EHeaderVariant } from "@plane/ui";
+import { SHOW_CARD_SUBSCRIPTIONS } from "@/constants/kanavio-visibility";
 
 type Props = {
   isAuthorized: boolean;
@@ -19,7 +20,8 @@ export const ProfileNavbar: React.FC<Props> = (props) => {
   const { workspaceSlug, userId } = useParams();
   const pathname = usePathname();
 
-  const tabsList = isAuthorized ? [...PROFILE_VIEWER_TAB, ...PROFILE_ADMINS_TAB] : PROFILE_VIEWER_TAB;
+  const adminTabs = PROFILE_ADMINS_TAB.filter((tab) => SHOW_CARD_SUBSCRIPTIONS || tab.key !== "subscribed");
+  const tabsList = isAuthorized ? [...PROFILE_VIEWER_TAB, ...adminTabs] : PROFILE_VIEWER_TAB;
 
   return (
     <Header variant={EHeaderVariant.SECONDARY} showOnMobile={false}>

@@ -55,7 +55,7 @@ export const getAuthenticationModes: (props: TGetBaseAuthenticationModeProps) =>
   {
     key: "google",
     name: "Google",
-    description: "Allow members to log in or sign up for Plane with their Google accounts.",
+    description: "Allow members to log in or sign up for Kanavio with their Google accounts.",
     icon: <Image src={GoogleLogo} height={20} width={20} alt="Google Logo" />,
     config: <GoogleConfiguration disabled={disabled} updateConfig={updateConfig} />,
   },
@@ -105,17 +105,19 @@ export const AuthenticationModes: React.FC<TAuthenticationModeProps> = observer(
 
   return (
     <>
-      {getAuthenticationModes({ disabled, updateConfig, resolvedTheme }).map((method) => (
-        <AuthenticationMethodCard
-          key={method.key}
-          name={method.name}
-          description={method.description}
-          icon={method.icon}
-          config={method.config}
-          disabled={disabled}
-          unavailable={method.unavailable}
-        />
-      ))}
+      {getAuthenticationModes({ disabled, updateConfig, resolvedTheme })
+        .filter((method) => !method.unavailable && method.key !== "github" && method.key !== "gitlab")
+        .map((method) => (
+          <AuthenticationMethodCard
+            key={method.key}
+            name={method.name}
+            description={method.description}
+            icon={method.icon}
+            config={method.config}
+            disabled={disabled}
+            unavailable={method.unavailable}
+          />
+        ))}
     </>
   );
 });

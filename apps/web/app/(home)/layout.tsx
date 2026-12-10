@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 
 export const metadata: Metadata = {
+  title: "Sign in - Kanavio",
   robots: {
     index: true,
     follow: false,

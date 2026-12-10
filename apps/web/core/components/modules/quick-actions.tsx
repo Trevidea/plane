@@ -1,6 +1,5 @@
 "use client";
 
-
 import { useState } from "react";
 import { observer } from "mobx-react";
 
@@ -73,7 +72,7 @@ export const ModuleQuickActions: React.FC<Props> = observer((props) => {
       setToast({
         type: TOAST_TYPE.SUCCESS,
         title: "Link Copied!",
-        message: "Module link copied to clipboard.",
+        message: "Position group link copied to clipboard.",
       });
     });
   const handleOpenInNewTab = () => window.open(`/${moduleLink}`, "_blank");
@@ -90,7 +89,7 @@ export const ModuleQuickActions: React.FC<Props> = observer((props) => {
         setToast({
           type: TOAST_TYPE.SUCCESS,
           title: "Restore success",
-          message: "Your module can be found in program modules.",
+          message: "Your position group can be found in program position groups.",
         });
         captureSuccess({
           eventName: MODULE_TRACKER_EVENTS.restore,
@@ -102,7 +101,7 @@ export const ModuleQuickActions: React.FC<Props> = observer((props) => {
         setToast({
           type: TOAST_TYPE.ERROR,
           title: "Error!",
-          message: "Module could not be restored. Please try again.",
+          message: "Position group could not be restored. Please try again.",
         });
         captureError({
           eventName: MODULE_TRACKER_EVENTS.restore,

@@ -25,13 +25,13 @@ export const ProjectViewEmptyState: React.FC = observer(() => {
   return (
     <div className="grid h-full w-full place-items-center">
       <EmptyState
-        title="View work items will appear here"
-        description="Work items help you track individual pieces of work. With work items, keep track of what's going on, who is working on it, and what's done."
+        title="View cards will appear here"
+        description="Cards help you track individual pieces of work. With cards, keep track of what's going on, who is working on it, and what's done."
         image={emptyIssue}
         primaryButton={
           isCreatingIssueAllowed
             ? {
-                text: "New work item",
+                text: "New card",
                 icon: <PlusIcon className="h-3 w-3" strokeWidth={2} />,
                 onClick: () => {
                   captureClick({ elementName: WORK_ITEM_TRACKER_ELEMENTS.EMPTY_STATE_ADD_BUTTON.PROJECT_VIEW });

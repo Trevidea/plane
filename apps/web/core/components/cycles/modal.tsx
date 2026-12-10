@@ -61,7 +61,7 @@ export const CycleCreateUpdateModal: React.FC<CycleModalProps> = (props) => {
         setToast({
           type: TOAST_TYPE.SUCCESS,
           title: "Success!",
-          message: "Cycle created successfully.",
+          message: "Phase created successfully.",
         });
         captureSuccess({
           eventName: CYCLE_TRACKER_EVENTS.create,
@@ -98,7 +98,7 @@ export const CycleCreateUpdateModal: React.FC<CycleModalProps> = (props) => {
         setToast({
           type: TOAST_TYPE.SUCCESS,
           title: "Success!",
-          message: "Cycle updated successfully.",
+          message: "Phase updated successfully.",
         });
       })
       .catch((err) => {
@@ -164,7 +164,7 @@ export const CycleCreateUpdateModal: React.FC<CycleModalProps> = (props) => {
       setToast({
         type: TOAST_TYPE.ERROR,
         title: "Error!",
-        message: "You already have a cycle on the given dates, if you want to create a draft cycle, remove the dates.",
+        message: "You already have a phase on the given dates, if you want to create a draft phase, remove the dates.",
       });
   };
 

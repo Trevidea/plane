@@ -98,7 +98,7 @@ export const BaseGanttRoot: React.FC<IBaseGanttRoot> = observer((props: IBaseGan
         setToast({
           type: TOAST_TYPE.ERROR,
           title: t("toast.error"),
-          message: getEventDateError(error) ?? "Error while updating work item dates, Please try again Later",
+          message: getEventDateError(error) ?? "Could not update the card dates. Please try again later.",
         });
       }),
     [issues, projectId, workspaceSlug]

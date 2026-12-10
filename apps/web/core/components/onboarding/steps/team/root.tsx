@@ -362,7 +362,7 @@ export const InviteTeamStep: React.FC<Props> = observer((props) => {
     >
       <CommonOnboardingHeader
         title="Invite your teammates"
-        description="Work in plane happens best with your team. Invite them now to use Plane to its potential."
+        description="Invite your team to work together in Kanavio."
       />
       <div className="w-full text-sm py-4">
         <div className="group relative grid grid-cols-10 gap-4 mx-8 py-2">

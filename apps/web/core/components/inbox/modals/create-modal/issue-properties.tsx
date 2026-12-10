@@ -17,6 +17,7 @@ import { PriorityDropdown } from "@/components/dropdowns/priority";
 import { StateDropdown } from "@/components/dropdowns/state/dropdown";
 import { ParentIssuesListModal } from "@/components/issues/parent-issues-list-modal";
 import { IssueLabelSelect } from "@/components/issues/select";
+import { SHOW_ESTIMATES } from "@/constants/kanavio-visibility";
 // helpers
 // hooks
 import { useProjectEstimates } from "@/hooks/store/estimates";
@@ -154,7 +155,7 @@ export const InboxIssueProperties: FC<TInboxIssueProperties> = observer((props) 
       )}
 
       {/* estimate */}
-      {isVisible && projectId && areEstimateEnabledByProjectId(projectId) && (
+      {SHOW_ESTIMATES && isVisible && projectId && areEstimateEnabledByProjectId(projectId) && (
         <div className="h-7">
           <EstimateDropdown
             value={data?.estimate_point || undefined}
@@ -193,7 +194,7 @@ export const InboxIssueProperties: FC<TInboxIssueProperties> = observer((props) 
             >
               <>
                 <CustomMenu.MenuItem className="!p-1" onClick={() => setParentIssueModalOpen(true)}>
-                  Change parent work item
+                  Change parent card
                 </CustomMenu.MenuItem>
                 <CustomMenu.MenuItem
                   className="!p-1"
@@ -202,7 +203,7 @@ export const InboxIssueProperties: FC<TInboxIssueProperties> = observer((props) 
                     setSelectedParentIssue(undefined);
                   }}
                 >
-                  Remove parent work item
+                  Remove parent card
                 </CustomMenu.MenuItem>
               </>
             </CustomMenu>

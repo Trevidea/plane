@@ -11,7 +11,7 @@ type Props = {
 
 export async function generateMetadata({ params }: Props) {
   const { anchor } = params;
-  const DEFAULT_TITLE = "Plane";
+  const DEFAULT_TITLE = "Kanavio";
   const DEFAULT_DESCRIPTION = "Made with Plane, an AI-powered work management platform with publishing capabilities.";
   // Validate anchor before using in request (only allow alphanumeric, -, _)
   const ANCHOR_REGEX = /^[a-zA-Z0-9_-]+$/;

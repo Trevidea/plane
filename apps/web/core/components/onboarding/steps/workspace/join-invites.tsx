@@ -78,7 +78,7 @@ export const WorkspaceJoinInvitesStep: React.FC<Props> = (props) => {
 
   return invitations && invitations.length > 0 ? (
     <div className="flex flex-col gap-10">
-      <CommonOnboardingHeader title="Join invites or create a workspace" description="All your work — unified." />
+      <CommonOnboardingHeader title="Join invites or create a department" description="All your work — unified." />
       <div className="flex flex-col gap-3">
         {invitations &&
           invitations.length > 0 &&
@@ -127,7 +127,7 @@ export const WorkspaceJoinInvitesStep: React.FC<Props> = (props) => {
           onClick={handleCurrentViewChange}
           disabled={isJoiningWorkspaces}
         >
-          Create new workspace
+          Create new department
         </Button>
       </div>
     </div>

@@ -30,7 +30,8 @@ const MembersSettingsPage = observer(() => {
   // derived values
   const projectId = routerProjectId?.toString();
   const workspaceSlug = routerWorkspaceSlug?.toString();
-  const pageTitle = currentProjectDetails?.name ? `${currentProjectDetails?.name} - Members` : undefined;
+  const membersLabel = t(getProjectSettingsPageLabelI18nKey("members", "project_settings.members.label"));
+  const pageTitle = currentProjectDetails?.name ? `${currentProjectDetails.name} - ${membersLabel}` : undefined;
   const isProjectMemberOrAdmin = allowPermissions(
     [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
     EUserPermissionsLevel.PROJECT
@@ -45,7 +46,7 @@ const MembersSettingsPage = observer(() => {
   return (
     <SettingsContentWrapper size="lg">
       <PageHead title={pageTitle} />
-      <SettingsHeading title={t(getProjectSettingsPageLabelI18nKey("members", "common.members"))} />
+      <SettingsHeading title={membersLabel} />
       <ProjectSettingsMemberDefaults projectId={projectId} workspaceSlug={workspaceSlug} />
       <ProjectTeamspaceList projectId={projectId} workspaceSlug={workspaceSlug} />
       <ProjectMemberList projectId={projectId} workspaceSlug={workspaceSlug} />

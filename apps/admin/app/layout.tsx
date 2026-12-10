@@ -7,13 +7,11 @@ import { DiagnosticsRuntime } from "./diagnostics-runtime";
 import "@/styles/globals.css";
 
 export const metadata: Metadata = {
-  title: "Plane | Simple, extensible, open-source project management tool.",
-  description:
-    "Open-source project management tool to manage work items, sprints, and product roadmaps with peace of mind.",
+  title: "Kanavio Admin",
+  description: "Manage instance settings and departments in Kanavio.",
   openGraph: {
-    title: "Plane | Simple, extensible, open-source project management tool.",
-    description:
-      "Open-source project management tool to manage work items, sprints, and product roadmaps with peace of mind.",
+    title: "Kanavio Admin",
+    description: "Manage instance settings and departments in Kanavio.",
     url: "https://plane.so/",
   },
   keywords:

@@ -50,7 +50,7 @@ export const WorkspaceCreateForm = () => {
               setToast({
                 type: TOAST_TYPE.SUCCESS,
                 title: "Success!",
-                message: "Workspace created successfully.",
+                message: "Department created successfully.",
               });
               router.push(`/workspace`);
             })
@@ -58,7 +58,7 @@ export const WorkspaceCreateForm = () => {
               setToast({
                 type: TOAST_TYPE.ERROR,
                 title: "Error!",
-                message: "Workspace could not be created. Please try again.",
+                message: "Department could not be created. Please try again.",
               });
             });
         } else setSlugError(true);
@@ -67,7 +67,7 @@ export const WorkspaceCreateForm = () => {
         setToast({
           type: TOAST_TYPE.ERROR,
           title: "Error!",
-          message: "Some error occurred while creating workspace. Please try again.",
+          message: "Some error occurred while creating department. Please try again.",
         });
       });
   };

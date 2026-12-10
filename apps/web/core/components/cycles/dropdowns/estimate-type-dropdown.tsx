@@ -3,6 +3,7 @@ import { observer } from "mobx-react";
 import type { TCycleEstimateType } from "@plane/types";
 import { EEstimateSystem } from "@plane/types";
 import { CustomSelect } from "@plane/ui";
+import { SHOW_ESTIMATES } from "@/constants/kanavio-visibility";
 import { useProjectEstimates } from "@/hooks/store/estimates";
 import { useCycle } from "@/hooks/store/use-cycle";
 // local imports
@@ -21,7 +22,8 @@ export const EstimateTypeDropdown = observer((props: TProps) => {
   const { getIsPointsDataAvailable } = useCycle();
   const { areEstimateEnabledByProjectId, currentProjectEstimateType } = useProjectEstimates();
   const isCurrentProjectEstimateEnabled = projectId && areEstimateEnabledByProjectId(projectId) ? true : false;
-  return (getIsPointsDataAvailable(cycleId) || isCurrentProjectEstimateEnabled) &&
+  return SHOW_ESTIMATES &&
+    (getIsPointsDataAvailable(cycleId) || isCurrentProjectEstimateEnabled) &&
     currentProjectEstimateType !== EEstimateSystem.CATEGORIES ? (
     <div className="relative flex items-center gap-2">
       <CustomSelect

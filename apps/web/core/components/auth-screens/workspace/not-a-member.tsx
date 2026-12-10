@@ -25,7 +25,7 @@ export const NotAWorkspaceMember = () => (
           </Link>
           <Link href="/create-workspace">
             <span>
-              <Button variant="primary">Create new workspace</Button>
+              <Button variant="primary">Create new department</Button>
             </span>
           </Link>
         </div>

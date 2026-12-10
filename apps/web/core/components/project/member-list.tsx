@@ -88,7 +88,7 @@ export const ProjectMemberList: React.FC<TProjectMemberListProps> = observer((pr
         workspaceSlug={workspaceSlug}
       />
       <div className="flex items-center justify-between gap-4 py-2 overflow-x-hidden border-b border-custom-border-100">
-        <div className="text-base font-semibold">{t("common.members")}</div>
+        <div className="text-base font-semibold">{t("project_settings.members.label")}</div>
         <div className="flex items-center gap-2">
           <div className="flex items-center justify-start gap-1.5 rounded-md border border-custom-border-200 bg-custom-background-100 px-2 py-1">
             <Search className="h-3.5 w-3.5" />

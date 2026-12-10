@@ -101,7 +101,8 @@ const WorkspaceMembersSettingsPage = observer(() => {
   };
 
   // derived values
-  const pageTitle = currentWorkspace?.name ? `${currentWorkspace.name} - Members` : undefined;
+  const membersLabel = t("workspace_settings.settings.members.title");
+  const pageTitle = currentWorkspace?.name ? `${currentWorkspace.name} - ${membersLabel}` : undefined;
   const appliedRoleFilters = filtersStore.filters?.roles || [];
 
   // if user is not authorized to view this page
@@ -124,7 +125,7 @@ const WorkspaceMembersSettingsPage = observer(() => {
       >
         <div className="flex justify-between gap-4 pb-3.5 items-start">
           <h4 className="flex items-center gap-2.5 text-xl font-medium">
-            {t("workspace_settings.settings.members.title")}
+            {membersLabel}
             {workspaceMemberIds && workspaceMemberIds.length > 0 && (
               <CountChip count={workspaceMemberIds.length} className="h-5 m-auto" />
             )}

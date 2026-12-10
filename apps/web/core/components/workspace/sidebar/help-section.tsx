@@ -11,6 +11,7 @@ import { Button, CustomMenu } from "@plane/ui";
 import { cn } from "@plane/utils";
 // components
 import { ProductUpdatesModal } from "@/components/global";
+import { SHOW_PLANE_PROMOTIONS } from "@/constants/kanavio-visibility";
 // hooks
 import { useAppTheme } from "@/hooks/store/use-app-theme";
 import { useCommandPalette } from "@/hooks/store/use-command-palette";
@@ -87,12 +88,14 @@ export const SidebarHelpSection: React.FC<WorkspaceHelpSectionProps> = observer(
                 </Button>
               </CustomMenu.MenuItem>
             )}
-            <CustomMenu.MenuItem onClick={() => window.open("mailto:sales@plane.so", "_blank")}>
-              <div className="flex items-center gap-x-2 rounded text-xs">
-                <User className="h-3.5 w-3.5 text-custom-text-200" size={14} />
-                <span className="text-xs">{t("contact_sales")}</span>
-              </div>
-            </CustomMenu.MenuItem>
+            {SHOW_PLANE_PROMOTIONS && (
+              <CustomMenu.MenuItem onClick={() => window.open("mailto:sales@plane.so", "_blank")}>
+                <div className="flex items-center gap-x-2 rounded text-xs">
+                  <User className="h-3.5 w-3.5 text-custom-text-200" size={14} />
+                  <span className="text-xs">{t("contact_sales")}</span>
+                </div>
+              </CustomMenu.MenuItem>
+            )}
             <div className="my-1 border-t border-custom-border-200" />
             <CustomMenu.MenuItem>
               <Button

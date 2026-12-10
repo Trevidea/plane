@@ -50,7 +50,7 @@ export const ArchiveModuleModal: React.FC<Props> = (props) => {
         setToast({
           type: TOAST_TYPE.ERROR,
           title: "Error!",
-          message: "Module could not be archived. Please try again.",
+          message: "Position group could not be archived. Please try again.",
         })
       )
       .finally(() => setIsArchiving(false));
@@ -86,7 +86,7 @@ export const ArchiveModuleModal: React.FC<Props> = (props) => {
                 <div className="px-5 py-4">
                   <h3 className="text-xl font-medium 2xl:text-2xl">Archive module {moduleName}</h3>
                   <p className="mt-3 text-sm text-custom-text-200">
-                    Are you sure you want to archive the module? All your archives can be restored later.
+                    Are you sure you want to archive the position group? All your archives can be restored later.
                   </p>
                   <div className="mt-3 flex justify-end gap-2">
                     <Button variant="neutral-primary" size="sm" onClick={onClose}>

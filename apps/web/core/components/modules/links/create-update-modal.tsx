@@ -52,14 +52,14 @@ export const CreateUpdateModuleLinkModal: FC<Props> = (props) => {
         setToast({
           type: TOAST_TYPE.SUCCESS,
           title: "Success!",
-          message: "Module link created successfully.",
+          message: "Position group link created successfully.",
         });
       } else {
         await updateLink(payload, data.id);
         setToast({
           type: TOAST_TYPE.SUCCESS,
           title: "Success!",
-          message: "Module link updated successfully.",
+          message: "Position group link updated successfully.",
         });
       }
       onClose();

@@ -21,6 +21,6 @@ export const MarketingConsent: FC<Props> = ({ isChecked, handleChange }) => (
     >
       {isChecked && <Check className="w-3 h-3 text-white" />}
     </Button>
-    <span className="text-sm text-custom-text-300">I agree to Plane marketing communications</span>
+    <span className="text-sm text-custom-text-300">I agree to Kanavio marketing communications</span>
   </div>
 );

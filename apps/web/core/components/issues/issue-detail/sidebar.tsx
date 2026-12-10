@@ -18,10 +18,10 @@ import {
 } from "lucide-react";
 // i18n
 import { useTranslation } from "@plane/i18n";
+import { CycleIcon, DoubleCircleIcon, ModuleIcon } from "@plane/propel/icons";
 import { TOAST_TYPE, setToast } from "@plane/propel/toast";
 import type { TIssue } from "@plane/types";
 // ui
-import { CycleIcon, DoubleCircleIcon, ModuleIcon } from "@plane/propel/icons";
 import { getDate, isDateTimePast, isDateTimePastWithOverrides, renderFormattedPayloadDate } from "@plane/utils";
 // components
 import { CategoryDropdown } from "@/components/dropdowns/category-property";
@@ -38,23 +38,24 @@ import { StateDropdown } from "@/components/dropdowns/state/dropdown";
 import { TimeDropdown } from "@/components/dropdowns/time-picker";
 // hooks
 import { YearRangeDropdown } from "@/components/dropdowns/year-property";
+import { SHOW_ESTIMATES } from "@/constants/kanavio-visibility";
+import { getEventDateError } from "@/helpers/event-date-error";
+import { parseOppositionTeam, serializeOppositionTeam } from "@/helpers/opposition-team";
 import { useProjectEstimates } from "@/hooks/store/estimates";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useMember } from "@/hooks/store/use-member";
 import { useProject } from "@/hooks/store/use-project";
 import { useProjectState } from "@/hooks/store/use-project-state";
-import { getEventDateError } from "@/helpers/event-date-error";
-import { parseOppositionTeam, serializeOppositionTeam } from "@/helpers/opposition-team";
 // plane web components
 // components
 import { WorkItemAdditionalSidebarProperties } from "@/plane-web/components/issues/issue-details/additional-properties";
 // import { IssueParentSelectRoot } from "@/plane-web/components/issues/issue-details/parent-select-root";
+import OppositionTeamProperty from "@/plane-web/components/issues/issue-details/opposition-team-property";
 import { IssueWorklogProperty } from "@/plane-web/components/issues/worklog/property";
 import { IssueCycleSelect } from "./cycle-select";
 // import { IssueLabel } from "./label";
 import { IssueModuleSelect } from "./module-select";
 import type { TIssueOperations } from "./root";
-import OppositionTeamProperty from "@/plane-web/components/issues/issue-details/opposition-team-property";
 
 type Props = {
   workspaceSlug: string;
@@ -407,7 +408,7 @@ export const IssueDetailsSidebar: React.FC<Props> = observer((props) => {
               />
             </div>
 
-            {projectId && areEstimateEnabledByProjectId(projectId) && (
+            {SHOW_ESTIMATES && projectId && areEstimateEnabledByProjectId(projectId) && (
               <div className="flex h-8 items-center gap-2">
                 <div className="flex w-2/5 flex-shrink-0 items-center gap-1 text-sm text-custom-text-300">
                   <Triangle className="h-4 w-4 flex-shrink-0" />

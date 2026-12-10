@@ -23,7 +23,7 @@ export const SettingsSidebarHeader = observer((props: { customHeader?: React.Rea
             />
             <div className="w-full overflow-hidden">
               <div className="text-base font-medium text-custom-text-200 truncate text-ellipsis ">
-                {currentWorkspace.name ?? "Workspace"}
+                {currentWorkspace.name ?? "Department"}
               </div>
               <div className="text-sm text-custom-text-300 capitalize">
                 {getUserRole(currentWorkspace.role)?.toLowerCase() || "guest"}

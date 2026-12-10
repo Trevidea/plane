@@ -109,7 +109,7 @@ export const IssueDetailWidgetModals: FC<Props> = observer((props) => {
       setToast({
         type: TOAST_TYPE.ERROR,
         title: "Error!",
-        message: "Please select at least one work item.",
+        message: "Please select at least one card.",
       });
       return;
     }

@@ -8,6 +8,7 @@ import { EIssueLayoutTypes } from "@plane/types";
 // components
 import { LogoSpinner } from "@/components/common/logo-spinner";
 import { MultipleSelectGroup } from "@/components/core/multiple-select";
+import { SHOW_ESTIMATES } from "@/constants/kanavio-visibility";
 // hooks
 import { useProject } from "@/hooks/store/use-project";
 // plane web components
@@ -62,7 +63,7 @@ export const SpreadsheetView: React.FC<Props> = observer((props) => {
   // plane web hooks
   const isBulkOperationsEnabled = useBulkOperationStatus();
 
-  const isEstimateEnabled: boolean = currentProjectDetails?.estimate !== null;
+  const isEstimateEnabled = SHOW_ESTIMATES && currentProjectDetails?.estimate != null;
 
   const spreadsheetColumnsList = isWorkspaceLevel
     ? SPREADSHEET_PROPERTY_LIST

@@ -40,14 +40,16 @@ export const AuthenticationMethodCard: FC<Props> = (props) => {
           >
             {name}
           </div>
-          <div
-            className={cn("font-normal leading-5 text-custom-text-300", {
-              "text-xs": withBorder,
-              "text-sm": !withBorder,
-            })}
-          >
-            {description}
-          </div>
+          {description && (
+            <div
+              className={cn("font-normal leading-5 text-custom-text-300", {
+                "text-xs": withBorder,
+                "text-sm": !withBorder,
+              })}
+            >
+              {description}
+            </div>
+          )}
         </div>
       </div>
       <div className={`shrink-0 ${disabled && "opacity-70"}`}>{config}</div>

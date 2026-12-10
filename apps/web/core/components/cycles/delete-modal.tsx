@@ -48,7 +48,7 @@ export const CycleDeleteModal: React.FC<ICycleDelete> = observer((props) => {
           setToast({
             type: TOAST_TYPE.SUCCESS,
             title: "Success!",
-            message: "Cycle deleted successfully.",
+            message: "Phase deleted successfully.",
           });
           captureSuccess({
             eventName: CYCLE_TRACKER_EVENTS.delete,
@@ -93,7 +93,7 @@ export const CycleDeleteModal: React.FC<ICycleDelete> = observer((props) => {
       handleSubmit={formSubmit}
       isSubmitting={loader}
       isOpen={isOpen}
-      title="Delete cycle"
+      title="Delete phase"
       content={
         <>
           Are you sure you want to delete cycle{' "'}

@@ -104,7 +104,7 @@ export const InboxIssueMainContent: React.FC<Props> = observer((props) => {
           setToast({
             title: "Success!",
             type: TOAST_TYPE.SUCCESS,
-            message: "Work item deleted successfully",
+            message: "Submission deleted.",
           });
           captureSuccess({
             eventName: WORK_ITEM_TRACKER_EVENTS.delete,
@@ -115,7 +115,7 @@ export const InboxIssueMainContent: React.FC<Props> = observer((props) => {
           setToast({
             title: "Error!",
             type: TOAST_TYPE.ERROR,
-            message: "Work item delete failed",
+            message: "Could not delete the submission.",
           });
           captureError({
             eventName: WORK_ITEM_TRACKER_EVENTS.delete,
@@ -133,9 +133,9 @@ export const InboxIssueMainContent: React.FC<Props> = observer((props) => {
           });
         } catch (error) {
           setToast({
-            title: "Work item update failed",
+            title: "Submission update failed",
             type: TOAST_TYPE.ERROR,
-            message: "Work item update failed",
+            message: "Could not update the submission.",
           });
           captureError({
             eventName: WORK_ITEM_TRACKER_EVENTS.update,

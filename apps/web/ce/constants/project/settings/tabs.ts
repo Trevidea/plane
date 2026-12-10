@@ -3,6 +3,7 @@ import { EUserPermissions } from "@plane/constants";
 import { SettingIcon } from "@/components/icons/attachment";
 // types
 import type { Props } from "@/components/icons/types";
+import { SHOW_ESTIMATES } from "@/constants/kanavio-visibility";
 // constants
 
 export const PROJECT_SETTINGS = {
@@ -16,7 +17,7 @@ export const PROJECT_SETTINGS = {
   },
   members: {
     key: "members",
-    i18n_label: "common.members",
+    i18n_label: "project_settings.members.label",
     href: `/members`,
     access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
     highlight: (pathname: string, baseUrl: string) => pathname === `${baseUrl}/members/`,
@@ -77,6 +78,6 @@ export const PROJECT_SETTINGS_LINKS: {
   PROJECT_SETTINGS["features"],
   PROJECT_SETTINGS["states"],
   PROJECT_SETTINGS["labels"],
-  PROJECT_SETTINGS["estimates"],
+  ...(SHOW_ESTIMATES ? [PROJECT_SETTINGS["estimates"]] : []),
   PROJECT_SETTINGS["automations"],
 ];

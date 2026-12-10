@@ -8,6 +8,7 @@ import { PageHead } from "@/components/core/page-title";
 import { EmailNotificationForm } from "@/components/profile/notification/email-notification-form";
 import { SettingsHeading } from "@/components/settings/heading";
 import { EmailSettingsLoader } from "@/components/ui/loader/settings/email";
+import { SHOW_CARD_SUBSCRIPTIONS } from "@/constants/kanavio-visibility";
 // services
 import { UserService } from "@/services/user.service";
 
@@ -30,7 +31,7 @@ export default function ProfileNotificationPage() {
 
       <SettingsHeading
         title={t("account_settings.notifications.heading")}
-        description={t("account_settings.notifications.description")}
+        description={SHOW_CARD_SUBSCRIPTIONS ? t("account_settings.notifications.description") : undefined}
       />
       <EmailNotificationForm data={data} />
     </>

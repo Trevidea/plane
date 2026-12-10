@@ -27,8 +27,8 @@ export const PROJECT_BASE_FEATURES_LIST: TBaseFeatureList = {
   cycles: {
     key: "cycles",
     property: "cycle_view",
-    title: "Cycles",
-    description: "Timebox work as you see fit per program and change frequency from one period to the next.",
+    title: "Seasons & phases",
+    description: "Organize your season into phases such as preseason, league play, and playoffs.",
     icon: <CycleIcon className="h-5 w-5 flex-shrink-0 rotate-180 text-custom-text-300" />,
     isPro: false,
     isEnabled: true,
@@ -36,8 +36,8 @@ export const PROJECT_BASE_FEATURES_LIST: TBaseFeatureList = {
   modules: {
     key: "modules",
     property: "module_view",
-    title: "Modules",
-    description: "Group work into sub-program-like set-ups with their own leads and assignees.",
+    title: "Position groups",
+    description: "Organize cards by position group or unit, each with its own coach and players.",
     icon: <ModuleIcon width={20} height={20} className="flex-shrink-0 text-custom-text-300" />,
     isPro: false,
     isEnabled: true,
@@ -45,7 +45,7 @@ export const PROJECT_BASE_FEATURES_LIST: TBaseFeatureList = {
   views: {
     key: "views",
     property: "issue_views_view",
-    title: "Views",
+    title: "Saved views",
     description: "Save sorts, filters, and display options for later or share them.",
     icon: <ViewsIcon className="h-5 w-5 flex-shrink-0 text-custom-text-300" />,
     isPro: false,
@@ -54,8 +54,8 @@ export const PROJECT_BASE_FEATURES_LIST: TBaseFeatureList = {
   pages: {
     key: "pages",
     property: "page_view",
-    title: "Pages",
-    description: "Write anything like you write anything.",
+    title: "Playbook",
+    description: "Keep team plays, notes, and reference material in your playbook.",
     icon: <PageIcon className="h-5 w-5 flex-shrink-0 text-custom-text-300" />,
     isPro: false,
     isEnabled: true,
@@ -63,8 +63,8 @@ export const PROJECT_BASE_FEATURES_LIST: TBaseFeatureList = {
   inbox: {
     key: "intake",
     property: "inbox_view",
-    title: "Intake",
-    description: "Consider and discuss work items before you add them to your program.",
+    title: "Submissions",
+    description: "Review submissions before adding them as cards to your program.",
     icon: <IntakeIcon className="h-5 w-5 flex-shrink-0 text-custom-text-300" />,
     isPro: false,
     isEnabled: true,
@@ -105,8 +105,8 @@ type TProjectFeatures = {
 export const PROJECT_FEATURES_LIST: TProjectFeatures = {
   project_features: {
     key: "projects_and_issues",
-    title: "Programs and work items",
-    description: "Toggle these on or off this program.",
+    title: "Program features",
+    description: "Turn features on or off for this program.",
     featureList: PROJECT_BASE_FEATURES_LIST,
   },
   project_others: {

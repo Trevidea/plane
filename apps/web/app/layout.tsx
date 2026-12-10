@@ -13,19 +13,19 @@ import { cn } from "@plane/utils";
 import { AppProvider } from "./provider";
 
 export const metadata: Metadata = {
-  title: "Plane | Simple, extensible, open-source program management tool.",
+  title: "Kanavio | Coaching and player development",
   description: SITE_DESCRIPTION,
   metadataBase: new URL("https://app.plane.so"),
   openGraph: {
-    title: "Plane | Simple, extensible, open-source program management tool.",
-    description: "Open-source program management tool to manage work items, cycles, and product roadmaps easily",
+    title: "Kanavio | Coaching and player development",
+    description: "Manage programs, review film, and track player development with Kanavio.",
     url: "https://app.plane.so/",
     images: [
       {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "Plane - Modern program management",
+        alt: "Kanavio - Modern program management",
       },
     ],
   },
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "Plane - Modern program management",
+        alt: "Kanavio - Modern program management",
       },
     ],
   },
@@ -66,7 +66,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="manifest" href="/site.webmanifest.json" />
         <link rel="shortcut icon" href="/favicon/favicon.ico" />
         {/* Meta info for PWA */}
-        <meta name="application-name" content="Plane" />
+        <meta name="application-name" content="Kanavio" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content={SITE_NAME} />

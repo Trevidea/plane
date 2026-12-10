@@ -199,7 +199,7 @@ export const ProjectViewIssuesHeader: React.FC = observer(() => {
             data-ph-element={WORK_ITEM_TRACKER_ELEMENTS.HEADER_ADD_BUTTON.PROJECT_VIEW}
             size="sm"
           >
-            Add work item
+            Add card
           </Button>
         ) : (
           <></>

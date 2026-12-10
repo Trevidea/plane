@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Workspace Invitations",
+  title: "Department Invitations",
 };
 
 export default function WorkspaceInvitationsLayout({ children }: { children: React.ReactNode }) {

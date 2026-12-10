@@ -16,6 +16,7 @@ import { MemberDropdown } from "@/components/dropdowns/member/dropdown";
 import { ModuleDropdown } from "@/components/dropdowns/module/dropdown";
 import { PriorityDropdown } from "@/components/dropdowns/priority";
 import { StateDropdown } from "@/components/dropdowns/state/dropdown";
+import { SHOW_ESTIMATES } from "@/constants/kanavio-visibility";
 // helpers
 // hooks
 import { useProjectEstimates } from "@/hooks/store/estimates";
@@ -254,7 +255,7 @@ export const DraftIssueProperties: React.FC<IIssueProperties> = observer((props)
       )}
 
       {/* estimates */}
-      {issue.project_id && areEstimateEnabledByProjectId(issue.project_id?.toString()) && (
+      {SHOW_ESTIMATES && issue.project_id && areEstimateEnabledByProjectId(issue.project_id?.toString()) && (
         <div className="h-5" onClick={handleEventPropagation}>
           <EstimateDropdown
             value={issue.estimate_point ?? undefined}

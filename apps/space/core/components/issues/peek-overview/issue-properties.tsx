@@ -46,7 +46,7 @@ export const PeekOverviewIssueProperties: React.FC<Props> = observer(({ issueDet
       setToast({
         type: TOAST_TYPE.INFO,
         title: "Link copied!",
-        message: "Work item link copied to clipboard",
+        message: "Card link copied to clipboard",
       });
     });
   };

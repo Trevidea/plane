@@ -12,8 +12,6 @@ import { BreadcrumbLink } from "@/components/common/breadcrumb-link";
 // hooks
 import { useHome } from "@/hooks/store/use-home";
 import { useUserReadOnly } from "@/hooks/use-user-readonly";
-// local imports
-import { StarUsOnGitHubLink } from "./star-us-link";
 
 export const WorkspaceDashboardHeader = observer(() => {
   // plane hooks
@@ -51,7 +49,6 @@ export const WorkspaceDashboardHeader = observer(() => {
               <div className="hidden text-xs font-medium sm:hidden md:block">{t("home.manage_widgets")}</div>
             </Button>
           )}
-          <StarUsOnGitHubLink />
         </Header.RightItem>
       </Header>
     </>

@@ -6,8 +6,9 @@ import { Calendar, SlidersHorizontal } from "lucide-react";
 // plane package imports
 import { ANALYTICS_X_AXIS_VALUES, ANALYTICS_Y_AXIS_VALUES } from "@plane/constants";
 import type { IAnalyticsParams } from "@plane/types";
-import { ChartYAxisMetric } from "@plane/types";
+import { ChartXAxisProperty, ChartYAxisMetric } from "@plane/types";
 import { cn } from "@plane/utils";
+import { SHOW_ESTIMATES } from "@/constants/kanavio-visibility";
 // plane web components
 import { SelectXAxis } from "./select-x-axis";
 import { SelectYAxis } from "./select-y-axis";
@@ -24,11 +25,19 @@ type Props = {
 export const AnalyticsSelectParams: React.FC<Props> = observer((props) => {
   const { control, params, classNames, isEpic } = props;
   const xAxisOptions = useMemo(
-    () => ANALYTICS_X_AXIS_VALUES.filter((option) => option.value !== params.group_by),
+    () =>
+      ANALYTICS_X_AXIS_VALUES.filter(
+        (option) =>
+          (SHOW_ESTIMATES || option.value !== ChartXAxisProperty.ESTIMATE_POINTS) && option.value !== params.group_by
+      ),
     [params.group_by]
   );
   const groupByOptions = useMemo(
-    () => ANALYTICS_X_AXIS_VALUES.filter((option) => option.value !== params.x_axis),
+    () =>
+      ANALYTICS_X_AXIS_VALUES.filter(
+        (option) =>
+          (SHOW_ESTIMATES || option.value !== ChartXAxisProperty.ESTIMATE_POINTS) && option.value !== params.x_axis
+      ),
     [params.x_axis]
   );
 

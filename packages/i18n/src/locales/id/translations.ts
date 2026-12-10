@@ -82,7 +82,7 @@ export default {
       already_have_an_account: "Sudah punya akun?",
       login: "Masuk",
       create_account: "Buat akun",
-      new_to_plane: "Baru di Plane?",
+      new_to_plane: "Baru di Kanavio?",
       back_to_sign_in: "Kembali ke halaman masuk",
       resend_in: "Kirim ulang dalam {seconds} detik",
       sign_in_with_unique_code: "Masuk dengan kode unik",

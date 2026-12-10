@@ -27,7 +27,7 @@ export const WORKSPACE_ACTIVE_CYCLES_DETAILS = [
   },
   {
     key: "get_snapshot_of_each_active_cycle",
-    title: "Get a snapshot of each active cycle.",
+    title: "Get a snapshot of each active phase.",
     description:
       "Track high-level metrics for all active cycles, see their state of progress, and get a sense of scope against deadlines.",
     icon: CircleDashed,
@@ -35,20 +35,20 @@ export const WORKSPACE_ACTIVE_CYCLES_DETAILS = [
   {
     key: "compare_burndowns",
     title: "Compare burndowns.",
-    description: "Monitor how each of your teams are performing with a peek into each cycle’s burndown report.",
+    description: "Monitor how each of your teams are performing with a peek into each phase’s burndown report.",
     icon: BarChart4,
   },
   {
     key: "quickly_see_make_or_break_issues",
-    title: "Quickly see make-or-break work items. ",
+    title: "Quickly see make-or-break cards.",
     description:
       "Preview high-priority work items for each cycle against due dates. See all of them per cycle in one click.",
     icon: AlertOctagon,
   },
   {
     key: "zoom_into_cycles_that_need_attention",
-    title: "Zoom into cycles that need attention. ",
-    description: "Investigate the state of any cycle that doesn’t conform to expectations in one click.",
+    title: "Zoom into phases that need attention.",
+    description: "Investigate the stage of any phase that doesn’t conform to expectations in one click.",
     icon: Search,
   },
   {

@@ -5,6 +5,7 @@ import { useTranslation } from "@plane/i18n";
 import { Button } from "@plane/propel/button";
 import { Tooltip } from "@plane/propel/tooltip";
 // hooks
+import { SHOW_PLANE_PROMOTIONS } from "@/constants/kanavio-visibility";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 import packageJson from "../../../package.json";
 // local components
@@ -20,12 +21,14 @@ export const WorkspaceEditionBadge = observer(() => {
 
   return (
     <>
-      <PaidPlanUpgradeModal
-        isOpen={isPaidPlanPurchaseModalOpen}
-        handleClose={() => setIsPaidPlanPurchaseModalOpen(false)}
-      />
+      {SHOW_PLANE_PROMOTIONS && (
+        <PaidPlanUpgradeModal
+          isOpen={isPaidPlanPurchaseModalOpen}
+          handleClose={() => setIsPaidPlanPurchaseModalOpen(false)}
+        />
+      )}
       <Tooltip tooltipContent={`Version: v${packageJson.version}`} isMobile={isMobile}>
-        <span className="w-fit min-w-24 cursor-pointer rounded-2xl px-2 py-1 text-center text-sm font-medium outline-none"></span>
+        <span className="w-fit min-w-24 cursor-pointer rounded-2xl px-2 py-1 text-center text-sm font-medium outline-none" />
         {/* <Button
           tabIndex={-1}
           variant="accent-primary"

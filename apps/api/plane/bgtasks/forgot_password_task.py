@@ -31,7 +31,7 @@ def forgot_password(first_name, email, uidb64, token, current_site):
             EMAIL_FROM,
         ) = get_email_configuration()
 
-        subject = "A new password to your Plane account has been requested"
+        subject = "Reset your Kanavio password"
 
         context = {
             "first_name": first_name,

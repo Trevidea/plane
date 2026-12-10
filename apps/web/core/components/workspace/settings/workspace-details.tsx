@@ -79,7 +79,7 @@ export const WorkspaceDetails: FC = observer(() => {
         setToast({
           title: "Success!",
           type: TOAST_TYPE.SUCCESS,
-          message: "Workspace updated successfully",
+          message: "Department updated successfully",
         });
       })
       .catch((err) => {
@@ -105,7 +105,7 @@ export const WorkspaceDetails: FC = observer(() => {
         setToast({
           type: TOAST_TYPE.SUCCESS,
           title: "Success!",
-          message: "Workspace picture removed successfully.",
+          message: "Department picture removed successfully.",
         });
       })
       .catch(() => {
@@ -123,7 +123,7 @@ export const WorkspaceDetails: FC = observer(() => {
     copyUrlToClipboard(`${currentWorkspace.slug}`).then(() => {
       setToast({
         type: TOAST_TYPE.SUCCESS,
-        title: "Workspace URL copied to the clipboard.",
+        title: "Department URL copied to the clipboard.",
       });
     });
   };

@@ -88,7 +88,7 @@ export const LifecycleStateList: FC<TLifecycleStateList> = observer((props) => {
               <Button
                 unstyled
                 type="button"
-                aria-label={`Set up ${STATE_GROUPS[groupKey].label} state`}
+                aria-label={`Set up ${STATE_GROUPS[groupKey].label} stage`}
                 onClick={() => setCreatingGroup(groupKey)}
                 className="flex size-5 items-center justify-center rounded text-custom-text-200 hover:bg-custom-background-80 hover:text-custom-text-100"
               >

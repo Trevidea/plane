@@ -83,7 +83,7 @@ export const IssuesHeader = observer(() => {
                     ? "coaching cards"
                     : "coaching card"
                   : issuesCount > 1
-                    ? "work items"
+                    ? "Cards"
                     : "work item"
               } in this program`}
               position="bottom"

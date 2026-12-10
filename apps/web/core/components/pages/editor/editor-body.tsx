@@ -18,6 +18,7 @@ import { ERowVariant, Row } from "@plane/ui";
 import { cn, generateRandomColor, hslToHex } from "@plane/utils";
 // components
 import { EditorMentionsRoot } from "@/components/editor/embeds/mentions";
+import { SHOW_PLANE_AI } from "@/constants/kanavio-visibility";
 // hooks
 import { useEditorMention } from "@/hooks/editor";
 import { useMember } from "@/hooks/store/use-member";
@@ -248,9 +249,7 @@ export const PageEditorBody: React.FC<Props> = observer((props) => {
           user={userConfig}
           disabledExtensions={documentEditorExtensions.disabled}
           flaggedExtensions={documentEditorExtensions.flagged}
-          aiHandler={{
-            menu: getAIMenu,
-          }}
+          aiHandler={SHOW_PLANE_AI ? { menu: getAIMenu } : undefined}
           onAssetChange={updateAssetsList}
           extendedEditorProps={extendedEditorProps}
         />

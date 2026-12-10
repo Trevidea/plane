@@ -9,6 +9,7 @@ import { getSubscriptionTextColor } from "@plane/ui";
 import { cn } from "@plane/utils";
 // components
 import { SettingsHeading } from "@/components/settings/heading";
+import { SHOW_PLANE_PROMOTIONS } from "@/constants/kanavio-visibility";
 // local imports
 import { PlansComparison } from "./comparison/root";
 
@@ -38,6 +39,8 @@ export const BillingRoot = observer(() => {
   const setBillingFrequency = (subscriptionType: EProductSubscriptionEnum, frequency: TBillingFrequency): void =>
     setProductBillingFrequency({ ...productBillingFrequency, [subscriptionType]: frequency });
 
+  if (!SHOW_PLANE_PROMOTIONS) return null;
+
   return (
     <section className="relative size-full flex flex-col overflow-y-auto scrollbar-hide">
       <SettingsHeading
@@ -55,7 +58,7 @@ export const BillingRoot = observer(() => {
                   Community
                 </h4>
                 <div className="text-sm text-custom-text-200 font-medium">
-                  Unlimited projects, issues, cycles, modules, pages, and storage
+                  Unlimited programs, cards, phases, position groups, pages, and storage
                 </div>
               </div>
             </div>

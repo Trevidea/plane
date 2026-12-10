@@ -53,7 +53,7 @@ export const PeekOverviewHeader: React.FC<Props> = observer((props) => {
       setToast({
         type: TOAST_TYPE.SUCCESS,
         title: "Link copied!",
-        message: "Work item link copied to clipboard.",
+        message: "Card link copied to clipboard.",
       });
     });
   };

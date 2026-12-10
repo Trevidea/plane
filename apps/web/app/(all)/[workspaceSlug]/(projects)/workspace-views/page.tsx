@@ -11,6 +11,7 @@ import { Input } from "@plane/ui";
 import { PageHead } from "@/components/core/page-title";
 import { GlobalDefaultViewListItem } from "@/components/workspace/views/default-view-list-item";
 import { GlobalViewsList } from "@/components/workspace/views/views-list";
+import { SHOW_CARD_SUBSCRIPTIONS } from "@/constants/kanavio-visibility";
 // hooks
 import { useWorkspace } from "@/hooks/store/use-workspace";
 
@@ -37,11 +38,13 @@ const WorkspaceViewsPage = observer(() => {
           />
         </div>
         <div className="flex flex-col h-full w-full vertical-scrollbar scrollbar-lg">
-          {DEFAULT_GLOBAL_VIEWS_LIST.filter((v) => t(v.i18n_label).toLowerCase().includes(query.toLowerCase())).map(
-            (option) => (
-              <GlobalDefaultViewListItem key={option.key} view={option} />
-            )
-          )}
+          {DEFAULT_GLOBAL_VIEWS_LIST.filter(
+            (v) =>
+              (SHOW_CARD_SUBSCRIPTIONS || v.key !== "subscribed") &&
+              t(v.i18n_label).toLowerCase().includes(query.toLowerCase())
+          ).map((option) => (
+            <GlobalDefaultViewListItem key={option.key} view={option} />
+          ))}
           <GlobalViewsList searchQuery={query} />
         </div>
       </div>

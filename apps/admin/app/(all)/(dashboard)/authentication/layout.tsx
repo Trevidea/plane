@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Authentication Settings - Plane Web",
+  title: "Authentication Settings - Kanavio Web",
 };
 
 export default function AuthenticationLayout({ children }: { children: ReactNode }) {

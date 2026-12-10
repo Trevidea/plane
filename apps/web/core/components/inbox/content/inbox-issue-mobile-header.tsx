@@ -141,7 +141,7 @@ export const InboxIssueActionsMobileHeader: React.FC<Props> = observer((props) =
               <CustomMenu.MenuItem onClick={handleCopyIssueLink}>
                 <div className="flex items-center gap-2">
                   <Link size={14} strokeWidth={2} />
-                  Copy work item link
+                  Copy submission link
                 </div>
               </CustomMenu.MenuItem>
             )}
@@ -149,7 +149,7 @@ export const InboxIssueActionsMobileHeader: React.FC<Props> = observer((props) =
               <CustomMenu.MenuItem onClick={() => router.push(workItemLink)}>
                 <div className="flex items-center gap-2">
                   <ExternalLink size={14} strokeWidth={2} />
-                  Open work item
+                  Open submission
                 </div>
               </CustomMenu.MenuItem>
             )}

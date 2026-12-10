@@ -61,7 +61,7 @@ const InstanceGitlabAuthenticationPage = observer(() => {
         <div className="border-b border-custom-border-100 mx-4 py-4 space-y-1 flex-shrink-0">
           <AuthenticationMethodCard
             name="GitLab"
-            description="Allow members to login or sign up to plane with their GitLab accounts."
+            description=""
             icon={<Image src={GitlabLogo} height={24} width={24} alt="GitLab Logo" />}
             config={
               <ToggleSwitch

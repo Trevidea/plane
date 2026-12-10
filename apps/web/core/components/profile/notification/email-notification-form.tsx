@@ -10,6 +10,7 @@ import type { IUserEmailNotificationSettings } from "@plane/types";
 // ui
 import { ToggleSwitch } from "@plane/ui";
 // services
+import { SHOW_ESTIMATES } from "@/constants/kanavio-visibility";
 import { captureClick, captureError, captureSuccess } from "@/helpers/event-tracker.helper";
 import { UserService } from "@/services/user.service";
 // types
@@ -73,7 +74,9 @@ export const EmailNotificationForm: FC<IEmailNotificationFormProps> = (props) =>
         <div className="flex gap-2 items-center pt-2">
           <div className="grow">
             <div className="pb-1 text-base font-medium text-custom-text-100">{t("property_changes")}</div>
-            <div className="text-sm font-normal text-custom-text-300">{t("property_changes_description")}</div>
+            {SHOW_ESTIMATES && (
+              <div className="text-sm font-normal text-custom-text-300">{t("property_changes_description")}</div>
+            )}
           </div>
           <div className="shrink-0">
             <Controller

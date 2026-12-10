@@ -93,7 +93,7 @@ export const BulkDeleteIssuesModal: React.FC<Props> = observer((props) => {
       setToast({
         type: TOAST_TYPE.ERROR,
         title: "Error!",
-        message: "Please select at least one work item.",
+        message: "Please select at least one card.",
       });
       return;
     }
@@ -105,7 +105,7 @@ export const BulkDeleteIssuesModal: React.FC<Props> = observer((props) => {
         setToast({
           type: TOAST_TYPE.SUCCESS,
           title: "Success!",
-          message: "Work items deleted successfully!",
+          message: "Cards deleted successfully!",
         });
         handleClose();
       })
@@ -122,7 +122,7 @@ export const BulkDeleteIssuesModal: React.FC<Props> = observer((props) => {
     issues.length > 0 ? (
       <li className="p-2">
         {query === "" && (
-          <h2 className="mb-2 mt-4 px-3 text-xs font-semibold text-custom-text-100">Select work items to delete</h2>
+          <h2 className="mb-2 mt-4 px-3 text-xs font-semibold text-custom-text-100">Select cards to delete</h2>
         )}
         <ul className="text-sm text-custom-text-200">
           {issues.map((issue) => (

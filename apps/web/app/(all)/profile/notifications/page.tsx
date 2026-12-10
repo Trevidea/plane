@@ -8,6 +8,7 @@ import { EmailNotificationForm } from "@/components/profile/notification/email-n
 import { ProfileSettingContentHeader } from "@/components/profile/profile-setting-content-header";
 import { ProfileSettingContentWrapper } from "@/components/profile/profile-setting-content-wrapper";
 import { EmailSettingsLoader } from "@/components/ui/loader/settings/email";
+import { SHOW_CARD_SUBSCRIPTIONS } from "@/constants/kanavio-visibility";
 // services
 import { UserService } from "@/services/user.service";
 
@@ -30,7 +31,11 @@ export default function ProfileNotificationPage() {
       <ProfileSettingContentWrapper>
         <ProfileSettingContentHeader
           title={t("email_notifications")}
-          description={t("stay_in_the_loop_on_issues_you_are_subscribed_to_enable_this_to_get_notified")}
+          description={
+            SHOW_CARD_SUBSCRIPTIONS
+              ? t("stay_in_the_loop_on_issues_you_are_subscribed_to_enable_this_to_get_notified")
+              : undefined
+          }
         />
         <EmailNotificationForm data={data} />
       </ProfileSettingContentWrapper>

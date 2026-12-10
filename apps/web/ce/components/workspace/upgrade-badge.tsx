@@ -2,6 +2,7 @@ import type { FC } from "react";
 // helpers
 import { useTranslation } from "@plane/i18n";
 import { cn } from "@plane/utils";
+import { SHOW_PLANE_PROMOTIONS } from "@/constants/kanavio-visibility";
 
 type TUpgradeBadge = {
   className?: string;
@@ -12,6 +13,8 @@ export const UpgradeBadge: FC<TUpgradeBadge> = (props) => {
   const { className, size = "sm" } = props;
 
   const { t } = useTranslation();
+
+  if (!SHOW_PLANE_PROMOTIONS) return null;
 
   return (
     <div

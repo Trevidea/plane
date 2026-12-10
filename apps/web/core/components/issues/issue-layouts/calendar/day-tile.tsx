@@ -117,7 +117,7 @@ export const CalendarDayTile: React.FC<Props> = observer((props) => {
               setToast({
                 type: TOAST_TYPE.ERROR,
                 title: "Error!",
-                message: "Due date cannot be before the start date of the work item.",
+                message: "Due date cannot be before the start date of the card.",
               });
               return;
             }
@@ -171,7 +171,7 @@ export const CalendarDayTile: React.FC<Props> = observer((props) => {
         <div className="h-full w-full hidden md:block">
           <div
             className={cn(
-              `h-full w-full select-none ${isDraggingOver ? `bg-custom-background-90 opacity-70` : 'bg-custom-background-100'}`,
+              `h-full w-full select-none ${isDraggingOver ? `bg-custom-background-90 opacity-70` : "bg-custom-background-100"}`,
               {
                 "min-h-[5rem]": isMonthLayout,
               }

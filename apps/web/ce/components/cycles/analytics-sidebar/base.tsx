@@ -11,6 +11,7 @@ import { getDate } from "@plane/utils";
 import ProgressChart from "@/components/core/sidebar/progress-chart";
 import { validateCycleSnapshot } from "@/components/cycles/analytics-sidebar/issue-progress";
 import { EstimateTypeDropdown } from "@/components/cycles/dropdowns";
+import { SHOW_ESTIMATES } from "@/constants/kanavio-visibility";
 // hooks
 import { useCycle } from "@/hooks/store/use-cycle";
 
@@ -33,7 +34,7 @@ export const SidebarChart: FC<ProgressChartProps> = observer((props) => {
   const cycleEndDate = getDate(cycleDetails?.end_date);
   const totalEstimatePoints = cycleDetails?.total_estimate_points || 0;
   const totalIssues = cycleDetails?.total_issues || 0;
-  const estimateType = getEstimateTypeByCycleId(cycleId);
+  const estimateType = SHOW_ESTIMATES ? getEstimateTypeByCycleId(cycleId) : "issues";
 
   const chartDistributionData =
     estimateType === "points" ? cycleDetails?.estimate_distribution : cycleDetails?.distribution || undefined;
@@ -61,9 +62,11 @@ export const SidebarChart: FC<ProgressChartProps> = observer((props) => {
   };
   return (
     <div>
-      <div className="relative flex items-center justify-between gap-2 pt-4">
-        <EstimateTypeDropdown value={estimateType} onChange={onChange} cycleId={cycleId} projectId={projectId} />
-      </div>
+      {SHOW_ESTIMATES && (
+        <div className="relative flex items-center justify-between gap-2 pt-4">
+          <EstimateTypeDropdown value={estimateType} onChange={onChange} cycleId={cycleId} projectId={projectId} />
+        </div>
+      )}
       <div className="py-4">
         <div>
           {cycleStartDate && cycleEndDate && completionChartDistributionData ? (

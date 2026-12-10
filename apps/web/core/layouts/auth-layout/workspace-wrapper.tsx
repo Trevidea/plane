@@ -175,9 +175,9 @@ export const WorkspaceAuthWrapper: FC<IWorkspaceAuthWrapper> = observer((props) 
             <div className="relative flex-shrink-0">
               <Image src={WorkSpaceNotAvailable} className="h-[220px] object-contain object-center" alt="Plane logo" />
             </div>
-            <h3 className="text-center text-lg font-semibold">Workspace not found</h3>
+            <h3 className="text-center text-lg font-semibold">Department not found</h3>
             <p className="text-center text-sm text-custom-text-200">
-              No workspace found with the URL. It may not exist or you lack authorization to view it.
+              No department found with the URL. It may not exist or you lack authorization to view it.
             </p>
             <div className="flex items-center justify-center gap-2 pt-4">
               {allWorkspaces && allWorkspaces.length > 0 && (
@@ -195,7 +195,7 @@ export const WorkspaceAuthWrapper: FC<IWorkspaceAuthWrapper> = observer((props) 
               )}
               {allWorkspaces && allWorkspaces.length === 0 && (
                 <Link href={`/`} className={cn(getButtonStyling("neutral-primary", "md"))}>
-                  Create new workspace
+                  Create new department
                 </Link>
               )}
             </div>
@@ -231,7 +231,7 @@ export const WorkspaceAuthWrapper: FC<IWorkspaceAuthWrapper> = observer((props) 
               <Link href="/create-workspace">
                 <span>
                   <Button variant="primary" size="sm">
-                    Create new workspace
+                    Create new department
                   </Button>
                 </span>
               </Link>

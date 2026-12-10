@@ -9,6 +9,7 @@ import { PageHead } from "@/components/core/page-title";
 import { EstimateRoot } from "@/components/estimates";
 // hooks
 import { SettingsContentWrapper } from "@/components/settings/content-wrapper";
+import { SHOW_ESTIMATES } from "@/constants/kanavio-visibility";
 import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
 
@@ -22,7 +23,7 @@ const EstimatesSettingsPage = observer(() => {
   const pageTitle = currentProjectDetails?.name ? `${currentProjectDetails?.name} - Estimates` : undefined;
   const canPerformProjectAdminActions = allowPermissions([EUserPermissions.ADMIN], EUserPermissionsLevel.PROJECT);
 
-  if (!workspaceSlug || !projectId) return <></>;
+  if (!SHOW_ESTIMATES || !workspaceSlug || !projectId) return null;
 
   if (workspaceUserInfo && !canPerformProjectAdminActions) {
     return <NotAuthorizedView section="settings" isProjectView className="h-auto" />;

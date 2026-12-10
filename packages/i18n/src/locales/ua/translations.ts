@@ -82,7 +82,7 @@ export default {
       already_have_an_account: "Вже маєте обліковий запис?",
       login: "Увійти",
       create_account: "Створити обліковий запис",
-      new_to_plane: "Вперше в Plane?",
+      new_to_plane: "Вперше в Kanavio?",
       back_to_sign_in: "Повернутися до входу",
       resend_in: "Надіслати повторно через {seconds} секунд",
       sign_in_with_unique_code: "Увійти за допомогою унікального коду",

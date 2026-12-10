@@ -8,6 +8,7 @@ import { Disclosure, Transition } from "@headlessui/react";
 import { AnalyticsIcon, CycleIcon, ProjectIcon, ViewsIcon } from "@plane/propel/icons";
 import { EUserWorkspaceRoles } from "@plane/types";
 // hooks
+import { SHOW_PLANE_PROMOTIONS } from "@/constants/kanavio-visibility";
 import useLocalStorage from "@/hooks/use-local-storage";
 // local imports
 import { SidebarWorkspaceMenuHeader } from "./workspace-menu-header";
@@ -71,9 +72,11 @@ export const SidebarWorkspaceMenu = observer(() => {
       >
         {isWorkspaceMenuOpen && (
           <Disclosure.Panel as="div" className="flex flex-col mt-0.5 gap-0.5" static>
-            {SIDEBAR_WORKSPACE_MENU_ITEMS.map((item) => (
-              <SidebarWorkspaceMenuItem key={item.key} item={item} />
-            ))}
+            {SIDEBAR_WORKSPACE_MENU_ITEMS.filter((item) => SHOW_PLANE_PROMOTIONS || item.key !== "active-cycles").map(
+              (item) => (
+                <SidebarWorkspaceMenuItem key={item.key} item={item} />
+              )
+            )}
           </Disclosure.Panel>
         )}
       </Transition>

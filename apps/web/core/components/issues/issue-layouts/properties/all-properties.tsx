@@ -52,6 +52,7 @@ import { StateDropdown } from "@/components/dropdowns/state/dropdown";
 // helpers
 import { TimeDropdown } from "@/components/dropdowns/time-picker";
 import { YearRangeDropdown } from "@/components/dropdowns/year-property";
+import { SHOW_ESTIMATES } from "@/constants/kanavio-visibility";
 import { getEventDateError } from "@/helpers/event-date-error";
 import { captureSuccess } from "@/helpers/event-tracker.helper";
 // hooks
@@ -63,9 +64,9 @@ import { useProjectState } from "@/hooks/store/use-project-state";
 import { useAppRouter } from "@/hooks/use-app-router";
 import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 import { usePlatformOS } from "@/hooks/use-platform-os";
-import { MediaLibraryService } from "@/services/media-library.service";
 // plane web components
 import { WorkItemLayoutAdditionalProperties } from "@/plane-web/components/issues/issue-layouts/additional-properties";
+import { MediaLibraryService } from "@/services/media-library.service";
 // local components
 import { IssuePropertyLabels } from "./labels";
 import { WithDisplayPropertiesHOC } from "./with-display-properties-HOC";
@@ -619,7 +620,7 @@ export const IssueProperties: React.FC<IIssueProperties> = observer((props) => {
       </>
 
       {/* estimates */}
-      {projectId && areEstimateEnabledByProjectId(projectId?.toString()) && (
+      {SHOW_ESTIMATES && projectId && areEstimateEnabledByProjectId(projectId?.toString()) && (
         <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="estimate">
           <div className="h-5" onFocus={handleEventPropagation} onClick={handleEventPropagation}>
             <EstimateDropdown

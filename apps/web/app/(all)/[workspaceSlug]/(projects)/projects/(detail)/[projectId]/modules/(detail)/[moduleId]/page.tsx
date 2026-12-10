@@ -55,10 +55,10 @@ const ModuleIssuesPage = observer(() => {
       {error ? (
         <EmptyState
           image={emptyModule}
-          title="Module does not exist"
-          description="The module you are looking for does not exist or has been deleted."
+          title="Position group does not exist"
+          description="The position group you are looking for does not exist or has been deleted."
           primaryButton={{
-            text: "View other modules",
+            text: "View other position groups",
             onClick: () => router.push(`/${workspaceSlug}/projects/${projectId}/modules`),
           }}
         />

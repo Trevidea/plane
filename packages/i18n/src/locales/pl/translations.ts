@@ -82,7 +82,7 @@ export default {
       already_have_an_account: "Masz już konto?",
       login: "Zaloguj się",
       create_account: "Utwórz konto",
-      new_to_plane: "Nowy w Plane?",
+      new_to_plane: "Nowy w Kanavio?",
       back_to_sign_in: "Powrót do logowania",
       resend_in: "Wyślij ponownie za {seconds} sekund",
       sign_in_with_unique_code: "Zaloguj się za pomocą unikalnego kodu",

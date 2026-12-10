@@ -12,7 +12,7 @@ const sidebarOptions: {
 }[] = [
   {
     key: "work-items",
-    label: "Work items",
+    label: "Cards",
     Icon: WorkItemsIcon,
   },
   {

@@ -82,7 +82,7 @@ export default {
       already_have_an_account: "已有账号？",
       login: "登录",
       create_account: "创建账号",
-      new_to_plane: "首次使用 Plane？",
+      new_to_plane: "首次使用 Kanavio？",
       back_to_sign_in: "返回登录",
       resend_in: "{seconds} 秒后重新发送",
       sign_in_with_unique_code: "使用唯一码登录",

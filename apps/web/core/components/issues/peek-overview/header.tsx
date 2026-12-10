@@ -1,7 +1,5 @@
 "use client";
 
-import { useUserReadOnly } from "@/hooks/use-user-readonly";
-
 import type { FC } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { observer } from "mobx-react";
@@ -17,6 +15,7 @@ import type { TIssueAttachment, TNameDescriptionLoader } from "@plane/types";
 import { EIssuesStoreType } from "@plane/types";
 import { Button, AlertModalCore, Badge, CustomSelect } from "@plane/ui";
 import { copyUrlToClipboard, generateWorkItemLink, getAssetIdFromUrl, getFileName, getFileURL } from "@plane/utils";
+import { SHOW_CARD_SUBSCRIPTIONS } from "@/constants/kanavio-visibility";
 // helpers
 import { captureError, captureSuccess } from "@/helpers/event-tracker.helper";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
@@ -27,6 +26,7 @@ import { useProjectState } from "@/hooks/store/use-project-state";
 import { useUser } from "@/hooks/store/user";
 // hooks
 import { usePlatformOS } from "@/hooks/use-platform-os";
+import { useUserReadOnly } from "@/hooks/use-user-readonly";
 import { MediaLibraryService } from "@/services/media-library.service";
 // local imports
 import { IssueSubscription } from "../issue-detail/subscription";
@@ -589,7 +589,15 @@ export const IssuePeekOverviewHeader: FC<PeekOverviewHeaderProps> = observer((pr
     return () => {
       isMounted = false;
     };
-  }, [disabled, issueId, normalizedDescriptionImages, mediaLibraryService, projectId, workspaceSlug, setInlineCleanupModalOpen]);
+  }, [
+    disabled,
+    issueId,
+    normalizedDescriptionImages,
+    mediaLibraryService,
+    projectId,
+    workspaceSlug,
+    setInlineCleanupModalOpen,
+  ]);
 
   const handleInlineCleanupClose = useCallback(() => {
     setInlineCleanupModalOpen(false);
@@ -1103,7 +1111,7 @@ export const IssuePeekOverviewHeader: FC<PeekOverviewHeaderProps> = observer((pr
         <div className="flex items-center gap-x-4">
           <NameDescriptionUpdateStatus isSubmitting={isSubmitting} />
           <div className="flex items-center gap-4">
-            {!isReadOnlyUser && currentUser && !isArchived && !isCoachingCard && (
+            {SHOW_CARD_SUBSCRIPTIONS && !isReadOnlyUser && currentUser && !isArchived && !isCoachingCard && (
               <IssueSubscription workspaceSlug={workspaceSlug} projectId={projectId} issueId={issueId} />
             )}
             {!isReadOnlyUser && hasMediaAssets && (

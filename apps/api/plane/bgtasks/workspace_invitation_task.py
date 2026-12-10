@@ -90,7 +90,7 @@ def invitation_message(invitation, user, current_site="", *, roster=None):
         html = render_to_string("emails/invitations/player_invitation.html", context)
         body = render_to_string("emails/invitations/player_invitation.txt", context).strip()
     else:
-        subject = f"{first_name} has invited you to join them in {workspace.name} on Plane"
+        subject = f"{first_name} has invited you to join them in {workspace.name} on Kanavio"
         html = render_to_string("emails/invitations/workspace_invitation.html", context)
         body = strip_tags(html)
 

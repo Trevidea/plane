@@ -53,7 +53,7 @@ export const IssueRelationSelect: React.FC<TIssueRelationSelect> = observer((pro
       setToast({
         type: TOAST_TYPE.ERROR,
         title: "Error!",
-        message: "Please select at least one work item.",
+        message: "Please select at least one card.",
       });
       return;
     }

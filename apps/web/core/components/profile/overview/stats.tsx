@@ -9,6 +9,7 @@ import { useTranslation } from "@plane/i18n";
 import { CreateIcon, LayerStackIcon } from "@plane/propel/icons";
 import type { IUserProfileData } from "@plane/types";
 import { Loader, Card, ECardSpacing, ECardDirection } from "@plane/ui";
+import { SHOW_CARD_SUBSCRIPTIONS } from "@/constants/kanavio-visibility";
 // types
 
 type Props = {
@@ -41,12 +42,14 @@ export const ProfileStats: React.FC<Props> = ({ userProfile }) => {
     },
   ];
 
+  const visibleCards = overviewCards.filter((card) => SHOW_CARD_SUBSCRIPTIONS || card.route !== "subscribed");
+
   return (
     <div className="space-y-2">
       <h3 className="text-lg font-medium">{t("profile.stats.overview")}</h3>
       {userProfile ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {overviewCards.map((card) => (
+          {visibleCards.map((card) => (
             <Link key={card.route} href={`/${workspaceSlug}/profile/${userId}/${card.route}`}>
               <Card direction={ECardDirection.ROW} spacing={ECardSpacing.SM} className="h-full">
                 <div className="grid h-11 w-11 place-items-center rounded bg-custom-background-90">
@@ -62,9 +65,9 @@ export const ProfileStats: React.FC<Props> = ({ userProfile }) => {
         </div>
       ) : (
         <Loader className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <Loader.Item height="80px" />
-          <Loader.Item height="80px" />
-          <Loader.Item height="80px" />
+          {visibleCards.map((card) => (
+            <Loader.Item key={card.route} height="80px" />
+          ))}
         </Loader>
       )}
     </div>

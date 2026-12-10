@@ -235,7 +235,7 @@ export const ModuleIssuesHeader: React.FC = observer(() => {
                 data-ph-element={WORK_ITEM_TRACKER_ELEMENTS.HEADER_ADD_BUTTON.MODULE}
                 size="sm"
               >
-                Add work item
+                Add card
               </Button>
             </>
           ) : (

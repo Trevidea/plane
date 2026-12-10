@@ -12,7 +12,7 @@ const TABS = {
   },
   workspace: {
     key: "workspace",
-    label: "Workspace",
+    label: "Department",
     href: `/settings/`,
   },
   projects: {

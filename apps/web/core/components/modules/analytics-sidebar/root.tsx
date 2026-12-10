@@ -151,7 +151,7 @@ export const ModuleAnalyticsSidebar: React.FC<Props> = observer((props) => {
         setToast({
           type: TOAST_TYPE.SUCCESS,
           title: "Success!",
-          message: "Module link deleted successfully.",
+          message: "Position group link deleted successfully.",
         });
       })
       .catch(() => {
@@ -175,7 +175,7 @@ export const ModuleAnalyticsSidebar: React.FC<Props> = observer((props) => {
     setToast({
       type: TOAST_TYPE.SUCCESS,
       title: "Success!",
-      message: "Module updated successfully.",
+      message: "Position group updated successfully.",
     });
   };
 

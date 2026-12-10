@@ -64,7 +64,7 @@ export const CreateUpdateModuleModal: React.FC<Props> = observer((props) => {
         setToast({
           type: TOAST_TYPE.SUCCESS,
           title: "Success!",
-          message: "Module created successfully.",
+          message: "Position group created successfully.",
         });
         captureSuccess({
           eventName: MODULE_TRACKER_EVENTS.create,
@@ -96,7 +96,7 @@ export const CreateUpdateModuleModal: React.FC<Props> = observer((props) => {
         setToast({
           type: TOAST_TYPE.SUCCESS,
           title: "Success!",
-          message: "Module updated successfully.",
+          message: "Position group updated successfully.",
         });
         captureSuccess({
           eventName: MODULE_TRACKER_EVENTS.update,
@@ -107,7 +107,7 @@ export const CreateUpdateModuleModal: React.FC<Props> = observer((props) => {
         setToast({
           type: TOAST_TYPE.ERROR,
           title: "Error!",
-          message: err?.detail ?? err?.error ?? "Module could not be updated. Please try again.",
+          message: err?.detail ?? err?.error ?? "Position group could not be updated. Please try again.",
         });
         captureError({
           eventName: MODULE_TRACKER_EVENTS.update,

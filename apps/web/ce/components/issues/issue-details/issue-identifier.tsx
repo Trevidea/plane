@@ -52,7 +52,7 @@ export const IdentifierText: React.FC<TIdentifierTextProps> = (props) => {
       navigator.clipboard.writeText(identifier).then(() => {
         setToast({
           type: TOAST_TYPE.SUCCESS,
-          title: "Work item ID copied to clipboard",
+          title: "Card ID copied to clipboard",
         });
       });
     }

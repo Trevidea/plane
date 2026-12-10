@@ -51,7 +51,7 @@ export const DeleteModuleModal: React.FC<Props> = observer((props) => {
         setToast({
           type: TOAST_TYPE.SUCCESS,
           title: "Success!",
-          message: "Module deleted successfully.",
+          message: "Position group deleted successfully.",
         });
         captureSuccess({
           eventName: MODULE_TRACKER_EVENTS.delete,
@@ -83,7 +83,7 @@ export const DeleteModuleModal: React.FC<Props> = observer((props) => {
       handleSubmit={handleDeletion}
       isSubmitting={isDeleteLoading}
       isOpen={isOpen}
-      title="Delete module"
+      title="Delete position group"
       content={
         <>
           Are you sure you want to delete module-{" "}
