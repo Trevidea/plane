@@ -150,21 +150,19 @@ const GroupCard = ({
   const count = group.players.length;
   const description = group.description.trim();
   return (
-    <article className="relative flex min-h-48 min-w-0 flex-col rounded-xl border border-custom-border-200 bg-custom-background-90/50 p-4 transition-colors hover:border-custom-border-300 hover:bg-custom-background-90">
+    <article className="relative flex min-w-0 flex-col rounded-xl border border-custom-border-200 bg-custom-background-90/50 p-3 transition-colors hover:border-custom-border-300 hover:bg-custom-background-90">
       <Link
         href={groupHref(group)}
         aria-label={`Open ${group.name}`}
         className="absolute inset-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-custom-primary-100"
       />
-      <div className="pointer-events-none flex items-center gap-3">
-        <GroupIcon color={group.color} size={36} />
+      <div className="pointer-events-none flex items-center gap-2.5">
+        <GroupIcon color={group.color} size={32} />
         <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-custom-text-100">{group.name}</h3>
         <div className="pointer-events-auto relative shrink-0">{quickActions(group)}</div>
       </div>
-      {description && (
-        <p className="pointer-events-none mt-3 truncate text-xs leading-5 text-custom-text-300">{description}</p>
-      )}
-      <div className="mt-auto pt-4">
+      {description && <p className="pointer-events-none mt-2 truncate text-xs text-custom-text-300">{description}</p>}
+      <div className="mt-auto pt-3">
         <div className="flex min-h-6 items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 text-xs font-medium text-custom-text-200">
             <UsersRound size={14} aria-hidden="true" />
@@ -173,7 +171,7 @@ const GroupCard = ({
           <PlayerStack players={group.players} limit={3} />
         </div>
         {group.custom && (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-custom-border-200 pt-2.5">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-custom-border-200 pt-2">
             <GroupChip title={`Created by ${group.custom.created_by_name || "Unknown"}`}>
               <UserRound size={13} aria-hidden="true" className="shrink-0" />
               <span className="truncate">{group.custom.created_by_name || "Unknown"}</span>
