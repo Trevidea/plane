@@ -7,9 +7,9 @@ import { TOAST_TYPE, setToast } from "@plane/propel/toast";
 import { Tooltip } from "@plane/propel/tooltip";
 import type { IRosterPlayer, TCoachingCardStageConfig, TIssue } from "@plane/types";
 import { Button, EModalWidth, ModalCore } from "@plane/ui";
-import { getPositionGroups } from "@/components/issues/issue-detail/sg-event-detail-page/create-card-model";
-import { CreateCardPositionGroupPicker } from "@/components/issues/issue-detail/sg-event-detail-page/create-card-position-group-picker";
+import { CreateCardGroupPicker } from "@/components/issues/issue-detail/sg-event-detail-page/create-card-group-picker";
 import { CreateCardRosterPicker } from "@/components/issues/issue-detail/sg-event-detail-page/create-card-roster-picker";
+import { useCardRosterGroups } from "@/components/issues/issue-detail/sg-event-detail-page/use-card-roster-groups";
 import { IssueService } from "@/services/issue/issue.service";
 import { RosterService } from "@/services/roster.service";
 import { canEditCoachingCardRecipients } from "./coaching-card-recipient-policy";
@@ -44,10 +44,17 @@ export const AssignmentDialog = observer(function AssignmentDialog({
   }, [canEditRecipients, onClose]);
   const originalIds =
     card?.recipient_ids ?? card?.recipients?.map((recipient) => recipient.id) ?? (card?.player ? [card.player.id] : []);
-  const originalGroup = card?.position_group ?? "";
-  const [mode, setMode] = useState<"players" | "group">(originalGroup ? "group" : "players");
+  const position = card?.position_group || issue.position_group;
+  const originalGroups =
+    card?.recipient_groups ??
+    (card?.roster_group
+      ? [card.roster_group]
+      : position
+        ? [{ id: `position:${position.trim().toUpperCase()}`, name: position }]
+        : []);
+  const [mode, setMode] = useState<"players" | "group">(originalGroups.length ? "group" : "players");
   const [selectedIds, setSelectedIds] = useState<string[]>(originalIds);
-  const [group, setGroup] = useState(originalGroup);
+  const [selectedGroupIds, setSelectedGroupIds] = useState(() => originalGroups.map((group) => group.id));
   const [isSaving, setIsSaving] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const {
@@ -65,11 +72,16 @@ export const AssignmentDialog = observer(function AssignmentDialog({
     () => players.filter((player) => selectedIds.includes(player.id)),
     [players, selectedIds]
   );
-  const groups = useMemo(() => getPositionGroups(players), [players]);
+  const groupOptions = useCardRosterGroups(workspaceSlug, projectId, players, canEditRecipients && mode === "group");
+  const recipientGroups = selectedGroupIds.flatMap(
+    (id) => groupOptions.groups.find((option) => option.id === id && option.playerCount)?.assignment ?? []
+  );
+  const willUnassign = mode === "group" ? selectedGroupIds.length === 0 : selectedIds.length === 0;
   const hasChanged =
     mode === "group"
-      ? group !== originalGroup
-      : Boolean(originalGroup) ||
+      ? selectedGroupIds.length !== originalGroups.length ||
+        originalGroups.some((group) => !selectedGroupIds.includes(group.id))
+      : originalGroups.length > 0 ||
         selectedIds.length !== originalIds.length ||
         selectedIds.some((id) => !originalIds.includes(id));
   const canSave =
@@ -78,19 +90,21 @@ export const AssignmentDialog = observer(function AssignmentDialog({
     !error &&
     !isSaving &&
     (hasChanged || advanceOnSave) &&
-    (mode === "group" ? Boolean(group) : selectedIds.length > 0 || (!advanceOnSave && originalIds.length > 0));
+    (willUnassign
+      ? !advanceOnSave && (mode === "group" ? originalGroups.length > 0 : originalIds.length > 0)
+      : mode === "players" ||
+        (recipientGroups.length === selectedGroupIds.length && !groupOptions.isLoading && !groupOptions.error));
 
   const handleSave = async () => {
     if (!canSave) return;
+    const assignment =
+      mode === "group" && recipientGroups.length
+        ? { recipient_groups: recipientGroups }
+        : { player_ids: mode === "players" ? selectedIds : [] };
     setIsSaving(true);
     setSubmitError("");
     try {
-      const updatedCard = await issueService.updateCoachingCard(
-        workspaceSlug,
-        projectId,
-        issue.id,
-        mode === "group" ? { position_group: group } : { player_ids: selectedIds }
-      );
+      const updatedCard = await issueService.updateCoachingCard(workspaceSlug, projectId, issue.id, assignment);
       const updatedStage = config?.stages.find((stage) => stage.id === updatedCard.state_id);
       const message =
         updatedStage && updatedCard.state_id !== issue.state_id
@@ -128,7 +142,7 @@ export const AssignmentDialog = observer(function AssignmentDialog({
       >
         <div className="flex items-center justify-between gap-3">
           <Dialog.Title as="h2" className="text-base font-semibold text-custom-text-100">
-            {advanceOnSave ? "Assign players" : originalIds.length ? "Edit recipients" : "Assign players"}
+            {advanceOnSave || !originalIds.length ? "Assign recipients" : "Edit recipients"}
           </Dialog.Title>
           <Button
             unstyled
@@ -162,7 +176,7 @@ export const AssignmentDialog = observer(function AssignmentDialog({
                 onChange={() => setMode("group")}
                 disabled={isSaving}
               />
-              Position group
+              Group
             </label>
           </div>
         </fieldset>
@@ -176,17 +190,21 @@ export const AssignmentDialog = observer(function AssignmentDialog({
             onRetry={() => void mutate()}
           />
         ) : (
-          <CreateCardPositionGroupPicker
-            groups={groups}
-            selectedGroup={group}
-            onChange={setGroup}
-            isLoading={isLoading}
-            hasError={Boolean(error)}
-            onRetry={() => void mutate()}
+          <CreateCardGroupPicker
+            groups={groupOptions.groups}
+            selectedIds={selectedGroupIds}
+            savedGroups={originalGroups}
+            onChange={setSelectedGroupIds}
+            isLoading={isLoading || groupOptions.isLoading}
+            hasError={Boolean(error || groupOptions.error)}
+            onRetry={() => {
+              if (error) void mutate().catch(() => undefined);
+              void groupOptions.refresh().catch(() => undefined);
+            }}
             disabled={isSaving}
           />
         )}
-        {mode === "players" && selectedIds.length === 0 && originalIds.length > 0 && (
+        {willUnassign && originalIds.length > 0 && (
           <p className="text-xs text-custom-text-300">
             {issue.state_id !== config?.initial_stage_id
               ? `Removing all recipients will move this card back to ${initialStage?.name ?? "Identified"}.`

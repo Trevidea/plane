@@ -133,6 +133,26 @@ test("shows an available player lane even when filtered cards leave it empty", (
   });
 });
 
+test("a card appears in every assigned group lane and moving it preserves other groups", () => {
+  const recipientGroups = [
+    { id: "travel", name: "Travel Squad" },
+    { id: "position:GUARD", name: "Guard", position_group: "Guard" },
+  ];
+  const broadcast = {
+    ...cards.a,
+    coaching_card_data: { ...cards.a.coaching_card_data, player: null, recipient_groups: recipientGroups },
+  };
+  const groups = groupCardsBySwimlane({ identified: ["a"] }, { a: broadcast }, "player", now);
+  assert.deepEqual(groups.map((group) => group.id).sort(), ["group-travel", "position-Guard"]);
+  assert.deepEqual(
+    groups.map((group) => group.cardsByStage.identified),
+    [["a"], ["a"]]
+  );
+  assert.deepEqual(getSwimlaneLaneUpdate("player", "group-travel", "group-captains", [], [], false, recipientGroups), {
+    cardPatch: { recipient_groups: [{ position_group: "Guard" }, { roster_group_id: "captains" }] },
+  });
+});
+
 test("maps stored card types and priorities to their requested lanes", () => {
   const byType = groupCardsBySwimlane(stages, cards, "card_type", now);
   const byPriority = groupCardsBySwimlane(stages, cards, "priority", now);

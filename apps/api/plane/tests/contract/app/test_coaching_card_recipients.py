@@ -18,7 +18,7 @@ def recipient_card(workspace, create_user):
     ]
     players = [
         RosterPlayer.objects.create(project=project, player_name="Jordan", position="Guard"),
-        RosterPlayer.objects.create(project=project, player_name="Taylor", position="Forward"),
+        RosterPlayer.objects.create(project=project, player_name="Taylor", position="Forward", user=create_user),
     ]
     card = Issue.objects.create(
         project=project,

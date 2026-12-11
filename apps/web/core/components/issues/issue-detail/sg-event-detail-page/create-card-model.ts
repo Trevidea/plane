@@ -1,4 +1,4 @@
-import type { IRosterPlayer, TCoachingCardPlaylist } from "@plane/types";
+import type { IRosterPlayer, TCoachingCardGroupAssignment, TCoachingCardPlaylist } from "@plane/types";
 import type { TCustomPlaylist } from "@/services/media-library.service";
 import type { SgTagRow } from "./types";
 
@@ -44,7 +44,7 @@ export type CardContextValues = {
 
 export type CardFormValues = {
   playerIds: string[];
-  positionGroup: string | null;
+  recipientGroups: TCoachingCardGroupAssignment[];
   context: CardContextValues;
   title: string;
   feedback: string;
@@ -53,17 +53,16 @@ export type CardFormValues = {
   playlists: { id: string; clipIds: string[] }[];
 };
 
+export type CardGroupChoice = {
+  id: string;
+  name: string;
+  color: string;
+  playerCount: number;
+  assignment: TCoachingCardGroupAssignment;
+};
+
 export const getLinkedCardPlayers = <T extends Pick<IRosterPlayer, "user" | "status">>(players: T[]): T[] =>
   players.filter((player) => Boolean(player.user) && (player.status === "active" || player.status === "injured"));
-
-export const getPositionGroups = (players: Pick<IRosterPlayer, "position">[]): string[] => {
-  const positions = new Map<string, string>();
-  for (const player of players) {
-    const position = player.position?.trim();
-    if (position && !positions.has(position.toLowerCase())) positions.set(position.toLowerCase(), position);
-  }
-  return [...positions.values()].sort((a, b) => a.localeCompare(b));
-};
 
 const cleanText = (value: string | null | undefined) => {
   const text = value?.trim() ?? "";

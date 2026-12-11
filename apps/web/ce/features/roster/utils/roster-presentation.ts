@@ -3,10 +3,13 @@ import type { IRosterPlayer } from "@plane/types";
 export const isPendingPlayer = (player: Pick<IRosterPlayer, "status" | "registration_status">) =>
   player.status === "pending" || player.registration_status === "pending";
 
+export const isRosterGroupPlayer = (player: Pick<IRosterPlayer, "user" | "status" | "registration_status">) =>
+  Boolean(player.user) && (player.status === "active" || player.status === "injured") && !isPendingPlayer(player);
+
 export const summarizeRoster = (players: IRosterPlayer[]) => {
   const current = players.filter((player) => player.status !== "removed");
   const active = current.filter((player) => ["active", "injured"].includes(player.status));
-  const linked = active.filter((player) => Boolean(player.user) && !isPendingPlayer(player)).length;
+  const linked = active.filter(isRosterGroupPlayer).length;
   return {
     active: active.length,
     inactive: current.filter((player) => player.status === "inactive").length,

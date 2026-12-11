@@ -38,8 +38,18 @@ const mocks = {
     async transitionCoachingCard(slug, project, id, stage, reason) { fixture.requests.push({kind: 'transition', slug, project, id, stage, reason}); if(fixture.error) throw fixture.error; }
   }`,
   "@/services/roster.service": `export class RosterService {}`,
-  "@/components/issues/issue-detail/sg-event-detail-page/create-card-model": `export const getPositionGroups = () => [];`,
-  "@/components/issues/issue-detail/sg-event-detail-page/create-card-position-group-picker": `export const CreateCardPositionGroupPicker = () => null;`,
+  "@/components/issues/issue-detail/sg-event-detail-page/use-card-roster-groups": `export const useCardRosterGroups = () => ({
+    groups: [
+      {id: 'travel', playerCount: 1, assignment: {roster_group_id: 'travel'}},
+      {id: 'position:GUARD', playerCount: 1, assignment: {position_group: 'GUARD'}},
+    ],
+    isLoading: false,
+  });`,
+  "@/components/issues/issue-detail/sg-event-detail-page/create-card-group-picker": `import {createElement} from 'react';
+    export const CreateCardGroupPicker = ({selectedIds, onChange}) => selectedIds.map(id => createElement('button', {
+      key: id, type: 'button', onClick: () => onChange(selectedIds.filter(selected => selected !== id)),
+      'aria-label': 'Remove group ' + id,
+    }));`,
   "@/components/issues/issue-detail/sg-event-detail-page/create-card-roster-picker": `import {createElement} from 'react'; export const CreateCardRosterPicker = ({onChange}) => createElement('button', {type: 'button', onClick: () => onChange([]), 'aria-label': 'Remove all selected players'}, 'Clear players');`,
   "../../archive-issue-modal": `export const ArchiveIssueModal = () => null;`,
   "../../delete-issue-modal": `export const DeleteIssueModal = () => null;`,
@@ -436,6 +446,49 @@ test("an open recipient dialog closes when the card advances beyond Assigned", a
     assert.equal(closed, 1);
     assert.deepEqual(fixture.rosterKeys, []);
     assert.deepEqual(fixture.requests, []);
+  });
+});
+
+test("editing group recipients opens with all saved groups and saves the remaining selection", async () => {
+  await withDialogDOM(async ({ dom, root, act }) => {
+    const groupIssue = {
+      ...issue,
+      state_id: "s1",
+      coaching_card_data: {
+        recipient_ids: ["player"],
+        recipient_groups: [
+          { id: "travel", name: "Travel Squad" },
+          { id: "position:GUARD", name: "Guard", position_group: "Guard" },
+        ],
+      },
+    };
+    await act(async () =>
+      root.render(
+        createElement(AssignmentDialog, {
+          config,
+          issue: groupIssue,
+          workspaceSlug: "team",
+          projectId: "program",
+          onClose: () => {},
+          onChanged: () => {},
+        })
+      )
+    );
+    assert.ok(dom.window.document.querySelector('[aria-label="Remove group position:GUARD"]'));
+    const save = dom.window.document.querySelector('button[type="submit"]');
+    assert.equal(save.disabled, true);
+    await act(async () => dom.window.document.querySelector('[aria-label="Remove group travel"]').click());
+    assert.equal(save.disabled, false);
+    await act(async () => save.click());
+    assert.deepEqual(fixture.requests, [
+      {
+        kind: "update",
+        slug: "team",
+        project: "program",
+        id: "card",
+        data: { recipient_groups: [{ position_group: "GUARD" }] },
+      },
+    ]);
   });
 });
 

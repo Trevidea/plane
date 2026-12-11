@@ -1,4 +1,4 @@
-import type { SwimlaneView, TIssue } from "@plane/types";
+import type { SwimlaneView, TCoachingCardGroupAssignment, TIssue } from "@plane/types";
 
 export type { SwimlaneView } from "@plane/types";
 
@@ -11,6 +11,8 @@ type SwimlaneCard = Pick<TIssue, "id" | "state_id" | "assignee_ids" | "created_a
     player?: { id: string; name: string; jersey_number: string; position: string } | null;
     recipients?: Array<{ id: string; name: string; jersey_number: string; position: string }>;
     position_group?: string | null;
+    roster_group?: { id: string; name: string };
+    recipient_groups?: NonNullable<TIssue["coaching_card_data"]>["recipient_groups"];
     card_type?: string;
     priority?: string;
     metadata?: { author?: { id: string; name?: string } };
@@ -18,6 +20,9 @@ type SwimlaneCard = Pick<TIssue, "id" | "state_id" | "assignee_ids" | "created_a
 };
 
 type LaneCandidate = { id: string; value: string; label: string; secondaryLabel?: string };
+
+const groupLaneId = ({ id, position_group }: { id: string; position_group?: string }) =>
+  position_group ? `position-${position_group}` : `group-${id}`;
 
 export type SwimlaneGroup = {
   id: string;
@@ -85,6 +90,18 @@ const cardLanes = (issue: SwimlaneCard, view: Exclude<SwimlaneView, "stage">, no
         : [{ id: "coach-unassigned", value: "", label: "Unassigned coach" }];
     }
     case "player":
+      if (card?.recipient_groups?.length) {
+        return card.recipient_groups.map(({ id, name, position_group }) => ({
+          id: groupLaneId({ id, position_group }),
+          value: position_group || id,
+          label: name,
+          secondaryLabel: position_group ? "Position group" : "Group",
+        }));
+      }
+      if (card?.roster_group) {
+        const { id, name } = card.roster_group;
+        return [{ id: `group-${id}`, value: id, label: name, secondaryLabel: "Group" }];
+      }
       if (card?.position_group || issue.position_group) {
         const position = card?.position_group || issue.position_group || "";
         return [{ id: `position-${position}`, value: position, label: position, secondaryLabel: "Position group" }];
@@ -186,12 +203,20 @@ export const getSwimlaneLaneUpdate = (
   targetLane: string,
   _assigneeIds: string[],
   recipientIds: string[] = [],
-  returnToInitialStage = false
+  returnToInitialStage = false,
+  recipientGroups: NonNullable<SwimlaneCard["coaching_card_data"]>["recipient_groups"] = []
 ):
   | null
   | { issuePatch: { assignee_ids: string[] }; cardPatch?: never }
   | {
-      cardPatch: { player_ids?: string[]; position_group?: string; card_type?: string; priority?: string };
+      cardPatch: {
+        player_ids?: string[];
+        position_group?: string;
+        roster_group_id?: string;
+        recipient_groups?: TCoachingCardGroupAssignment[];
+        card_type?: string;
+        priority?: string;
+      };
       issuePatch?: never;
     } => {
   if (view === "coach") {
@@ -203,13 +228,29 @@ export const getSwimlaneLaneUpdate = (
     if (targetLane.startsWith("player-") && targetLane !== "player-unassigned") {
       const nextId = targetLane.slice(7);
       const previousId = sourceLane.startsWith("player-") ? sourceLane.slice(7) : "";
-      const retained = sourceLane.startsWith("position-") ? [] : recipientIds.filter((id) => id !== previousId);
+      const retained =
+        sourceLane.startsWith("position-") || sourceLane.startsWith("group-")
+          ? []
+          : recipientIds.filter((id) => id !== previousId);
       return { cardPatch: { player_ids: retained.includes(nextId) ? retained : [...retained, nextId] } };
     }
-    if (targetLane.startsWith("position-")) {
-      return { cardPatch: { position_group: targetLane.slice(9) } };
+    const targetGroup = targetLane.startsWith("position-")
+      ? { position_group: targetLane.slice(9) }
+      : targetLane.startsWith("group-")
+        ? { roster_group_id: targetLane.slice(6) }
+        : undefined;
+    if (targetGroup) {
+      if (recipientGroups.length === 0) return { cardPatch: targetGroup };
+      const retained = recipientGroups
+        .filter(
+          (group) => ![sourceLane, targetLane].some((lane) => lane.toLowerCase() === groupLaneId(group).toLowerCase())
+        )
+        .map((group) =>
+          group.position_group ? { position_group: group.position_group } : { roster_group_id: group.id }
+        );
+      return { cardPatch: { recipient_groups: [...retained, targetGroup] } };
     }
-    throw new Error("Select a player or position group lane.");
+    throw new Error("Select a player or group lane.");
   }
   if (view === "card_type") {
     const cardType = targetLane.startsWith("type-") ? targetLane.slice(5) : "";

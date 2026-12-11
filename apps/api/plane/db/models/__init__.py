@@ -80,7 +80,7 @@ from .favorite import UserFavorite
 from .issue_type import IssueType
 
 from .recent_visit import UserRecentVisit
-from .roster import RosterPlayer, RosterPlayerStatus, RosterEvent, ReturningPlayerInvitationDelivery
+from .roster import RosterPlayer, RosterPlayerStatus, RosterEvent, RosterGroup, ReturningPlayerInvitationDelivery
 from .roster_notice import RosterNotice, RosterNoticeKind
 from .team_season import RosterJerseyAssignment, TeamSeason, TeamSeasonStaff
 

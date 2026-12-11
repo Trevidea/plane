@@ -350,7 +350,8 @@ export const SgEventDetailPage = ({
     workspaceSlug && projectId && (resolvedWorkItemId || mediaItem?.id)
       ? `SG_EVENT_MEDIA_${workspaceSlug}_${projectId}_${resolvedWorkItemId || mediaItem?.id}`
       : null,
-    () => loadSgMediaPayload(workspaceSlug, projectId, resolvedWorkItemId, mediaItem, mediaLibraryService, isReadOnlyUser),
+    () =>
+      loadSgMediaPayload(workspaceSlug, projectId, resolvedWorkItemId, mediaItem, mediaLibraryService, isReadOnlyUser),
     { revalidateOnFocus: false }
   );
   const {
@@ -623,7 +624,7 @@ export const SgEventDetailPage = ({
         request_id: createCardContext.requestId,
         source_issue_id: resolvedWorkItemId,
         player_ids: values.playerIds,
-        position_group: values.positionGroup || "",
+        ...(values.recipientGroups.length ? { recipient_groups: values.recipientGroups } : {}),
         title: values.title,
         feedback: values.feedback,
         card_type: values.cardType,
@@ -1146,215 +1147,223 @@ export const SgEventDetailPage = ({
 
   return (
     <UserReadOnlyContext.Provider value={isReadOnlyUser}>
-    <div className="sg-matrix-workspace h-full bg-[var(--sg-matrix-page)] text-[var(--sg-matrix-text)]">
-      <div className={TIMELINE_PAGE_SCROLL_CLASS}>
-        <div className={TIMELINE_PAGE_CONTENT_CLASS}>
-          <SgEventHeader
-            eventStatus={eventStatus}
-            eventTitle={eventTitle}
-            handleBack={handleBack}
-            isLoadingViews={isLoadingViews}
-            selectedViewId={selectedViewId}
-            selectedViewLabel={selectedViewLabel}
-            setSelectedViewId={setSelectedViewId}
-            viewDevices={viewDevices}
-          />
+      <div className="sg-matrix-workspace h-full bg-[var(--sg-matrix-page)] text-[var(--sg-matrix-text)]">
+        <div className={TIMELINE_PAGE_SCROLL_CLASS}>
+          <div className={TIMELINE_PAGE_CONTENT_CLASS}>
+            <SgEventHeader
+              eventStatus={eventStatus}
+              eventTitle={eventTitle}
+              handleBack={handleBack}
+              isLoadingViews={isLoadingViews}
+              selectedViewId={selectedViewId}
+              selectedViewLabel={selectedViewLabel}
+              setSelectedViewId={setSelectedViewId}
+              viewDevices={viewDevices}
+            />
 
-          {isMatrixWorkspaceMode ? (
-            <>
-              <div className="grid min-w-0 gap-[10px] lg:grid-cols-[minmax(0,76fr)_minmax(260px,24fr)]">
-                <div className="min-w-0 rounded-[5px] bg-[var(--sg-matrix-video-bg)]">
-                  <SgEventVideoPlayer
-                    clipPlayback={clipPlayback}
-                    item={playbackItem}
-                    annotationItem={playbackAnnotationPageItem ?? playbackAnnotationItem}
-                    compactEmpty={!hasPlayableVideo}
-                    onOpenAnnotationPage={!isReadOnlyUser && playbackAnnotationHref ? handleOpenPlaybackAnnotationPage : undefined}
-                    showAnnotationButton={!isReadOnlyUser && !isPlaybackOverrideActive}
-                    showAnnotations={!isPlaybackOverrideActive}
-                    onPlaybackTimeChange={handlePlaybackTimeChange}
-                    onUpdateAnnotations={canSavePlaybackAnnotations ? handleUpdateVideoAnnotations : undefined}
-                    seekRequestId={pendingSeekRequestId}
-                    seekToSeconds={pendingSeekSeconds}
-                  />
-                </div>
-                <SgMatrixPlaylistPanel
-                  availableRows={tagTypeRows}
-                  draft={playlistDraft}
-                  onDraftChange={setPlaylistDraft}
-                  customPlaylists={customPlaylists}
-                  isCreatingPlaylist={isCreatingCustomPlaylist}
-                  onCreateCard={canManageCards ? handleCreatePlaylistCard : undefined}
-                  onCreatePlaylist={handleCreateCustomPlaylist}
-                  onDeletePlaylist={handleDeleteCustomPlaylist}
-                  onPlayPlaylist={handlePlayCustomPlaylist}
-                  onUpdatePlaylist={handleUpdateCustomPlaylist}
-                  rows={activePlaylistRows}
-                />
-              </div>
-
-              {isPlaybackOverrideActive && (fullStreamPlaybackItem || activeVideo) && (
-                <div className="flex min-h-8 items-center px-0.5">
-                  <SgFullStreamButton onClick={handleSwitchToFullStream} />
-                </div>
-              )}
-
-              <SgEventPlayerResizeHandle />
-              <div className="flex flex-col gap-2">
-                <MatrixView
-                  activeRowId={activeMatrixRowId}
-                  className="min-h-0"
-                  canCreatePlaylist={!isReadOnlyUser && (Boolean(matrixStreamName) || hasMatrixRowStreamName)}
-                  clipThumbnailUrl={activeVideo?.thumbnail || mediaItem?.thumbnail || playbackItem?.thumbnail || ""}
-                  error={matrixError}
-                  hasEvent={Boolean(mediaItem || issue || eventDetails || eventPayload)}
-                  isCreatingPlaylist={isCreatingCustomPlaylist}
-                  isLoading={isTagRowsLoading}
-                  layout="workspace"
-                  onCreateCard={canManageCards ? handleCreateMatrixCard : undefined}
-                  onCreatePlaylist={isReadOnlyUser ? undefined : handleCreateMatrixPlaylist}
-                  onFocusedRowsChange={setFocusedMatrixRows}
-                  onPlayTagRows={handlePlayTagRows}
-                  onPlayTagRow={handlePlayTagRow}
-                  preferenceKey={matrixPreferenceKey}
-                  sport={resolvedSport || ""}
-                  tagRows={matrixRows}
-                  viewToggle={viewToggle}
-                />
-              </div>
-            </>
-          ) : (
-            <div className="min-w-0">
-              <div className="flex min-h-0 flex-col gap-3">
-                <div className="flex min-w-0 flex-col gap-3">
-                  <div className="grid min-w-0 gap-[10px] lg:grid-cols-[minmax(0,76fr)_minmax(260px,24fr)]">
-                    <div className="min-w-0 rounded-[5px] bg-[var(--sg-matrix-video-bg)]">
-                      <SgEventVideoPlayer
-                        clipPlayback={clipPlayback}
-                        item={playbackItem}
-                        annotationItem={playbackAnnotationPageItem ?? playbackAnnotationItem}
-                        compactEmpty={!hasPlayableVideo}
-                        onOpenAnnotationPage={!isReadOnlyUser && playbackAnnotationHref ? handleOpenPlaybackAnnotationPage : undefined}
-                        showAnnotationButton={!isReadOnlyUser && !isPlaybackOverrideActive}
-                        showAnnotations={!isPlaybackOverrideActive}
-                        onPlaybackTimeChange={handlePlaybackTimeChange}
-                        onUpdateAnnotations={canSavePlaybackAnnotations ? handleUpdateVideoAnnotations : undefined}
-                        seekRequestId={pendingSeekRequestId}
-                        seekToSeconds={pendingSeekSeconds}
-                      />
-                    </div>
-                    <SgMatrixPlaylistPanel
-                      availableRows={tagTypeRows}
-                      draft={playlistDraft}
-                      onDraftChange={setPlaylistDraft}
-                      customPlaylists={customPlaylists}
-                      isCreatingPlaylist={isCreatingCustomPlaylist}
-                      onCreateCard={canManageCards ? handleCreatePlaylistCard : undefined}
-                      onCreatePlaylist={handleCreateCustomPlaylist}
-                      onDeletePlaylist={handleDeleteCustomPlaylist}
-                      onPlayPlaylist={handlePlayCustomPlaylist}
-                      onUpdatePlaylist={handleUpdateCustomPlaylist}
-                      rows={activePlaylistRows}
+            {isMatrixWorkspaceMode ? (
+              <>
+                <div className="grid min-w-0 gap-[10px] lg:grid-cols-[minmax(0,76fr)_minmax(260px,24fr)]">
+                  <div className="min-w-0 rounded-[5px] bg-[var(--sg-matrix-video-bg)]">
+                    <SgEventVideoPlayer
+                      clipPlayback={clipPlayback}
+                      item={playbackItem}
+                      annotationItem={playbackAnnotationPageItem ?? playbackAnnotationItem}
+                      compactEmpty={!hasPlayableVideo}
+                      onOpenAnnotationPage={
+                        !isReadOnlyUser && playbackAnnotationHref ? handleOpenPlaybackAnnotationPage : undefined
+                      }
+                      showAnnotationButton={!isReadOnlyUser && !isPlaybackOverrideActive}
+                      showAnnotations={!isPlaybackOverrideActive}
+                      onPlaybackTimeChange={handlePlaybackTimeChange}
+                      onUpdateAnnotations={canSavePlaybackAnnotations ? handleUpdateVideoAnnotations : undefined}
+                      seekRequestId={pendingSeekRequestId}
+                      seekToSeconds={pendingSeekSeconds}
                     />
                   </div>
-
-                  {isPlaybackOverrideActive && (fullStreamPlaybackItem || activeVideo) && (
-                    <div className="flex min-h-8 items-center px-0.5">
-                      <SgFullStreamButton onClick={handleSwitchToFullStream} />
-                    </div>
-                  )}
+                  <SgMatrixPlaylistPanel
+                    availableRows={tagTypeRows}
+                    draft={playlistDraft}
+                    onDraftChange={setPlaylistDraft}
+                    customPlaylists={customPlaylists}
+                    isCreatingPlaylist={isCreatingCustomPlaylist}
+                    onCreateCard={canManageCards ? handleCreatePlaylistCard : undefined}
+                    onCreatePlaylist={handleCreateCustomPlaylist}
+                    onDeletePlaylist={handleDeleteCustomPlaylist}
+                    onPlayPlaylist={handlePlayCustomPlaylist}
+                    onUpdatePlaylist={handleUpdateCustomPlaylist}
+                    rows={activePlaylistRows}
+                  />
                 </div>
 
-                <SgEventPlayerResizeHandle />
-                {tagViewMode === "timeline" ? (
-                  <SgEventTimelinePanel
-                    activePlaybackOverrideId={activePlaybackOverrideId}
-                    activeTagRowId={activeTimelineTagId}
-                    clipThumbnailUrl={activeVideo?.thumbnail || mediaItem?.thumbnail || playbackItem?.thumbnail || ""}
-                    isCreatingPlaylist={isCreatingCustomPlaylist}
-                    isPlaylistSelectionMode={isTimelinePlaylistSelectionMode}
-                    isMediaLoading={isTagRowsLoading}
-                    onClearTagSelection={clearSelectedTagIds}
-                    onCreatePlaylist={isReadOnlyUser ? undefined : () => void handleCreateTimelinePlaylist()}
-                    isPlayerPlaying={isPlayerPlaying}
-                    onPlayTagRow={handlePlayTagRow}
-                    onPlaylistSelectionModeChange={setIsTimelinePlaylistSelectionMode}
-                    onResetPlayback={handleResetTimelinePlayback}
-                    onSeekTimelineSeconds={handleSeekTimelineSeconds}
-                    onToggleTagSelection={handleToggleTagSelection}
-                    playerDurationSeconds={playerDurationSeconds}
-                    playerPlaybackRate={playerPlaybackRate}
-                    playheadSeconds={timelinePanelPlayheadSeconds}
-                    rows={filteredRows}
-                    selectedTagIds={selectedTagIds}
-                    sport={sportTableConfig.sport}
-                    tagTypeRows={tagTypeRows}
-                    playerLabelByNumber={timelinePlayerLabelByNumber}
-                    viewToggle={viewToggle}
-                  />
-                ) : (
-                  <SgEventTagsPanel
-                    activeFilterLabel={
-                      rowFilterMode === "all"
-                        ? "All rows"
-                        : rowFilterMode === "favorites"
-                          ? "Favorites only"
-                          : "Selected rows"
-                    }
-                    activePlaybackOverrideId={activePlaybackOverrideId}
-                    allVisibleSelected={allVisibleSelected}
-                    availableGroups={availableGroups}
-                    clipThumbnailUrl={activeVideo?.thumbnail || mediaItem?.thumbnail || playbackItem?.thumbnail || ""}
-                    effectiveGroupValue={effectiveGroupValue}
-                    favoriteTagIds={favoriteTagIds}
-                    isCreatingPlaylist={isCreatingCustomPlaylist}
-                    isMediaLoading={isTagRowsLoading}
-                    isSearchOpen={isSearchOpen}
-                    onCreatePlaylist={isReadOnlyUser ? undefined : () => void handleCreateCustomPlaylist(activePlaylistRows)}
-                    onCreateCard={canManageCards ? () => handleCreateMatrixCard(activePlaylistRows) : undefined}
-                    onPlayTagRow={handlePlayTagRow}
-                    onRemoveTag={handleRemoveTag}
-                    onRowFilterModeChange={setRowFilterMode}
-                    onSearchQueryChange={setSearchQuery}
-                    onSelectAll={handleSelectAll}
-                    onSelectedGroupValueChange={setSelectedGroupValue}
-                    onToggleFavorite={handleToggleFavorite}
-                    onToggleSearch={handleToggleSearch}
-                    onToggleTagSelection={handleToggleTagSelection}
-                    onUpdateTag={handleUpdateTag}
-                    rowFilterMode={rowFilterMode}
-                    rows={filteredRows}
-                    searchQuery={searchQuery}
-                    selectedTagIds={selectedTagIds}
-                    showCreateActions={!isReadOnlyUser && showTagListActions}
-                    sportTableConfig={sportTableConfig}
-                    viewToggle={viewToggle}
-                  />
+                {isPlaybackOverrideActive && (fullStreamPlaybackItem || activeVideo) && (
+                  <div className="flex min-h-8 items-center px-0.5">
+                    <SgFullStreamButton onClick={handleSwitchToFullStream} />
+                  </div>
                 )}
+
+                <SgEventPlayerResizeHandle />
+                <div className="flex flex-col gap-2">
+                  <MatrixView
+                    activeRowId={activeMatrixRowId}
+                    className="min-h-0"
+                    canCreatePlaylist={!isReadOnlyUser && (Boolean(matrixStreamName) || hasMatrixRowStreamName)}
+                    clipThumbnailUrl={activeVideo?.thumbnail || mediaItem?.thumbnail || playbackItem?.thumbnail || ""}
+                    error={matrixError}
+                    hasEvent={Boolean(mediaItem || issue || eventDetails || eventPayload)}
+                    isCreatingPlaylist={isCreatingCustomPlaylist}
+                    isLoading={isTagRowsLoading}
+                    layout="workspace"
+                    onCreateCard={canManageCards ? handleCreateMatrixCard : undefined}
+                    onCreatePlaylist={isReadOnlyUser ? undefined : handleCreateMatrixPlaylist}
+                    onFocusedRowsChange={setFocusedMatrixRows}
+                    onPlayTagRows={handlePlayTagRows}
+                    onPlayTagRow={handlePlayTagRow}
+                    preferenceKey={matrixPreferenceKey}
+                    sport={resolvedSport || ""}
+                    tagRows={matrixRows}
+                    viewToggle={viewToggle}
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="min-w-0">
+                <div className="flex min-h-0 flex-col gap-3">
+                  <div className="flex min-w-0 flex-col gap-3">
+                    <div className="grid min-w-0 gap-[10px] lg:grid-cols-[minmax(0,76fr)_minmax(260px,24fr)]">
+                      <div className="min-w-0 rounded-[5px] bg-[var(--sg-matrix-video-bg)]">
+                        <SgEventVideoPlayer
+                          clipPlayback={clipPlayback}
+                          item={playbackItem}
+                          annotationItem={playbackAnnotationPageItem ?? playbackAnnotationItem}
+                          compactEmpty={!hasPlayableVideo}
+                          onOpenAnnotationPage={
+                            !isReadOnlyUser && playbackAnnotationHref ? handleOpenPlaybackAnnotationPage : undefined
+                          }
+                          showAnnotationButton={!isReadOnlyUser && !isPlaybackOverrideActive}
+                          showAnnotations={!isPlaybackOverrideActive}
+                          onPlaybackTimeChange={handlePlaybackTimeChange}
+                          onUpdateAnnotations={canSavePlaybackAnnotations ? handleUpdateVideoAnnotations : undefined}
+                          seekRequestId={pendingSeekRequestId}
+                          seekToSeconds={pendingSeekSeconds}
+                        />
+                      </div>
+                      <SgMatrixPlaylistPanel
+                        availableRows={tagTypeRows}
+                        draft={playlistDraft}
+                        onDraftChange={setPlaylistDraft}
+                        customPlaylists={customPlaylists}
+                        isCreatingPlaylist={isCreatingCustomPlaylist}
+                        onCreateCard={canManageCards ? handleCreatePlaylistCard : undefined}
+                        onCreatePlaylist={handleCreateCustomPlaylist}
+                        onDeletePlaylist={handleDeleteCustomPlaylist}
+                        onPlayPlaylist={handlePlayCustomPlaylist}
+                        onUpdatePlaylist={handleUpdateCustomPlaylist}
+                        rows={activePlaylistRows}
+                      />
+                    </div>
+
+                    {isPlaybackOverrideActive && (fullStreamPlaybackItem || activeVideo) && (
+                      <div className="flex min-h-8 items-center px-0.5">
+                        <SgFullStreamButton onClick={handleSwitchToFullStream} />
+                      </div>
+                    )}
+                  </div>
+
+                  <SgEventPlayerResizeHandle />
+                  {tagViewMode === "timeline" ? (
+                    <SgEventTimelinePanel
+                      activePlaybackOverrideId={activePlaybackOverrideId}
+                      activeTagRowId={activeTimelineTagId}
+                      clipThumbnailUrl={activeVideo?.thumbnail || mediaItem?.thumbnail || playbackItem?.thumbnail || ""}
+                      isCreatingPlaylist={isCreatingCustomPlaylist}
+                      isPlaylistSelectionMode={isTimelinePlaylistSelectionMode}
+                      isMediaLoading={isTagRowsLoading}
+                      onClearTagSelection={clearSelectedTagIds}
+                      onCreatePlaylist={isReadOnlyUser ? undefined : () => void handleCreateTimelinePlaylist()}
+                      isPlayerPlaying={isPlayerPlaying}
+                      onPlayTagRow={handlePlayTagRow}
+                      onPlaylistSelectionModeChange={setIsTimelinePlaylistSelectionMode}
+                      onResetPlayback={handleResetTimelinePlayback}
+                      onSeekTimelineSeconds={handleSeekTimelineSeconds}
+                      onToggleTagSelection={handleToggleTagSelection}
+                      playerDurationSeconds={playerDurationSeconds}
+                      playerPlaybackRate={playerPlaybackRate}
+                      playheadSeconds={timelinePanelPlayheadSeconds}
+                      rows={filteredRows}
+                      selectedTagIds={selectedTagIds}
+                      sport={sportTableConfig.sport}
+                      tagTypeRows={tagTypeRows}
+                      playerLabelByNumber={timelinePlayerLabelByNumber}
+                      viewToggle={viewToggle}
+                    />
+                  ) : (
+                    <SgEventTagsPanel
+                      activeFilterLabel={
+                        rowFilterMode === "all"
+                          ? "All rows"
+                          : rowFilterMode === "favorites"
+                            ? "Favorites only"
+                            : "Selected rows"
+                      }
+                      activePlaybackOverrideId={activePlaybackOverrideId}
+                      allVisibleSelected={allVisibleSelected}
+                      availableGroups={availableGroups}
+                      clipThumbnailUrl={activeVideo?.thumbnail || mediaItem?.thumbnail || playbackItem?.thumbnail || ""}
+                      effectiveGroupValue={effectiveGroupValue}
+                      favoriteTagIds={favoriteTagIds}
+                      isCreatingPlaylist={isCreatingCustomPlaylist}
+                      isMediaLoading={isTagRowsLoading}
+                      isSearchOpen={isSearchOpen}
+                      onCreatePlaylist={
+                        isReadOnlyUser ? undefined : () => void handleCreateCustomPlaylist(activePlaylistRows)
+                      }
+                      onCreateCard={canManageCards ? () => handleCreateMatrixCard(activePlaylistRows) : undefined}
+                      onPlayTagRow={handlePlayTagRow}
+                      onRemoveTag={handleRemoveTag}
+                      onRowFilterModeChange={setRowFilterMode}
+                      onSearchQueryChange={setSearchQuery}
+                      onSelectAll={handleSelectAll}
+                      onSelectedGroupValueChange={setSelectedGroupValue}
+                      onToggleFavorite={handleToggleFavorite}
+                      onToggleSearch={handleToggleSearch}
+                      onToggleTagSelection={handleToggleTagSelection}
+                      onUpdateTag={handleUpdateTag}
+                      rowFilterMode={rowFilterMode}
+                      rows={filteredRows}
+                      searchQuery={searchQuery}
+                      selectedTagIds={selectedTagIds}
+                      showCreateActions={!isReadOnlyUser && showTagListActions}
+                      sportTableConfig={sportTableConfig}
+                      viewToggle={viewToggle}
+                    />
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
+        {createCardContext && (
+          <CreateCardModal
+            workspaceSlug={workspaceSlug}
+            projectId={projectId}
+            playlists={createCardContext.playlists}
+            rows={createCardContext.rows}
+            rosterPlayers={rosterPlayers ?? []}
+            isRosterLoading={isRosterLoading}
+            hasRosterError={Boolean(rosterError)}
+            onRetryRoster={() => void mutateRoster().catch(() => undefined)}
+            onSubmit={handleCreateCards}
+            onClose={() => setCreateCardContext(null)}
+            initialContext={{
+              sport: issue?.sport || resolvedSport || null,
+              level: issue?.level || eventDetails?.level || toText(mediaMeta.level) || null,
+              program: issue?.program || eventDetails?.program || toText(mediaMeta.program) || null,
+              season: issue?.year || eventDetails?.year || toText(mediaMeta.season) || toText(mediaMeta.year) || null,
+            }}
+          />
+        )}
       </div>
-      {createCardContext && (
-        <CreateCardModal
-          playlists={createCardContext.playlists}
-          rows={createCardContext.rows}
-          rosterPlayers={rosterPlayers ?? []}
-          isRosterLoading={isRosterLoading}
-          hasRosterError={Boolean(rosterError)}
-          onRetryRoster={() => void mutateRoster().catch(() => undefined)}
-          onSubmit={handleCreateCards}
-          onClose={() => setCreateCardContext(null)}
-          initialContext={{
-            sport: issue?.sport || resolvedSport || null,
-            level: issue?.level || eventDetails?.level || toText(mediaMeta.level) || null,
-            program: issue?.program || eventDetails?.program || toText(mediaMeta.program) || null,
-            season: issue?.year || eventDetails?.year || toText(mediaMeta.season) || toText(mediaMeta.year) || null,
-          }}
-        />
-      )}
-    </div>
     </UserReadOnlyContext.Provider>
   );
 };

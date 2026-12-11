@@ -14,7 +14,10 @@ import { IssueService } from "@/services/issue/issue.service";
 import type { TIssueOperations } from "../../issue-detail";
 import { CoachingCardClips } from "../../issue-detail/coaching-card-clips";
 import { AssignmentDialog } from "../../issue-layouts/kanban/coaching-card-actions";
-import { canEditCoachingCardRecipients } from "../../issue-layouts/kanban/coaching-card-recipient-policy";
+import {
+  canEditCoachingCardRecipients,
+  getCoachingCardGroupName,
+} from "../../issue-layouts/kanban/coaching-card-recipient-policy";
 import {
   alignCardStageConfig,
   getCardStageActions,
@@ -133,8 +136,9 @@ export const CoachingCardPeekContent = observer(
     const card = issue.coaching_card_data!;
     const recipients = card.recipients ?? (card.player ? [card.player] : []);
     const first = recipients[0];
+    const groupName = getCoachingCardGroupName(card);
     const assignment =
-      card.position_group ||
+      groupName ||
       (first
         ? `${first.jersey_number ? `#${first.jersey_number.replace(/^#/, "")} — ` : ""}${first.name}`
         : "Unassigned");
@@ -236,7 +240,7 @@ export const CoachingCardPeekContent = observer(
 
         {!disabled && (
           <div className="flex flex-wrap items-center gap-2 border-t border-custom-border-200 pt-4">
-            {canEditRecipients && !recipients.length && !card.position_group && (
+            {canEditRecipients && !recipients.length && !groupName && (
               <Button variant="primary" size="sm" disabled={saving} onClick={() => setAssigning(true)}>
                 Assign to player
               </Button>
@@ -280,7 +284,7 @@ export const CoachingCardPeekContent = observer(
           containerClassName="-ml-3"
         />
         <div className="flex items-center gap-3">
-          {card.position_group ? (
+          {groupName ? (
             <UsersRound className="h-7 w-7 text-custom-text-300" aria-hidden="true" />
           ) : (
             <Avatar name={first?.name || "Unassigned"} size="md" />
@@ -288,11 +292,11 @@ export const CoachingCardPeekContent = observer(
           <div className="min-w-0 flex-1">
             <p className="break-words text-base font-semibold text-custom-text-100">{assignment}</p>
             <p className="text-sm text-custom-text-200">
-              {card.position_group ? "Position group" : first?.position || "No player assigned"}
+              {groupName ? "Group" : first?.position || "No player assigned"}
               {recipients.length > 1 && ` · ${recipients.length} recipients`}
             </p>
           </div>
-          {!disabled && canEditRecipients && !recipients.length && !card.position_group && (
+          {!disabled && canEditRecipients && !recipients.length && !groupName && (
             <Button variant="link-primary" size="sm" disabled={saving} onClick={() => setAssigning(true)}>
               Assign player
             </Button>

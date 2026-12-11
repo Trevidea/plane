@@ -77,3 +77,34 @@ export interface IRosterLifecycleEvent {
   has_account: boolean;
   can_restore?: boolean;
 }
+
+export interface IRosterGroupDetails {
+  name: string;
+  description: string;
+  color: string;
+  manager_id: string | null;
+}
+
+export interface IRosterPlayerGroup extends IRosterGroupDetails {
+  id: string;
+  manager_name: string | null;
+  player_ids: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IRosterGroupsResponse {
+  groups: IRosterPlayerGroup[];
+  managers: { id: string; name: string }[];
+}
+
+type TRosterGroupMembership = { group_id: string; player_ids: string[]; expected_updated_at?: string };
+
+export type TRosterGroupMembershipChanges = { add?: TRosterGroupMembership; remove?: TRosterGroupMembership };
+
+export interface IRosterGroupMembershipResult {
+  added: number;
+  removed: number;
+  undo: TRosterGroupMembershipChanges;
+  groups: IRosterPlayerGroup[];
+}

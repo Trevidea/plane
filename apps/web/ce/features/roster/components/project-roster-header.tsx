@@ -2,14 +2,17 @@
 
 import { useState } from "react";
 import { observer } from "mobx-react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ListFilter, QrCode, Search, SlidersHorizontal, Upload } from "lucide-react";
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import type { EProjectFeatureKey } from "@plane/constants";
 import { Breadcrumbs, Button, Header, Input } from "@plane/ui";
 import { CountChip } from "@/components/common/count-chip";
+import { UserGroupIcon } from "@/components/icons/user-group-icon";
 import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
+import { useUserReadOnly } from "@/hooks/use-user-readonly";
 import { CommonProjectBreadcrumbs } from "@/plane-web/components/breadcrumbs/common";
 import { useRoster } from "../store/roster-context";
 import { RegistrationQRModal } from "./registration-qr-modal";
@@ -19,9 +22,11 @@ import { RosterExportDropdown } from "./roster-export-dropdown";
 
 export const ProjectRosterHeader = observer(() => {
   const { workspaceSlug, projectId } = useParams() as { workspaceSlug: string; projectId: string };
+  const rosterUrl = `/${workspaceSlug}/projects/${projectId}/roster`;
   const { loader } = useProject();
   const { refetchRoster } = useRoster();
   const { allowPermissions } = useUserPermissions();
+  const isReadOnly = useUserReadOnly();
   const [showQR, setShowQR] = useState(false);
   const {
     players,
@@ -67,6 +72,14 @@ export const ProjectRosterHeader = observer(() => {
         </Header.RightItem>
         <Header.RightItem className="w-full min-w-0 flex-wrap items-center justify-start gap-2 @5xl:w-auto @5xl:justify-end">
           <div className="flex flex-wrap items-center gap-2">
+            {canManage && !isReadOnly && (
+              <Link
+                href={`${rosterUrl}/groups`}
+                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded border border-custom-border-200 px-2 text-xs font-medium text-custom-text-200 hover:bg-custom-background-90"
+              >
+                <UserGroupIcon className="size-3.5" /> Groups
+              </Link>
+            )}
             <RosterFilterDropdown
               title="Filter"
               icon={<ListFilter className="size-3.5" />}

@@ -4,6 +4,7 @@ import { CalendarDays, Layers3, UserRound, UsersRound } from "lucide-react";
 import type { TCoachingCardStageConfig, TIssue } from "@plane/types";
 import { cn, renderFormattedDate } from "@plane/utils";
 import { useProjectState } from "@/hooks/store/use-project-state";
+import { getCoachingCardGroupName } from "./coaching-card-recipient-policy";
 import { getCoachingCardSource } from "./coaching-card-source";
 import { getCardStageRole } from "./coaching-card-stage-model";
 import { COACHING_CARD_TYPES } from "./coaching-card-types";
@@ -79,6 +80,7 @@ export const CoachingCardKanbanDetails = ({
   const assignmentDate = stageRole === "assigned" ? card.review?.assigned_at : null;
   const dateLabel = reviewDate ? "Advanced" : assignmentDate ? "Delivered" : "Created";
   const date = reviewDate || assignmentDate || issue.created_at;
+  const groupName = getCoachingCardGroupName(card);
 
   return (
     <div className="min-w-0 space-y-2 text-xs">
@@ -88,7 +90,7 @@ export const CoachingCardKanbanDetails = ({
         </span>
         <span className={cn("min-w-0 truncate font-medium", type.textClass)} title={card.card_type}>
           {type.label}
-          {card.position_group ? " · Group" : ""}
+          {groupName ? " · Group" : ""}
         </span>
         {card.priority === "Game Plan Critical" && (
           <span
@@ -124,7 +126,7 @@ export const CoachingCardKanbanDetails = ({
       </div>
 
       <div className="min-w-0">
-        {firstRecipient && !card.position_group ? (
+        {firstRecipient && !groupName ? (
           <div className="flex min-w-0 items-baseline gap-2">
             <span
               className="min-w-0 truncate text-sm font-semibold leading-5 text-custom-text-100"
@@ -149,17 +151,15 @@ export const CoachingCardKanbanDetails = ({
             ) : (
               <UserRound className="h-4 w-4 shrink-0" aria-hidden="true" />
             )}
-            <span className="truncate">{card.position_group || "Unassigned"}</span>
+            <span className="truncate">{groupName || "Unassigned"}</span>
             {recipients.length > 0 && (
               <span className="shrink-0 text-[11px] font-normal text-custom-text-300">{recipients.length} players</span>
             )}
           </div>
         )}
         <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-custom-text-300">
-          {card.position_group ? (
-            <span className="rounded bg-[#7a4488]/20 px-2 py-0.5 text-[#663b7d] dark:text-[#c091d4]">
-              Position group
-            </span>
+          {groupName ? (
+            <span className="rounded bg-[#7a4488]/20 px-2 py-0.5 text-[#663b7d] dark:text-[#c091d4]">Group</span>
           ) : recipients.length > 1 ? (
             <>
               {recipients.slice(1, 3).map((recipient) => (

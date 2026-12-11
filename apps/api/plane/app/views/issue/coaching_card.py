@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 from django.db import transaction
 from django.db.models import Q
+from django.db.models.functions import Trim
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.response import Response
@@ -18,6 +19,7 @@ from plane.db.models import (
     Issue,
     IssueActivity,
     Project,
+    RosterGroup,
     RosterPlayer,
     State,
 )
@@ -25,6 +27,7 @@ from plane.utils.coaching_card import COACHING_CARD_CATEGORY, COACHING_CARD_KIND
 from plane.utils.coaching_card_clips import CLIP_TYPES, mutate_card_clips
 from plane.utils.coaching_card_media import build_uploaded_video_card_source, choose_card_context_value
 from plane.utils.player_card_annotations import player_card_annotations
+from plane.utils.roster_membership import eligible_roster_group_players
 from plane.utils.coaching_card_stages import assigned_stage_id, can_edit_card_recipients
 from plane.utils.media_library import (
     COACHING_CARD_CLIP_PACKAGE_PREFIX,
@@ -96,6 +99,16 @@ class CoachingCardContextSerializer(serializers.Serializer):
     season = serializers.CharField(max_length=20, allow_blank=True, allow_null=True, required=False)
 
 
+class CoachingCardGroupAssignmentSerializer(serializers.Serializer):
+    roster_group_id = serializers.UUIDField(required=False)
+    position_group = serializers.CharField(max_length=100, required=False)
+
+    def validate(self, attrs):
+        if len(attrs) != 1:
+            raise serializers.ValidationError("Choose a roster group or a position group.")
+        return attrs
+
+
 class CoachingCardBulkCreateSerializer(serializers.Serializer):
     request_id = serializers.UUIDField()
     source_issue_id = serializers.UUIDField(required=False)
@@ -108,6 +121,10 @@ class CoachingCardBulkCreateSerializer(serializers.Serializer):
         default=list,
     )
     position_group = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    roster_group_id = serializers.UUIDField(required=False)
+    recipient_groups = CoachingCardGroupAssignmentSerializer(
+        many=True, required=False, allow_empty=False, max_length=50
+    )
     title = serializers.CharField(max_length=255, trim_whitespace=True)
     feedback = serializers.CharField(max_length=5000, allow_blank=True, required=False, default="")
     card_type = serializers.ChoiceField(
@@ -139,8 +156,21 @@ class CoachingCardBulkCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError({"playlists": "Uploaded video clips are resolved from saved media."})
         if attrs.get("source_issue_id") and not attrs.get("playlists"):
             raise serializers.ValidationError({"playlists": "At least one playlist is required."})
-        if attrs["player_ids"] and attrs["position_group"].strip():
-            raise serializers.ValidationError("Select players or one position group, not both.")
+        if (
+            sum(
+                map(
+                    bool,
+                    (
+                        attrs["player_ids"],
+                        attrs["position_group"],
+                        attrs.get("roster_group_id"),
+                        attrs.get("recipient_groups"),
+                    ),
+                )
+            )
+            > 1
+        ):
+            raise serializers.ValidationError("Choose players or groups.")
         return attrs
 
 
@@ -232,10 +262,20 @@ class CoachingCardUpdateSerializer(serializers.Serializer):
     player_id = serializers.UUIDField(required=False)
     player_ids = serializers.ListField(child=serializers.UUIDField(), allow_empty=True, max_length=50, required=False)
     position_group = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    roster_group_id = serializers.UUIDField(required=False)
+    recipient_groups = CoachingCardGroupAssignmentSerializer(
+        many=True, required=False, allow_empty=False, max_length=50
+    )
 
     def validate(self, attrs):
-        if sum(key in attrs for key in ("player_id", "player_ids", "position_group")) > 1:
-            raise serializers.ValidationError("Change players or position group in one request.")
+        if (
+            sum(
+                key in attrs
+                for key in ("player_id", "player_ids", "position_group", "roster_group_id", "recipient_groups")
+            )
+            > 1
+        ):
+            raise serializers.ValidationError("Choose players or groups.")
         if "player_ids" in attrs and len(attrs["player_ids"]) != len(set(attrs["player_ids"])):
             raise serializers.ValidationError({"player_ids": ["Select each recipient only once."]})
         return attrs
@@ -265,6 +305,50 @@ def _player_snapshot(player):
         "jersey_number": player.jersey_number or "",
         "position": player.position or "",
     }
+
+
+def _group_recipients(project_id, roster_group_id, position_group):
+    eligible = eligible_roster_group_players(project_id).order_by("id")
+    if roster_group_id:
+        group = RosterGroup.objects.filter(project_id=project_id, pk=roster_group_id).first()
+        if group is None:
+            raise serializers.ValidationError({"roster_group_id": ["Choose a group from this program."]})
+        recipients = list(eligible.filter(roster_groups=group))
+        if not recipients:
+            raise serializers.ValidationError({"roster_group_id": ["This group has no linked players."]})
+        return recipients, {"id": str(group.id), "name": group.name}, ""
+
+    recipients = list(eligible.alias(roster_position=Trim("position")).filter(roster_position__iexact=position_group))
+    if not recipients:
+        raise serializers.ValidationError({"position_group": ["This position group has no linked players."]})
+    return recipients, None, recipients[0].position.strip()
+
+
+def _resolve_card_groups(project_id, values):
+    assignments = values.get("recipient_groups") or [values]
+    if len(assignments) == 1:
+        assignment = assignments[0]
+        recipients, roster_group, position_group = _group_recipients(
+            project_id, assignment.get("roster_group_id"), assignment.get("position_group", "")
+        )
+        return recipients, roster_group, position_group, []
+
+    players_by_id = {}
+    groups = {}
+    for assignment in assignments:
+        players, roster_group, position_group = _group_recipients(
+            project_id, assignment.get("roster_group_id"), assignment.get("position_group", "")
+        )
+        group = roster_group or {
+            "id": f"position:{position_group.upper()}",
+            "name": position_group,
+            "position_group": position_group,
+        }
+        if group["id"] in groups:
+            raise serializers.ValidationError({"recipient_groups": ["Choose each group only once."]})
+        groups[group["id"]] = group
+        players_by_id.update((player.id, player) for player in players)
+    return [players_by_id[player_id] for player_id in sorted(players_by_id)], None, "", list(groups.values())
 
 
 def _card_response(card):
@@ -431,19 +515,12 @@ class CoachingCardBulkCreateEndpoint(BaseAPIView):
 
         playlists = media_source["playlists"] if media_source else payload["playlists"]
         position_group = payload["position_group"].strip()
+        roster_group = None
+        recipient_groups = []
         recipients = [players_by_id[player_id] for player_id in payload["player_ids"]]
-        if position_group:
-            recipients = list(
-                RosterPlayer.objects.filter(
-                    project=project, status__in=["active", "injured"], position__iexact=position_group
-                ).order_by("id")
-            )
-            if not recipients:
-                return Response(
-                    {"position_group": ["The selected group is not in this program's roster."]},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            position_group = recipients[0].position
+        if position_group or payload.get("roster_group_id") or payload.get("recipient_groups"):
+            recipients, roster_group, position_group, recipient_groups = _resolve_card_groups(project.id, payload)
+        single_recipient = len(recipients) == 1 and not (position_group or roster_group or recipient_groups)
 
         first_clip = playlists[0]["clips"][0]
         clip_count = sum(len(playlist["clips"]) for playlist in playlists)
@@ -490,7 +567,7 @@ class CoachingCardBulkCreateEndpoint(BaseAPIView):
             if source_issue
             else None,
             **({"source_media": media_source["source_media"]} if media_source else {}),
-            "player": recipient_snapshots[0] if len(recipients) == 1 and not position_group else None,
+            "player": recipient_snapshots[0] if single_recipient else None,
             "recipients": recipient_snapshots,
             "recipient_ids": [recipient["id"] for recipient in recipient_snapshots],
             "review": {
@@ -499,6 +576,8 @@ class CoachingCardBulkCreateEndpoint(BaseAPIView):
                 "viewed_by": {},
             },
             "position_group": position_group or None,
+            **({"roster_group": roster_group} if roster_group else {}),
+            **({"recipient_groups": recipient_groups} if recipient_groups else {}),
             "sport": sport,
             "feedback": feedback,
             "card_type": payload["card_type"],
@@ -561,7 +640,7 @@ class CoachingCardBulkCreateEndpoint(BaseAPIView):
             program=program,
             year=season,
             category=COACHING_CARD_CATEGORY,
-            roster_player=recipients[0] if len(recipients) == 1 and not position_group else None,
+            roster_player=recipients[0] if single_recipient else None,
             position_group=position_group or None,
             coaching_card_data=card_data,
         )
@@ -655,6 +734,9 @@ class CoachingCardDetailEndpoint(BaseAPIView):
         serializer = CoachingCardUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
+        if values.get("roster_group_id") or values.get("recipient_groups"):
+            # Group membership writes take the same project lock.
+            Project.objects.select_for_update().filter(pk=project_id, workspace__slug=slug).first()
         card = (
             Issue.issue_objects.select_for_update(of=("self",))
             .select_related("project")
@@ -677,7 +759,10 @@ class CoachingCardDetailEndpoint(BaseAPIView):
             if field in values:
                 setattr(card, issue_field, values[field])
                 metadata[field] = values[field]
-        assignment_changed = any(key in values for key in ("player_id", "player_ids", "position_group"))
+        assignment_changed = any(
+            key in values
+            for key in ("player_id", "player_ids", "position_group", "roster_group_id", "recipient_groups")
+        )
         if assignment_changed:
             config = get_project_card_stage_config(card.project)
             is_assigned = str(card.state_id) == assigned_stage_id(config)
@@ -695,21 +780,23 @@ class CoachingCardDetailEndpoint(BaseAPIView):
             }
             if len(players_by_id) != len(player_ids):
                 return Response({"player_ids": ["One or more players are not in this program's roster."]}, status=400)
-            group = values.get("position_group", "").strip()
+            position_group = values.get("position_group", "").strip()
+            roster_group = None
+            recipient_groups = []
             recipients = [players_by_id[player_id] for player_id in player_ids]
-            if group:
-                recipients = list(
-                    RosterPlayer.objects.filter(
-                        project=card.project, status__in=["active", "injured"], position__iexact=group
-                    ).order_by("id")
-                )
-                if not recipients:
-                    return Response({"position_group": ["The group is not in this program's roster."]}, status=400)
-                group = recipients[0].position
+            if position_group or values.get("roster_group_id") or values.get("recipient_groups"):
+                recipients, roster_group, position_group, recipient_groups = _resolve_card_groups(project_id, values)
+            single_recipient = len(recipients) == 1 and not (position_group or roster_group or recipient_groups)
             snapshots = [_player_snapshot(player) for player in recipients]
             old_ids = data.get("recipient_ids") or ([data["player"]["id"]] if data.get("player") else [])
             new_ids = [snapshot["id"] for snapshot in snapshots]
-            if old_ids != new_ids or (card.position_group or "") != group:
+            if (
+                old_ids != new_ids
+                or (card.position_group or "") != position_group
+                or (data.get("roster_group") or {}).get("id") != (roster_group or {}).get("id")
+                or {group["id"] for group in data.get("recipient_groups", [])}
+                != {group["id"] for group in recipient_groups}
+            ):
                 assigned_at = timezone.now() if snapshots and is_assigned else None
                 data["review"] = {
                     "assigned_at": assigned_at.isoformat() if assigned_at else None,
@@ -719,10 +806,18 @@ class CoachingCardDetailEndpoint(BaseAPIView):
             data["schema_version"] = 3
             data["recipients"] = snapshots
             data["recipient_ids"] = new_ids
-            data["player"] = snapshots[0] if len(snapshots) == 1 and not group else None
-            data["position_group"] = group or None
-            card.roster_player = recipients[0] if len(recipients) == 1 and not group else None
-            card.position_group = group or None
+            data["player"] = snapshots[0] if single_recipient else None
+            data["position_group"] = position_group or None
+            if roster_group:
+                data["roster_group"] = roster_group
+            else:
+                data.pop("roster_group", None)
+            if recipient_groups:
+                data["recipient_groups"] = recipient_groups
+            else:
+                data.pop("recipient_groups", None)
+            card.roster_player = recipients[0] if single_recipient else None
+            card.position_group = position_group or None
         data["metadata"] = metadata
         card.coaching_card_data = data
         card.updated_by = request.user

@@ -1,4 +1,7 @@
-import type { TCoachingCardStageConfig } from "@plane/types";
+import type { TCoachingCardData, TCoachingCardStageConfig } from "@plane/types";
+
+export const getCoachingCardGroupName = (card: TCoachingCardData | null | undefined) =>
+  card?.recipient_groups?.map((group) => group.name).join(", ") || card?.roster_group?.name || card?.position_group;
 
 export const canEditCoachingCardRecipients = (
   config: TCoachingCardStageConfig | undefined,

@@ -1,11 +1,16 @@
 import { API_BASE_URL } from "@plane/constants";
 import { beginRosterUI, rosterUIFailure } from "@plane/logger/diagnostics-browser";
 import type {
+  IRosterGroupDetails,
+  IRosterGroupMembershipResult,
+  IRosterGroupsResponse,
   IRosterImportPayload,
   IRosterImportResponse,
   IRosterLifecycleEvent,
   IRosterPlayer,
   IRosterPlayerPayload,
+  IRosterPlayerGroup,
+  TRosterGroupMembershipChanges,
 } from "@plane/types";
 import { APIService } from "@/services/api.service";
 import { AuthService } from "@/services/auth.service";
@@ -207,6 +212,51 @@ export class RosterService extends APIService {
       .catch((error) => {
         throw error?.response?.data;
       });
+  }
+
+  private groupsPath(slug: string, projectId: string) {
+    return `/api/workspaces/${slug}/projects/${projectId}/roster/groups/`;
+  }
+
+  async getRosterGroups(slug: string, projectId: string): Promise<IRosterGroupsResponse> {
+    return (await this.get(this.groupsPath(slug, projectId))).data;
+  }
+
+  async createRosterGroup(
+    slug: string,
+    projectId: string,
+    details: IRosterGroupDetails & { player_ids: string[] }
+  ): Promise<IRosterPlayerGroup> {
+    return (await this.post(this.groupsPath(slug, projectId), details)).data;
+  }
+
+  async updateRosterGroup(
+    slug: string,
+    projectId: string,
+    id: string,
+    details: Partial<IRosterGroupDetails>
+  ): Promise<IRosterPlayerGroup> {
+    return (await this.patch(`${this.groupsPath(slug, projectId)}${id}/`, details)).data;
+  }
+
+  async duplicateRosterGroup(slug: string, projectId: string, id: string): Promise<IRosterPlayerGroup> {
+    return (await this.post(`${this.groupsPath(slug, projectId)}${id}/duplicate/`, {})).data;
+  }
+
+  async deleteRosterGroup(slug: string, projectId: string, id: string): Promise<void> {
+    await this.delete(`${this.groupsPath(slug, projectId)}${id}/`);
+  }
+
+  async restoreRosterGroup(slug: string, projectId: string, id: string): Promise<IRosterPlayerGroup> {
+    return (await this.post(`${this.groupsPath(slug, projectId)}${id}/restore/`, {})).data;
+  }
+
+  async changeRosterGroupMemberships(
+    slug: string,
+    projectId: string,
+    changes: TRosterGroupMembershipChanges
+  ): Promise<IRosterGroupMembershipResult> {
+    return (await this.post(`${this.groupsPath(slug, projectId)}memberships/`, changes)).data;
   }
 
   async getRosterPlayer(workspaceSlug: string, projectId: string, playerId: string): Promise<IRosterPlayer> {

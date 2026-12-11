@@ -10,6 +10,7 @@ import { EUserPermissionsLevel, EUserPermissions } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import { CycleIcon, IntakeIcon, ModuleIcon, PageIcon, ViewsIcon, WorkItemsIcon } from "@plane/propel/icons";
 import type { EUserProjectRoles } from "@plane/types";
+import { UserGroupIcon } from "@/components/icons/user-group-icon";
 // plane ui
 // components
 import { SidebarNavItem } from "@/components/sidebar/sidebar-navigation";
@@ -18,6 +19,7 @@ import { useAppTheme } from "@/hooks/store/use-app-theme";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
+import { useUserReadOnly } from "@/hooks/use-user-readonly";
 
 export type TNavigationItem = {
   name: string;
@@ -44,6 +46,7 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
   const { toggleSidebar } = useAppTheme();
   const { getPartialProjectById } = useProject();
   const { allowPermissions } = useUserPermissions();
+  const isReadOnly = useUserReadOnly(workspaceSlug, projectId);
   const {
     issue: { getIssueIdByIdentifier, getIssueById },
   } = useIssueDetail();
@@ -146,8 +149,18 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
         shouldRender: true,
         sortOrder: 8,
       },
+      {
+        i18n_key: "Groups",
+        key: "groups",
+        name: "Groups",
+        href: `/${workspaceSlug}/projects/${projectId}/roster/groups`,
+        icon: UserGroupIcon,
+        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
+        shouldRender: !isReadOnly,
+        sortOrder: 9,
+      },
     ],
-    [project]
+    [isReadOnly, project]
   );
 
   // memoized navigation items and adding additional navigation items
@@ -180,7 +193,8 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
       const isWorkItemActive = item.key === "work_items" && workItemCondition;
       const isEpicActive = item.key === "epics" && epicCondition;
       // pathname condition
-      const isPathnameActive = pathname.includes(item.href);
+      const isPathnameActive =
+        item.key === "roster" ? pathname.replace(/\/$/, "") === item.href : pathname.includes(item.href);
       // return
       return isWorkItemActive || isEpicActive || isPathnameActive;
     },
@@ -194,10 +208,11 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
 
         const hasAccess = allowPermissions(item.access, EUserPermissionsLevel.PROJECT, workspaceSlug, project.id);
         if (!hasAccess) return null;
+        const active = !!isActive(item);
 
         return (
-          <Link key={item.key} href={item.href} onClick={handleProjectClick}>
-            <SidebarNavItem isActive={!!isActive(item)}>
+          <Link key={item.key} href={item.href} aria-current={active ? "page" : undefined} onClick={handleProjectClick}>
+            <SidebarNavItem isActive={active}>
               <div className="flex items-center gap-1.5 py-[1px]">
                 <item.icon className={`flex-shrink-0 size-4 ${item.name === "Intake" ? "stroke-1" : "stroke-[1.5]"}`} />
                 <span className="text-xs font-medium">{t(item.i18n_key)}</span>

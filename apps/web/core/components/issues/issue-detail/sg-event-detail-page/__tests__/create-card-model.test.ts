@@ -7,7 +7,7 @@ import type { TCustomPlaylist, TCustomPlaylistClip } from "@/services/media-libr
 import * as cardModel from "../create-card-model.ts";
 import type { SgTagRow } from "../types";
 
-const { buildCardPlaylists, buildCoachingCardPlaylists, getLinkedCardPlayers, getPositionGroups } = cardModel;
+const { buildCardPlaylists, buildCoachingCardPlaylists, getLinkedCardPlayers } = cardModel;
 
 const playlist = (id: string, clips: TCustomPlaylistClip[]): TCustomPlaylist => ({
   id,
@@ -125,11 +125,6 @@ test("coaching card payload includes only selected playlists and clips", () => {
   );
   assert.equal(payload[0].clips[0].duration_seconds, null);
   assert.equal(payload[0].clips[0].secondary_detail, "");
-});
-
-test("position groups come from distinct roster positions", () => {
-  const players = [{ position: " Guard " }, { position: "guard" }, { position: "Forward" }, { position: null }];
-  assert.deepEqual(getPositionGroups(players), ["Forward", "Guard"]);
 });
 
 test("card recipients include only linked active players, including legacy injured players", () => {

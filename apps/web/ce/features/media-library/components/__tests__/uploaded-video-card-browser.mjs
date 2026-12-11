@@ -78,8 +78,32 @@ const server = createServer(async (req, res) => {
     rosterRequests++;
     if (rosterRequests === 1) return json(500, { error: "Temporary roster failure" });
     return json(200, [
-      { id: "player-1", player_name: "Alex Morgan", jersey_number: "12", position: "Guard", status: "active" },
+      {
+        id: "player-1",
+        user: "account-1",
+        player_name: "Alex Morgan",
+        jersey_number: "12",
+        position: "Guard",
+        status: "active",
+      },
+      {
+        id: "player-2",
+        user: null,
+        player_name: "Unlinked Player",
+        position: "Center",
+        status: "active",
+      },
     ]);
+  }
+  if (req.url.endsWith("/roster/groups/")) {
+    return json(200, {
+      groups: [
+        { id: "travel-squad", name: "Travel Squad", color: "#3f76ff", player_ids: ["player-1", "player-2"] },
+        { id: "captains", name: "Captains", color: "#a855f7", player_ids: ["player-1"] },
+        { id: "empty-group", name: "Empty Group", color: "#ef4444", player_ids: ["player-2"] },
+      ],
+      managers: [],
+    });
   }
   if (req.url.endsWith("/create-coaching-cards/")) {
     const chunks = [];
@@ -143,18 +167,46 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}/?unassigned`);
   await page.getByRole("heading", { name: "Create Card", exact: true }).waitFor();
   await page.getByLabel("Title", { exact: false }).fill("Unassigned media card");
-  await page.getByText("Position Group", { exact: true }).click();
+  await page.getByRole("radio", { name: "Group", exact: true }).check();
   const saveUnassigned = page.getByRole("button", { name: /^Save Card/ });
-  assert.equal(await saveUnassigned.isEnabled(), true, "An empty position selection must allow an unassigned card");
+  assert.equal(await saveUnassigned.isEnabled(), true, "An empty group selection must allow an unassigned card");
   await saveUnassigned.click();
   await page.getByText("Card created", { exact: true }).waitFor();
   assert.equal(submissions.length, 3);
   assert.deepEqual(submissions[2].player_ids, []);
-  assert.equal(submissions[2].position_group, "");
-  assert.equal(stateRequests, 2, "Successful saves refresh program states before closing the modal");
+  assert.equal(submissions[2].recipient_groups, undefined);
+
+  await page.goto(`http://127.0.0.1:${server.address().port}/?groups`);
+  await page.getByRole("radio", { name: "Group", exact: true }).check();
+  await page.getByLabel("Title", { exact: false }).fill("Group feedback");
+  const searchGroups = page.getByRole("combobox", { name: "Groups", exact: true });
+  await searchGroups.fill("@");
+  await page
+    .getByRole("option", { name: /^Travel Squad/ })
+    .getByText("1 player", { exact: true })
+    .waitFor();
+  assert.equal(await page.getByRole("option", { name: /^Empty Group/ }).isDisabled(), true);
+  assert.equal(await page.getByRole("option", { name: /^CENTER/i }).count(), 0);
+  await searchGroups.fill("@travel");
+  await page.getByRole("option", { name: /^Travel Squad/ }).waitFor();
+  await searchGroups.press("ArrowDown");
+  await searchGroups.press("Enter");
+  await page.getByRole("button", { name: "Remove Travel Squad from recipients" }).waitFor();
+  assert.equal(await searchGroups.inputValue(), "");
+  await searchGroups.fill("@guard");
+  await page.getByRole("option", { name: /^GUARD/ }).click();
+  await searchGroups.fill("@captain");
+  await page.getByRole("option", { name: /^Captains/ }).click();
+  await page.getByRole("button", { name: "Remove Captains from recipients" }).click();
+  assert.equal(submissions.length, 3, "Selecting a group with Enter does not submit the card");
+  await page.getByRole("button", { name: "Save & Send to 2 groups", exact: true }).click();
+  await page.getByText("Card created", { exact: true }).waitFor();
+  assert.deepEqual(submissions[3].recipient_groups, [{ roster_group_id: "travel-squad" }, { position_group: "GUARD" }]);
+  assert.deepEqual(submissions[3].player_ids, []);
+  assert.equal(stateRequests, 3, "Successful saves refresh program states before closing the modal");
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: uploaded-video card, retry, unassigned position-group submission, state refresh and success close"
+    "PASS: uploaded-video card, retry, @ group search and multiple recipients, unassigned submission, and state refresh"
   );
 } finally {
   await browser?.close();

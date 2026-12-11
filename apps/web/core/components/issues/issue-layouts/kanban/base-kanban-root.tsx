@@ -286,7 +286,8 @@ export const BaseKanBanRoot: React.FC<IBaseKanBanLayout> = observer((props: IBas
           issue.assignee_ids,
           issue.coaching_card_data?.recipient_ids ??
             (issue.coaching_card_data?.player ? [issue.coaching_card_data.player.id] : []),
-          stageRequest !== null && stageRequest.stageId === cardStageConfig?.initial_stage_id
+          stageRequest !== null && stageRequest.stageId === cardStageConfig?.initial_stage_id,
+          issue.coaching_card_data?.recipient_groups
         );
       } catch (error) {
         setToast({
@@ -298,7 +299,10 @@ export const BaseKanBanRoot: React.FC<IBaseKanBanLayout> = observer((props: IBas
       }
       if (
         laneUpdate?.cardPatch &&
-        ("player_ids" in laneUpdate.cardPatch || "position_group" in laneUpdate.cardPatch) &&
+        ("player_ids" in laneUpdate.cardPatch ||
+          "position_group" in laneUpdate.cardPatch ||
+          "roster_group_id" in laneUpdate.cardPatch ||
+          "recipient_groups" in laneUpdate.cardPatch) &&
         !canEditCoachingCardRecipients(cardStageConfig, stageRequest?.stageId ?? issue.state_id)
       ) {
         setToast({

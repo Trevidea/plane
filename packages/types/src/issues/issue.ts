@@ -143,6 +143,8 @@ export type TCoachingCardData = {
     completion_reason?: string | null;
   };
   position_group?: string | null;
+  roster_group?: { id: string; name: string };
+  recipient_groups?: { id: string; name: string; position_group?: string }[];
   sport: string;
   feedback: string;
   card_type?: string;
@@ -196,10 +198,14 @@ export type TCoachingCardStageConfig = {
   }>;
 };
 
+export type TCoachingCardGroupAssignment = { roster_group_id: string } | { position_group: string };
+
 export type TCreateCoachingCardsPayload = {
   request_id: string;
   player_ids: string[];
   position_group?: string;
+  roster_group_id?: string;
+  recipient_groups?: TCoachingCardGroupAssignment[];
   title: string;
   feedback: string;
   card_type: string;
@@ -367,37 +373,36 @@ export type TWorkItemWidgets = "sub-work-items" | "relations" | "links" | "attac
 
 export type TIssueServiceType = EIssueServiceType.ISSUES | EIssueServiceType.EPICS | EIssueServiceType.WORK_ITEMS;
 
-export interface IPublicIssue
-  extends Pick<
-    TIssue,
-    | "description_html"
-    | "created_at"
-    | "updated_at"
-    | "created_by"
-    | "id"
-    | "name"
-    | "priority"
-    | "state_id"
-    | "project_id"
-    | "sequence_id"
-    | "sort_order"
-    | "start_date"
-    | "start_time"
-    | "target_date"
-    | "cycle_id"
-    | "module_ids"
-    | "label_ids"
-    | "assignee_ids"
-    | "attachment_count"
-    | "sub_issues_count"
-    | "link_count"
-    | "estimate_point"
-    | "level"
-    | "sport"
-    | "program"
-    | "year"
-    | "category"
-  > {
+export interface IPublicIssue extends Pick<
+  TIssue,
+  | "description_html"
+  | "created_at"
+  | "updated_at"
+  | "created_by"
+  | "id"
+  | "name"
+  | "priority"
+  | "state_id"
+  | "project_id"
+  | "sequence_id"
+  | "sort_order"
+  | "start_date"
+  | "start_time"
+  | "target_date"
+  | "cycle_id"
+  | "module_ids"
+  | "label_ids"
+  | "assignee_ids"
+  | "attachment_count"
+  | "sub_issues_count"
+  | "link_count"
+  | "estimate_point"
+  | "level"
+  | "sport"
+  | "program"
+  | "year"
+  | "category"
+> {
   comments: TIssuePublicComment[];
   reaction_items: IIssuePublicReaction[];
   vote_items: IPublicVote[];
