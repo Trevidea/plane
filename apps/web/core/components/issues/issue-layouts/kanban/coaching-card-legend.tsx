@@ -22,7 +22,7 @@ export const CoachingCardLegend = () => (
           className="h-4 w-1 shrink-0 rounded-sm"
           style={{ background: getCoachingCardBorderBackground("Correction", "group") }}
         />
-        <span>Position group</span>
+        <span>Group</span>
       </li>
     </ul>
   </div>

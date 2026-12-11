@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, PanelsTopLeft, UserRound, UsersRound, X } from "lucide-react";
+import { ChevronDown, PanelsTopLeft, UserRound, X } from "lucide-react";
 import { Dialog } from "@headlessui/react";
 import type { IRosterPlayer } from "@plane/types";
 import { Button, EModalWidth, ModalCore } from "@plane/ui";
 import { cn } from "@plane/utils";
+import { UserGroupIcon } from "@/components/icons/user-group-icon";
 import type { TCustomPlaylist } from "@/services/media-library.service";
 import { CreateCardContextFields } from "./create-card-context-fields";
+import { CreateCardGroupPicker } from "./create-card-group-picker";
 import {
   buildCardPlaylists,
   CARD_PRIORITY_OPTIONS,
@@ -14,16 +16,17 @@ import {
   formatCardPlayer,
   hasCardContextMetadata,
   getLinkedCardPlayers,
-  getPositionGroups,
 } from "./create-card-model";
 import type { CardContextValues, CardFormValues, CardPriority, CardType } from "./create-card-model";
-import { CreateCardPositionGroupPicker } from "./create-card-position-group-picker";
 import { CardClipThumbnail, CreateCardPreview } from "./create-card-preview";
 import { CreateCardRosterPicker } from "./create-card-roster-picker";
 import { CreateCardScrollArea } from "./create-card-scroll-area";
 import type { SgTagRow } from "./types";
+import { useCardRosterGroups } from "./use-card-roster-groups";
 
 type Props = {
+  workspaceSlug: string;
+  projectId: string;
   playlists: TCustomPlaylist[];
   rows: SgTagRow[];
   rosterPlayers: IRosterPlayer[];
@@ -36,6 +39,8 @@ type Props = {
 };
 
 export const CreateCardModal = ({
+  workspaceSlug,
+  projectId,
   playlists,
   rows,
   rosterPlayers,
@@ -50,7 +55,7 @@ export const CreateCardModal = ({
   const [expandedGroupId, setExpandedGroupId] = useState<string | null>(() => groups[0]?.id ?? null);
   const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
   const [assignmentType, setAssignmentType] = useState<"player" | "group">("player");
-  const [positionGroup, setPositionGroup] = useState("");
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [feedback, setFeedback] = useState("");
   const [cardType, setCardType] = useState<CardType>("Correction");
@@ -74,14 +79,18 @@ export const CreateCardModal = ({
     [linkedPlayers, selectedPlayerIds]
   );
   const includedPlaylists = useMemo(() => groups.filter((group) => group.clips.length > 0), [groups]);
-  const positionGroups = useMemo(() => getPositionGroups(rosterPlayers), [rosterPlayers]);
+  const groupOptions = useCardRosterGroups(workspaceSlug, projectId, rosterPlayers, assignmentType === "group");
+  const selectedGroups = selectedGroupIds.flatMap((id) => groupOptions.groups.find((group) => group.id === id) ?? []);
+  const groupName = assignmentType === "group" ? selectedGroups.map((group) => group.name).join(", ") : "";
   const totalTags = includedPlaylists.reduce((total, group) => total + group.clips.length, 0);
-  const hasPositionGroup = assignmentType === "group" && Boolean(positionGroup.trim());
+  const groupLoading = isRosterLoading || groupOptions.isLoading;
+  const groupError = hasRosterError || Boolean(groupOptions.error);
+  const groupUnavailable = selectedGroups.filter((group) => group.playerCount > 0).length !== selectedGroupIds.length;
   const canSubmit =
     Boolean(onSubmit) &&
     title.trim().length > 0 &&
     totalTags > 0 &&
-    (!hasPositionGroup || (!isRosterLoading && !hasRosterError)) &&
+    (assignmentType !== "group" || !selectedGroupIds.length || (!groupLoading && !groupError && !groupUnavailable)) &&
     !isSubmitting;
   const handleClose = () => {
     if (!isSubmitting) onClose();
@@ -105,7 +114,7 @@ export const CreateCardModal = ({
           try {
             await onSubmit({
               playerIds: assignmentType === "player" ? selectedPlayers.map((player) => player.id) : [],
-              positionGroup: assignmentType === "group" ? positionGroup : null,
+              recipientGroups: assignmentType === "group" ? selectedGroups.map((group) => group.assignment) : [],
               context,
               title: title.trim(),
               feedback: feedback.trim(),
@@ -151,7 +160,7 @@ export const CreateCardModal = ({
           <div className="grid items-start gap-5 md:grid-cols-[280px_minmax(0,1fr)]">
             <CreateCardPreview
               players={selectedPlayers}
-              positionGroup={assignmentType === "group" ? positionGroup : null}
+              groupName={groupName}
               playlists={includedPlaylists}
               title={title}
               feedback={feedback}
@@ -171,7 +180,7 @@ export const CreateCardModal = ({
                       checked={assignmentType === "player"}
                       onChange={() => {
                         setAssignmentType("player");
-                        setPositionGroup("");
+                        setSelectedGroupIds([]);
                       }}
                       className="peer sr-only"
                     />
@@ -193,8 +202,8 @@ export const CreateCardModal = ({
                       className="peer sr-only"
                     />
                     <span className="flex min-h-9 items-center justify-center gap-2 rounded-md border border-transparent px-3 py-2 text-sm text-custom-text-200 transition-colors hover:bg-custom-background-80 peer-checked:border-custom-primary-100 peer-checked:bg-custom-primary-10 peer-checked:text-custom-primary-100 peer-focus-visible:ring-2 peer-focus-visible:ring-custom-primary-100 peer-disabled:cursor-not-allowed peer-disabled:opacity-40">
-                      <UsersRound aria-hidden="true" className="h-4 w-4 shrink-0" />
-                      Position Group
+                      <UserGroupIcon className="size-4 shrink-0" />
+                      Group
                     </span>
                   </label>
                 </div>
@@ -209,13 +218,16 @@ export const CreateCardModal = ({
                   onRetry={onRetryRoster}
                 />
               ) : (
-                <CreateCardPositionGroupPicker
-                  groups={positionGroups}
-                  selectedGroup={positionGroup}
-                  onChange={setPositionGroup}
-                  isLoading={isRosterLoading}
-                  hasError={hasRosterError}
-                  onRetry={onRetryRoster}
+                <CreateCardGroupPicker
+                  groups={groupOptions.groups}
+                  selectedIds={selectedGroupIds}
+                  onChange={setSelectedGroupIds}
+                  isLoading={groupLoading}
+                  hasError={groupError}
+                  onRetry={() => {
+                    if (hasRosterError) onRetryRoster();
+                    void groupOptions.refresh().catch(() => undefined);
+                  }}
                   disabled={isSubmitting}
                 />
               )}
@@ -392,8 +404,8 @@ export const CreateCardModal = ({
           <div className="min-w-0 flex-1 text-[11px] text-custom-text-300">
             <p>
               {assignmentType === "group"
-                ? positionGroup
-                  ? `Recipient: ${positionGroup} group`
+                ? groupName
+                  ? `Recipients: ${groupName}`
                   : "No recipients yet. This card will stay in the first stage."
                 : selectedPlayers.length
                   ? `Recipients: ${selectedPlayers.map(formatCardPlayer).join(", ")}`
@@ -430,8 +442,8 @@ export const CreateCardModal = ({
               <PanelsTopLeft className="h-3.5 w-3.5" />
               {isSubmitting
                 ? "Saving…"
-                : assignmentType === "group" && positionGroup
-                  ? `Save & Send to ${positionGroup}`
+                : groupName
+                  ? `Save & Send to ${selectedGroups.length > 1 ? `${selectedGroups.length} groups` : groupName}`
                   : selectedPlayers.length
                     ? `Save & Send to ${selectedPlayers.length} Player${selectedPlayers.length === 1 ? "" : "s"}`
                     : "Save Card"}

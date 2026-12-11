@@ -143,6 +143,8 @@ export type TCoachingCardData = {
     completion_reason?: string | null;
   };
   position_group?: string | null;
+  roster_group?: { id: string; name: string };
+  recipient_groups?: { id: string; name: string; position_group?: string }[];
   sport: string;
   feedback: string;
   card_type?: string;
@@ -196,10 +198,14 @@ export type TCoachingCardStageConfig = {
   }>;
 };
 
+export type TCoachingCardGroupAssignment = { roster_group_id: string } | { position_group: string };
+
 export type TCreateCoachingCardsPayload = {
   request_id: string;
   player_ids: string[];
   position_group?: string;
+  roster_group_id?: string;
+  recipient_groups?: TCoachingCardGroupAssignment[];
   title: string;
   feedback: string;
   card_type: string;

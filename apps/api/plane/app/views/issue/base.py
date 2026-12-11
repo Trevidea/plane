@@ -314,7 +314,11 @@ class IssueViewSet(BaseViewSet):
                     Q(roster_player_id__isnull=False) | Q(coaching_card_data__recipient_ids__0__isnull=False)
                 )
             elif assignment == "group":
-                issue_queryset = issue_queryset.filter(position_group__isnull=False)
+                issue_queryset = issue_queryset.filter(
+                    Q(position_group__isnull=False)
+                    | Q(coaching_card_data__roster_group__id__isnull=False)
+                    | Q(coaching_card_data__recipient_groups__0__isnull=False)
+                )
             elif assignment:
                 return Response({"assignment": ["Use player or group."]}, status=status.HTTP_400_BAD_REQUEST)
             assignment_id = request.GET.get("assignment_id")
@@ -327,7 +331,16 @@ class IssueViewSet(BaseViewSet):
                 except ValueError:
                     return Response({"assignment_id": ["Use a valid player ID."]}, status=status.HTTP_400_BAD_REQUEST)
             elif assignment_id and assignment == "group":
-                issue_queryset = issue_queryset.filter(position_group__iexact=assignment_id)
+                issue_queryset = issue_queryset.filter(
+                    Q(position_group__iexact=assignment_id)
+                    | Q(coaching_card_data__roster_group__id=assignment_id)
+                    | Q(coaching_card_data__recipient_groups__contains=[{"id": assignment_id}])
+                    | Q(
+                        coaching_card_data__recipient_groups__contains=[
+                            {"id": f"position:{assignment_id.strip().upper()}"}
+                        ]
+                    )
+                )
             elif assignment_id:
                 return Response({"assignment_id": ["Select an assignment type."]}, status=status.HTTP_400_BAD_REQUEST)
 

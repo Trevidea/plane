@@ -79,7 +79,7 @@ test("rendered legend names all markers instead of relying on color alone", () =
   const markup = renderToStaticMarkup(createElement(CoachingCardLegend));
   assert.match(markup, /role="group" aria-label="Coaching card border legend"/);
   assert.equal((markup.match(/justify-end/g) || []).length, 2);
-  for (const label of ["Correction / Multi-Week Development", "Reinforcement", "Scout", "S&amp;C", "Position group"])
+  for (const label of ["Correction / Multi-Week Development", "Reinforcement", "Scout", "S&amp;C", "Group"])
     assert.ok(markup.includes(label), label);
   assert.equal((markup.match(/<li /g) || []).length, 5);
   assert.equal((markup.match(/aria-hidden="true"/g) || []).length, 5);

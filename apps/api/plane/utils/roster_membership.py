@@ -10,6 +10,7 @@ from plane.db.models import (
     Project,
     ProjectMember,
     RosterPlayer,
+    RosterPlayerStatus,
     Workspace,
     WorkspaceMember,
     WorkspaceMemberInvite,
@@ -43,6 +44,21 @@ def roster_with_account_status(queryset):
         _player_invitation_exists=Exists(player_invites),
         _invitation_delivery_state=Subquery(player_invites.values("roster_delivery__state")[:1]),
         _invitation_delivery_changed_at=Subquery(player_invites.values("roster_delivery__changed_at")[:1]),
+    )
+
+
+def eligible_roster_group_players(project_id):
+    return (
+        roster_with_account_status(
+            RosterPlayer.objects.filter(
+                project_id=project_id,
+                status__in=[RosterPlayerStatus.ACTIVE, RosterPlayerStatus.INJURED],
+                user__isnull=False,
+            )
+        )
+        .filter(_registration_pending=False, _program_membership_exists=True)
+        .select_related(None)
+        .order_by()
     )
 
 

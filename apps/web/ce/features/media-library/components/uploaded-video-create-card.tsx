@@ -43,7 +43,7 @@ export const UploadedVideoCreateCard = ({ item, workspaceSlug, projectId, durati
       request_id: requestId,
       source_media: { package_id: item.packageId, artifact_id: item.id },
       player_ids: values.playerIds,
-      position_group: values.positionGroup || "",
+      ...(values.recipientGroups.length ? { recipient_groups: values.recipientGroups } : {}),
       title: values.title,
       feedback: values.feedback,
       card_type: values.cardType,
@@ -62,6 +62,8 @@ export const UploadedVideoCreateCard = ({ item, workspaceSlug, projectId, durati
   };
   return (
     <CreateCardModal
+      workspaceSlug={workspaceSlug}
+      projectId={projectId}
       playlists={playlists}
       rows={[]}
       rosterPlayers={players ?? []}

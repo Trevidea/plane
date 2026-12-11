@@ -38,6 +38,7 @@ import { WithDisplayPropertiesHOC } from "../properties/with-display-properties-
 import { CoachingCardActions } from "./coaching-card-actions";
 import { CoachingCardKanbanDetails, isCoachingCardIssue } from "./coaching-card-details";
 import { CoachingCardFooter } from "./coaching-card-footer";
+import { getCoachingCardGroupName } from "./coaching-card-recipient-policy";
 import { CoachingCardStageContext } from "./coaching-card-stage-context";
 import { getCoachingCardBorderBackground } from "./coaching-card-types";
 
@@ -232,7 +233,7 @@ export const KanbanIssueBlock: React.FC<IssueBlockProps> = observer((props) => {
   const isCoachingCard = Boolean(issue && isCoachingCardIssue(issue));
   const coachingCardBorder = getCoachingCardBorderBackground(
     issue?.coaching_card_data?.card_type,
-    issue?.coaching_card_data?.position_group
+    getCoachingCardGroupName(issue?.coaching_card_data)
   );
   const showCoachingActions = Boolean(isCoachingCard && canEditIssueProperties && workspaceSlug && issue?.project_id);
   const cardStageConfig = useContext(CoachingCardStageContext);

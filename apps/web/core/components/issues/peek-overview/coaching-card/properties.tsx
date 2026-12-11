@@ -7,7 +7,10 @@ import { useMember } from "@/hooks/store/use-member";
 import { useProject } from "@/hooks/store/use-project";
 import { useProjectState } from "@/hooks/store/use-project-state";
 import type { IssueService } from "@/services/issue/issue.service";
-import { canEditCoachingCardRecipients } from "../../issue-layouts/kanban/coaching-card-recipient-policy";
+import {
+  canEditCoachingCardRecipients,
+  getCoachingCardGroupName,
+} from "../../issue-layouts/kanban/coaching-card-recipient-policy";
 
 export type CoachingCardUpdate = Parameters<IssueService["updateCoachingCard"]>[3];
 const Property = ({ label, children }: { label: string; children: ReactNode }) => (
@@ -113,7 +116,7 @@ export const CoachingCardProperties = observer(
           <Property label="Assignee">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <span className="min-w-0 break-words">
-                {card.position_group || recipients.map((player) => player.name).join(", ") || "Unassigned"}
+                {getCoachingCardGroupName(card) || recipients.map((player) => player.name).join(", ") || "Unassigned"}
               </span>
               {canEditRecipients && (
                 <Button

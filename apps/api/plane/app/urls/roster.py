@@ -2,11 +2,37 @@ from django.urls import path
 from rest_framework.authentication import SessionAuthentication
 
 from plane.app.views import RosterPlayerViewSet
+from plane.app.views.roster_group import RosterGroupViewSet
 from plane.app.views.roster_notice import RosterNoticeEndpoint
 from plane.app.views.enrollment_diagnostics import EnrollmentReportEndpoint
 
 
 urlpatterns = [
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/roster/groups/",
+        RosterGroupViewSet.as_view({"get": "list", "post": "create"}),
+        name="project-roster-groups",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/roster/groups/memberships/",
+        RosterGroupViewSet.as_view({"post": "change_memberships"}),
+        name="project-roster-group-memberships",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/roster/groups/<uuid:pk>/",
+        RosterGroupViewSet.as_view({"patch": "partial_update", "delete": "destroy"}),
+        name="project-roster-group-detail",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/roster/groups/<uuid:pk>/duplicate/",
+        RosterGroupViewSet.as_view({"post": "duplicate"}),
+        name="project-roster-group-duplicate",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/roster/groups/<uuid:pk>/restore/",
+        RosterGroupViewSet.as_view({"post": "restore"}),
+        name="project-roster-group-restore",
+    ),
     path("player/enrollment-diagnostics/", EnrollmentReportEndpoint.as_view(), name="enrollment-diagnostics"),
     path("workspaces/<str:slug>/roster-notices/", RosterNoticeEndpoint.as_view(), name="staff-roster-notices"),
     path(

@@ -72,6 +72,24 @@ class RosterPlayer(ProjectBaseModel):
         )
 
 
+class RosterGroup(ProjectBaseModel):
+    class Kind(models.TextChoices):
+        PACKAGE = "package", "Package"
+        TRAVEL = "travel", "Travel"
+        CUSTOM = "custom", "Custom"
+
+    name = models.CharField(max_length=120)
+    description = models.CharField(max_length=1000, blank=True, default="")
+    color = models.CharField(max_length=7, default="#3d9ae0")
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.CUSTOM)
+    manager = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    players = models.ManyToManyField(RosterPlayer, related_name="roster_groups", blank=True)
+
+    class Meta:
+        db_table = "roster_groups"
+        ordering = ("created_at", "id")
+
+
 class ReturningPlayerInvitationDelivery(models.Model):
     roster_player = models.OneToOneField(
         RosterPlayer, on_delete=models.CASCADE, primary_key=True, related_name="returning_invitation_delivery"

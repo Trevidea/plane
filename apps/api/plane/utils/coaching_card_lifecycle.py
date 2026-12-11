@@ -132,6 +132,8 @@ def transition_coaching_card(card, target_stage_id, actor, reason=""):
         data["recipients"] = []
         data["player"] = None
         data["position_group"] = None
+        data.pop("roster_group", None)
+        data.pop("recipient_groups", None)
         data["review"] = {"assigned_at": None, "deadline_at": None, "viewed_by": {}}
         card.roster_player = None
         card.position_group = None

@@ -35,7 +35,7 @@ export const CardClipThumbnail = ({
 
 type Props = {
   players: IRosterPlayer[];
-  positionGroup: string | null;
+  groupName?: string;
   playlists: CardPlaylist[];
   title: string;
   feedback: string;
@@ -46,7 +46,7 @@ type Props = {
 
 export const CreateCardPreview = ({
   players,
-  positionGroup,
+  groupName,
   playlists,
   title,
   feedback,
@@ -92,8 +92,8 @@ export const CreateCardPreview = ({
           <div className="mt-1 flex flex-wrap items-baseline gap-2 text-custom-text-100">
             {jersey && <span className="text-2xl font-semibold">#{jersey}</span>}
             <span className="text-sm font-medium uppercase">
-              {positionGroup
-                ? `${positionGroup} group`
+              {groupName
+                ? groupName
                 : players.length > 1
                   ? `${players.length} recipients`
                   : player?.player_name || "Unassigned"}
@@ -197,8 +197,8 @@ export const CreateCardPreview = ({
             <p className="text-[11px] leading-4 text-custom-text-200">
               {players.length
                 ? `Selected for ${players.length} player${players.length === 1 ? "" : "s"} · ${recipients}`
-                : positionGroup
-                  ? `Selected for the ${positionGroup} group.`
+                : groupName
+                  ? `Recipients: ${groupName}`
                   : "No recipients yet. This card stays in the first stage."}
             </p>
           </div>

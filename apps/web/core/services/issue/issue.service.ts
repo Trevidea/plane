@@ -13,6 +13,7 @@ import type {
   TIssueSubIssues,
   TCreateCoachingCardsPayload,
   TCreateCoachingCardsResponse,
+  TCoachingCardGroupAssignment,
   TCoachingCardStageConfig,
 } from "@plane/types";
 import { getIssuesShouldFallbackToServer } from "@plane/utils";
@@ -81,6 +82,8 @@ export class IssueService extends APIService {
     data: {
       player_ids?: string[];
       position_group?: string;
+      roster_group_id?: string;
+      recipient_groups?: TCoachingCardGroupAssignment[];
       card_type?: string;
       priority?: string;
       title?: string;

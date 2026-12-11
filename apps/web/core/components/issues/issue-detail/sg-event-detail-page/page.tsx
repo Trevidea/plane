@@ -623,7 +623,7 @@ export const SgEventDetailPage = ({
         request_id: createCardContext.requestId,
         source_issue_id: resolvedWorkItemId,
         player_ids: values.playerIds,
-        position_group: values.positionGroup || "",
+        ...(values.recipientGroups.length ? { recipient_groups: values.recipientGroups } : {}),
         title: values.title,
         feedback: values.feedback,
         card_type: values.cardType,
@@ -1338,6 +1338,8 @@ export const SgEventDetailPage = ({
       </div>
       {createCardContext && (
         <CreateCardModal
+          workspaceSlug={workspaceSlug}
+          projectId={projectId}
           playlists={createCardContext.playlists}
           rows={createCardContext.rows}
           rosterPlayers={rosterPlayers ?? []}

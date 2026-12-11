@@ -13,7 +13,21 @@ if (fs.existsSync(filename)) {
   }).outputText;
   vm.runInThisContext(`(function(module,exports){${source}\n})`)(loaded, loaded.exports);
 }
-const { summarizeRoster, rosterToCSV, rosterToSpreadsheetRows } = loaded.exports;
+const { isRosterGroupPlayer, summarizeRoster, rosterToCSV, rosterToSpreadsheetRows } = loaded.exports;
+
+test("groups include linked active and injured players with approved registration", () => {
+  const players = [
+    { user: "active", status: "active" },
+    { user: "injured", status: "injured" },
+    { user: null, status: "active" },
+    { user: "invited", status: "active", registration_status: "pending" },
+    { user: "inactive", status: "inactive" },
+  ];
+  assert.deepEqual(
+    players.filter(isRosterGroupPlayer).map((player) => player.user),
+    ["active", "injured"]
+  );
+});
 
 test("summary keeps pending requests separate from active tagging players and excludes removed identities", () => {
   assert.equal(typeof summarizeRoster, "function");

@@ -7,7 +7,17 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from plane.db.models import CardStageHistory, Issue, Project, ProjectMember, RosterPlayer, State, User, WorkspaceMember
+from plane.db.models import (
+    CardStageHistory,
+    Issue,
+    Project,
+    ProjectMember,
+    RosterGroup,
+    RosterPlayer,
+    State,
+    User,
+    WorkspaceMember,
+)
 from plane.bgtasks.coaching_card_review_task import advance_expired_coaching_card_reviews
 from plane.utils.coaching_card_lifecycle import default_project_state_definitions
 from plane.utils.coaching_card_lifecycle import advance_card_after_review
@@ -28,6 +38,12 @@ def _clip(clip_id="clip-1"):
         "secondary_detail": "Left wing",
         "group": "Quarter 1",
     }
+
+
+def _linked_player(project, name, position):
+    user = User.objects.create(email=f"{name.lower()}@example.com", username=name.lower())
+    ProjectMember.objects.create(project=project, member=user, role=1)
+    return RosterPlayer.objects.create(project=project, player_name=name, position=position, user=user)
 
 
 @pytest.mark.contract
@@ -148,7 +164,8 @@ class TestCoachingCardIssues:
             name="Scheduled", color="#333333", group="unstarted", default=True, project=project
         )
         source = Issue.objects.create(name="Game", project=project, state=state, sg_event_id=443)
-        RosterPlayer.objects.create(project=project, player_name="Jordan", position="Guard")
+        guard = _linked_player(project, "Jordan", "Guard")
+        RosterPlayer.objects.create(project=project, player_name="Unlinked", position="Guard")
         payload = {
             "request_id": str(uuid4()),
             "source_issue_id": str(source.id),
@@ -171,7 +188,7 @@ class TestCoachingCardIssues:
         card = Issue.objects.get(project=project, category="Coaching Card")
         assert card.roster_player_id is None
         assert card.position_group == "Guard"
-        assert len(card.coaching_card_data["recipients"]) == 1
+        assert card.coaching_card_data["recipient_ids"] == [str(guard.id)]
         assert (card.program, card.level, card.year) == ("Men's Basketball", "Varsity", "2026-27")
         filtered = session_client.get(
             f"/api/workspaces/{workspace.slug}/projects/{project.id}/issues/",
@@ -204,13 +221,159 @@ class TestCoachingCardIssues:
         )
 
         payload["request_id"] = str(uuid4())
-        payload["player_ids"] = [str(RosterPlayer.objects.get(project=project).id)]
+        payload["player_ids"] = [str(guard.id)]
         assert session_client.post(url, payload, format="json").status_code == status.HTTP_400_BAD_REQUEST
 
         payload["request_id"] = str(uuid4())
         payload["player_ids"] = []
         payload["position_group"] = "Nonexistent"
         assert session_client.post(url, payload, format="json").status_code == status.HTTP_400_BAD_REQUEST
+
+    @pytest.mark.django_db
+    def test_assigns_a_roster_group_in_the_source_program(self, session_client, workspace, create_user):
+        project = Project.objects.create(name="Basketball", identifier="BALL", workspace=workspace, sport="Basketball")
+        ProjectMember.objects.create(project=project, member=create_user, role=20)
+        state = State.objects.create(
+            name="Scheduled", color="#333333", group="unstarted", default=True, project=project
+        )
+        source = Issue.objects.create(name="Game", project=project, state=state, sg_event_id=443)
+        guard = _linked_player(project, "Jordan", "Guard")
+        forward = _linked_player(project, "Drew", "Forward")
+        inactive = RosterPlayer.objects.create(project=project, player_name="Lee", status="inactive")
+        unlinked = RosterPlayer.objects.create(project=project, player_name="Unlinked")
+        group = RosterGroup.objects.create(project=project, name="Travel Squad")
+        group.players.add(guard, forward, inactive, unlinked)
+        other_project = Project.objects.create(name="Other", identifier="OTHER", workspace=workspace)
+        foreign_group = RosterGroup.objects.create(project=other_project, name=group.name)
+        empty_group = RosterGroup.objects.create(project=project, name="Empty Group")
+        root = f"/api/workspaces/{workspace.slug}/projects/{project.id}"
+        url = f"{root}/issues/create-coaching-cards/"
+        payload = {
+            "request_id": str(uuid4()),
+            "source_issue_id": str(source.id),
+            "roster_group_id": str(group.id),
+            "title": "Travel film review",
+            "card_type": "Correction",
+            "priority": "Standard",
+            "playlists": [{"id": "playlist-1", "name": "Plays", "clips": [_clip()]}],
+        }
+        for override in (
+            {"roster_group_id": str(foreign_group.id)},
+            {"roster_group_id": str(empty_group.id)},
+            {"player_ids": [str(guard.id)]},
+            {"position_group": "Guard"},
+        ):
+            invalid = session_client.post(url, {**payload, **override}, format="json")
+            assert invalid.status_code == 400, invalid.data
+
+        response = session_client.post(url, payload, format="json")
+        assert response.status_code == 201, response.data
+        card = response.json()["cards"][0]
+        assert card["coaching_card_data"]["roster_group"] == {"id": str(group.id), "name": group.name}
+        assert set(card["coaching_card_data"]["recipient_ids"]) == {str(guard.id), str(forward.id)}
+        assert card["position_group"] is None
+        assert card["roster_player_id"] is None
+
+        group.players.remove(forward)
+        replay = session_client.post(url, payload, format="json")
+        assert replay.status_code == 200
+        assert replay.json()["cards"][0] == card
+        filtered = session_client.get(
+            f"{root}/issues/",
+            {
+                "layout": "list",
+                "coaching_cards": "true",
+                "cursor": "100:0:0",
+                "assignment": "group",
+                "assignment_id": str(group.id),
+            },
+        )
+        assert [str(result["id"]) for result in filtered.data["results"]] == [card["id"]]
+
+        detail = f"{root}/coaching-cards/{card['id']}/"
+        updated = session_client.patch(detail, {"roster_group_id": str(group.id)}, format="json")
+        assert updated.status_code == 200, updated.data
+        assert updated.json()["coaching_card_data"]["recipient_ids"] == [str(guard.id)]
+        assert updated.json()["roster_player_id"] is None
+        updated = session_client.patch(detail, {"player_ids": [str(forward.id)]}, format="json")
+        assert updated.status_code == 200, updated.data
+        assert "roster_group" not in updated.json()["coaching_card_data"]
+
+    @pytest.mark.django_db
+    def test_assigns_multiple_groups_without_duplicate_recipients(self, session_client, workspace, create_user):
+        project = Project.objects.create(name="Basketball", identifier="BALL", workspace=workspace, sport="Basketball")
+        ProjectMember.objects.create(project=project, member=create_user, role=20)
+        state = State.objects.create(
+            name="Scheduled", color="#333333", group="unstarted", default=True, project=project
+        )
+        source = Issue.objects.create(name="Game", project=project, state=state, sg_event_id=443)
+        guard = _linked_player(project, "Jordan", "Guard")
+        forward = _linked_player(project, "Drew", "Forward")
+        center = _linked_player(project, "Lee", "Center")
+        unlinked = RosterPlayer.objects.create(project=project, player_name="Unlinked", position="Guard")
+        travel = RosterGroup.objects.create(project=project, name="Travel Squad")
+        travel.players.add(guard, forward, unlinked)
+        captains = RosterGroup.objects.create(project=project, name="Captains")
+        captains.players.add(guard, center)
+        root = f"/api/workspaces/{workspace.slug}/projects/{project.id}"
+        url = f"{root}/issues/create-coaching-cards/"
+        groups = [
+            {"roster_group_id": str(travel.id)},
+            {"roster_group_id": str(captains.id)},
+            {"position_group": "guard"},
+        ]
+        payload = {
+            "request_id": str(uuid4()),
+            "source_issue_id": str(source.id),
+            "recipient_groups": groups,
+            "title": "Group film review",
+            "card_type": "Correction",
+            "priority": "Standard",
+            "playlists": [{"id": "playlist-1", "name": "Plays", "clips": [_clip()]}],
+        }
+        for override in (
+            {"recipient_groups": [groups[0], groups[0]]},
+            {"recipient_groups": [groups[0], {"roster_group_id": str(uuid4())}]},
+            {"recipient_groups": [groups[0], {"position_group": "Unknown"}]},
+            {"player_ids": [str(guard.id)]},
+        ):
+            invalid = session_client.post(url, {**payload, **override}, format="json")
+            assert invalid.status_code == 400, invalid.data
+
+        created = session_client.post(url, payload, format="json")
+        assert created.status_code == 201, created.data
+        card = created.json()["cards"][0]
+        assert card["position_group"] is None
+        assert card["roster_player_id"] is None
+        assert card["coaching_card_data"]["recipient_ids"] == sorted(map(str, (guard.id, forward.id, center.id)))
+        assert [group["name"] for group in card["coaching_card_data"]["recipient_groups"]] == [
+            "Travel Squad",
+            "Captains",
+            "Guard",
+        ]
+        for assignment_id in (str(travel.id), str(captains.id), "guard"):
+            filtered = session_client.get(
+                f"{root}/issues/",
+                {
+                    "layout": "list",
+                    "coaching_cards": "true",
+                    "cursor": "100:0:0",
+                    "assignment": "group",
+                    "assignment_id": assignment_id,
+                },
+            )
+            assert [str(result["id"]) for result in filtered.data["results"]] == [card["id"]]
+
+        detail = f"{root}/coaching-cards/{card['id']}/"
+        updated = session_client.patch(detail, {"recipient_groups": groups[1:]}, format="json")
+        assert updated.status_code == 200, updated.data
+        assert updated.json()["coaching_card_data"]["recipient_ids"] == sorted(map(str, (guard.id, center.id)))
+        updated = session_client.patch(detail, {"recipient_groups": groups[:1]}, format="json")
+        assert updated.status_code == 200, updated.data
+        data = updated.json()["coaching_card_data"]
+        assert data["roster_group"]["id"] == str(travel.id)
+        assert "recipient_groups" not in data
+        assert data["recipient_ids"] == sorted(map(str, (guard.id, forward.id)))
 
     @pytest.mark.django_db
     def test_transition_moves_one_stage_and_records_actor(self, session_client, workspace, create_user):
@@ -228,7 +391,7 @@ class TestCoachingCardIssues:
             level="Varsity",
             year="2026-27",
         )
-        player = RosterPlayer.objects.create(project=project, player_name="Jordan")
+        player = _linked_player(project, "Jordan", "")
         payload = {
             "request_id": str(uuid4()),
             "source_issue_id": str(source.id),
