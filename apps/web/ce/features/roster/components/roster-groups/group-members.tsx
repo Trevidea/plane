@@ -11,7 +11,7 @@ import {
   UserRound,
   UsersRound,
 } from "lucide-react";
-import type { IRosterGroupDetails, IRosterGroupsResponse, IRosterPlayer, IRosterPlayerGroup } from "@plane/types";
+import type { IRosterPlayer, IRosterPlayerGroup } from "@plane/types";
 import { Button, CustomMenu, cn } from "@plane/ui";
 import {
   FilterOption,
@@ -33,14 +33,13 @@ import {
   togglePlayers,
 } from "./group-controls";
 import type { GroupView } from "./group-controls";
-import { GroupManagerControl, GroupPageHeader, groupDate } from "./group-overview";
+import { GroupPageHeader, groupDate } from "./group-overview";
 
 const GROUP_BY = { position: "Position", class: "Class", none: "None" };
 const PROPERTIES = { pos: "Position", cls: "Class", groups: "Other groups" };
 type GroupBy = keyof typeof GROUP_BY;
 type Property = keyof typeof PROPERTIES;
 export type MembershipAction = "add" | "copy" | "move" | "remove";
-type Managers = IRosterGroupsResponse["managers"];
 
 export const useGroupMemberDisplay = () => {
   const [panel, setPanel] = useState(true);
@@ -112,18 +111,14 @@ const GroupSwitcher = ({
 
 const GroupDetails = ({
   group,
-  managers,
   busy,
   copyLink,
   onDelete,
-  onEdit,
 }: {
   group: GroupView;
-  managers: Managers;
   busy: boolean;
   copyLink: () => void;
   onDelete: () => void;
-  onEdit: (details: Partial<IRosterGroupDetails>) => void;
 }) => {
   const composition = positionGroups(group.players);
   return (
@@ -161,12 +156,14 @@ const GroupDetails = ({
         <p className="mb-4 mt-2 whitespace-pre-wrap break-words text-sm text-custom-text-300">{group.description}</p>
       )}
       <dl className="mt-3 grid grid-cols-[minmax(7rem,0.85fr)_minmax(0,1.2fr)] items-center gap-y-2 text-xs">
-        <dt className="flex items-center gap-2 text-custom-text-400">
-          <UserRound size={14} /> Managed by
-        </dt>
-        <dd>
-          <GroupManagerControl group={group} managers={managers} busy={busy} onChange={onEdit} />
-        </dd>
+        {group.custom && (
+          <>
+            <dt className="flex items-center gap-2 text-custom-text-400">
+              <UserRound size={14} /> Created by
+            </dt>
+            <dd className="min-w-0 break-words text-custom-text-300">{group.custom.created_by_name || "Unknown"}</dd>
+          </>
+        )}
         <dt className="flex items-center gap-2 text-custom-text-400">
           <UsersRound size={14} /> Players
         </dt>
@@ -174,10 +171,14 @@ const GroupDetails = ({
           <PlayerStack players={group.players} limit={3} />
           {group.players.length}
         </dd>
-        <dt className="flex items-center gap-2 text-custom-text-400">
-          <CalendarDays size={14} /> Created
-        </dt>
-        <dd className="text-custom-text-300">{groupDate(group, true)}</dd>
+        {group.custom && (
+          <>
+            <dt className="flex items-center gap-2 text-custom-text-400">
+              <CalendarDays size={14} /> Created
+            </dt>
+            <dd className="text-custom-text-300">{groupDate(group.custom.created_at, true)}</dd>
+          </>
+        )}
       </dl>
       <div className="mt-5 border-t border-custom-border-200 pt-4">
         <h2 className="mb-3 text-sm font-medium">Players by position</h2>
@@ -211,14 +212,12 @@ type Props = {
   groupHref: (group: GroupView) => string;
   group: GroupView;
   groups: GroupView[];
-  managers: Managers;
   busy: boolean;
   display: ReturnType<typeof useGroupMemberDisplay>;
   quickActions: (group: GroupView) => React.ReactNode;
   copyLink: () => void;
   onAdd: () => void;
   onDelete: () => void;
-  onEdit: (details: Partial<IRosterGroupDetails>) => void;
   onPlayer: (id: string) => void;
   onCreate: (ids: string[]) => void;
   onMembership: (action: MembershipAction, group: IRosterPlayerGroup, ids: string[]) => Promise<boolean>;
@@ -231,14 +230,12 @@ export const GroupMembers = ({
   groupHref,
   group,
   groups,
-  managers,
   busy,
   display,
   quickActions,
   copyLink,
   onAdd,
   onDelete,
-  onEdit,
   onPlayer,
   onCreate,
   onMembership,
@@ -538,16 +535,7 @@ export const GroupMembers = ({
             )}
           </div>
         </section>
-        {panel && (
-          <GroupDetails
-            group={group}
-            managers={managers}
-            busy={busy}
-            copyLink={copyLink}
-            onDelete={onDelete}
-            onEdit={onEdit}
-          />
-        )}
+        {panel && <GroupDetails group={group} busy={busy} copyLink={copyLink} onDelete={onDelete} />}
       </div>
     </>
   );

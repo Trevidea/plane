@@ -14,6 +14,7 @@ import type {
 } from "@plane/types";
 import { AlertModalCore, Button, CustomMenu } from "@plane/ui";
 import { PageHead } from "@/components/core/page-title";
+import { useUser } from "@/hooks/store/user";
 import { useUserReadOnly } from "@/hooks/use-user-readonly";
 import { RosterService } from "@/services/roster.service";
 import { useRoster } from "../../store/roster-context";
@@ -62,6 +63,7 @@ const publishChange = (title: string, undo?: () => Promise<boolean>) => {
 
 export const RosterGroupsPage = observer(() => {
   const { workspaceSlug, projectId, allPlayers, canManage, isLoading } = useRoster();
+  const { data: currentUser } = useUser();
   const readOnly = useUserReadOnly();
   const href = `/${workspaceSlug}/projects/${projectId}/roster/groups`;
   return (
@@ -75,6 +77,7 @@ export const RosterGroupsPage = observer(() => {
           href={href}
           allPlayers={allPlayers}
           loadingPlayers={isLoading}
+          currentUserName={currentUser?.display_name || "You"}
         />
       ) : (
         <>
@@ -92,12 +95,14 @@ const GroupsPanel = ({
   href,
   allPlayers,
   loadingPlayers,
+  currentUserName,
 }: {
   workspaceSlug: string;
   projectId: string;
   href: string;
   allPlayers: IRosterPlayer[];
   loadingPlayers: boolean;
+  currentUserName: string;
 }) => {
   const router = useRouter();
   const groupId = useSearchParams().get("group");
@@ -106,7 +111,6 @@ const GroupsPanel = ({
     service.getRosterGroups(...scope)
   );
   const customGroups = data?.groups ?? EMPTY_GROUPS;
-  const managers = data?.managers ?? [];
   const players = useMemo(() => allPlayers.filter(isRosterGroupPlayer), [allPlayers]);
   const byPosition = useMemo(() => positionGroups(players), [players]);
   const positions = useMemo(() => groupPositions(byPosition.keys()).filter(Boolean), [byPosition]);
@@ -219,17 +223,9 @@ const GroupsPanel = ({
   };
 
   const editGroup = async (group: IRosterPlayerGroup, changes: Partial<IRosterGroupDetails>) => {
-    const updated = await service.updateRosterGroup(...scope, group.id, {
-      ...changes,
-      ...(changes.manager_id === group.manager_id && { manager_id: undefined }),
-    });
+    const updated = await service.updateRosterGroup(...scope, group.id, changes);
     await storeGroups(updated);
     publishChange("Group updated");
-  };
-
-  const updateGroup = (group: GroupView, changes: Partial<IRosterGroupDetails>) => {
-    const custom = group.custom;
-    if (custom) void execute(() => editGroup(custom, changes));
   };
 
   const offerUndoCreation = (group: IRosterPlayerGroup, title: string) =>
@@ -252,7 +248,7 @@ const GroupsPanel = ({
         if (createMore) {
           showDialog({
             mode: "create",
-            details: { manager_id: details.manager_id, color: details.color },
+            details: { color: details.color },
             createMore: true,
           });
           return;
@@ -381,14 +377,12 @@ const GroupsPanel = ({
           groupHref={groupHref}
           group={active}
           groups={groups}
-          managers={managers}
           busy={busy}
           display={display}
           quickActions={quickActions}
           copyLink={() => void copyLink(active)}
           onAdd={() => active.custom && showDialog({ mode: "add", group: active.custom })}
           onDelete={() => active.custom && setDeleting(active.custom)}
-          onEdit={(changes) => updateGroup(active, changes)}
           onPlayer={setDetailId}
           onCreate={(ids) => showDialog({ mode: "create", playerIds: ids })}
           onMembership={(action, target, ids) => execute(() => applyMembership(action, target, ids))}
@@ -400,11 +394,9 @@ const GroupsPanel = ({
           href={href}
           groupHref={groupHref}
           groups={groups}
-          managers={managers}
           view={overview}
           busy={busy}
           onCreate={() => showDialog({ mode: "create" })}
-          onEdit={updateGroup}
           quickActions={quickActions}
         />
       )}
@@ -414,7 +406,7 @@ const GroupsPanel = ({
           dialog={dialog}
           players={players}
           positions={positions}
-          managers={managers}
+          creatorName={dialog.mode === "create" ? currentUserName : dialog.group.created_by_name || "Unknown"}
           busy={busy}
           error={dialogError}
           onClose={() => setDialog(null)}

@@ -75,7 +75,7 @@ class RosterGroupViewSet(BaseViewSet):
     def get_queryset(self):
         return (
             RosterGroup.objects.filter(project_id=self.project_id, project__workspace__slug=self.workspace_slug)
-            .select_related("manager")
+            .select_related("manager", "created_by")
             .prefetch_related(Prefetch("players", queryset=eligible_roster_group_players(self.project_id).only("id")))
         )
 
@@ -89,6 +89,8 @@ class RosterGroupViewSet(BaseViewSet):
             "id": group.id,
             **GroupDetails(group).data,
             "manager_name": group.manager.display_name if group.manager else None,
+            "created_by": group.created_by_id,
+            "created_by_name": group.created_by.display_name if group.created_by else None,
             "player_ids": [player.pk for player in group.players.all()],
             "created_at": group.created_at,
             "updated_at": group.updated_at,
@@ -128,7 +130,8 @@ class RosterGroupViewSet(BaseViewSet):
         values = dict(form.validated_data)
         player_ids = set(values.pop("player_ids", []))
         self.validate_players(player_ids)
-        group = RosterGroup.objects.create(project=project, **values)
+        group = RosterGroup(project=project, **values)
+        group.save(force_insert=True, created_by_id=request.user.pk)
         group.players.add(*player_ids)
         return self.group_response(group.pk, status.HTTP_201_CREATED)
 
@@ -139,7 +142,10 @@ class RosterGroupViewSet(BaseViewSet):
         group = get_object_or_404(RosterGroup.objects, project=project, pk=pk)
         form = GroupDetails(group, data=request.data, partial=True, context={"project_id": project_id})
         form.is_valid(raise_exception=True)
-        form.save()
+        for field, value in form.validated_data.items():
+            setattr(group, field, value)
+        group.updated_by = request.user
+        group.save(disable_auto_set_user=True)
         return self.group_response(group.pk)
 
     @allow_permission(MANAGERS)
@@ -147,13 +153,14 @@ class RosterGroupViewSet(BaseViewSet):
     def duplicate(self, request, slug, project_id, pk):
         project = self.lock_project()
         source = get_object_or_404(RosterGroup.objects, project=project, pk=pk)
-        group = RosterGroup.objects.create(
+        group = RosterGroup(
             project=project,
             name=f"{source.name[:113]} (copy)",
             description=source.description,
             color=source.color,
             manager_id=source.manager_id,
         )
+        group.save(force_insert=True, created_by_id=request.user.pk)
         group.players.add(*source.players.exclude(status=RosterPlayerStatus.REMOVED).values_list("pk", flat=True))
         return self.group_response(group.pk, status.HTTP_201_CREATED)
 

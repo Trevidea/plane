@@ -50,6 +50,32 @@ def test_create_edit_duplicate_delete_and_restore(session_client, program, creat
     assert RosterPlayer.objects.filter(pk=player.id).exists()
 
 
+def test_group_creator_is_the_authenticated_author(session_client, program, create_user):
+    project, url = program
+    colleague = User.objects.create(email="colleague@example.com", username="colleague", display_name="Colleague")
+    WorkspaceMember.objects.create(workspace=project.workspace, member=colleague, role=20)
+    ProjectMember.objects.create(project=project, member=colleague, role=20)
+
+    created = session_client.post(
+        url, {"name": "First team", "manager_id": str(colleague.id), "created_by": str(colleague.id)}, format="json"
+    )
+    assert created.status_code == 201, created.data
+    original = created.json()
+    assert original["manager_name"] == colleague.display_name
+    assert original["created_by"] == str(create_user.id)
+    assert original["created_by_name"] == create_user.display_name
+
+    session_client.force_authenticate(user=colleague)
+    detail = f"{url}{original['id']}/"
+    edited = session_client.patch(detail, {"name": "Starting team", "created_by": str(colleague.id)}, format="json")
+    assert edited.status_code == 200, edited.data
+    assert edited.json()["created_by"] == original["created_by"]
+    copied = session_client.post(f"{detail}duplicate/")
+    assert copied.status_code == 201, copied.data
+    assert copied.json()["created_by"] == str(colleague.id)
+    assert copied.json()["created_by_name"] == colleague.display_name
+
+
 def test_legacy_kind_values_are_ignored(session_client, program):
     _, url = program
     result = session_client.post(url, {"name": "First team", "kind": "unit"}, format="json")
