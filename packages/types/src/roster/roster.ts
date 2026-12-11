@@ -82,12 +82,15 @@ export interface IRosterGroupDetails {
   name: string;
   description: string;
   color: string;
-  manager_id: string | null;
+  manager_id?: string | null;
 }
 
 export interface IRosterPlayerGroup extends IRosterGroupDetails {
   id: string;
+  manager_id: string | null;
   manager_name: string | null;
+  created_by: string | null;
+  created_by_name: string | null;
   player_ids: string[];
   created_at: string;
   updated_at: string;

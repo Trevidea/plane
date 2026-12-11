@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, ChevronDown, UserRound, UsersRound, X } from "lucide-react";
 import { Dialog } from "@headlessui/react";
-import type { IRosterGroupDetails, IRosterGroupsResponse, IRosterPlayer, IRosterPlayerGroup } from "@plane/types";
+import type { IRosterGroupDetails, IRosterPlayer, IRosterPlayerGroup } from "@plane/types";
 import { Button, EModalWidth, ModalCore, cn } from "@plane/ui";
 import {
   FIELD_STYLE,
@@ -28,14 +28,14 @@ type Props = {
   dialog: TGroupDialog;
   players: IRosterPlayer[];
   positions: string[];
-  managers: IRosterGroupsResponse["managers"];
+  creatorName: string;
   busy: boolean;
   error: string | null;
   onClose: () => void;
   onSave: (details: IRosterGroupDetails, playerIds: string[], createMore: boolean) => void;
 };
 
-export const GroupDialog = ({ dialog, players, positions, managers, busy, error, onClose, onSave }: Props) => {
+export const GroupDialog = ({ dialog, players, positions, creatorName, busy, error, onClose, onSave }: Props) => {
   const group = "group" in dialog ? dialog.group : null;
   const isCreate = dialog.mode === "create";
   const isAdd = dialog.mode === "add";
@@ -44,7 +44,6 @@ export const GroupDialog = ({ dialog, players, positions, managers, busy, error,
     name: seed?.name ?? "",
     description: seed?.description ?? "",
     color: seed?.color ?? "#3f76ff",
-    manager_id: seed?.manager_id ?? null,
   }));
   const [checked, setChecked] = useState(isCreate ? (dialog.playerIds ?? []) : []);
   const [search, setSearch] = useState("");
@@ -57,7 +56,6 @@ export const GroupDialog = ({ dialog, players, positions, managers, busy, error,
   const selectable = shown.filter((player) => !alreadyInGroup.has(player.id)).map((player) => player.id);
   const allSelected = selectable.length > 0 && selectable.every((id) => checkedSet.has(id));
   const title = isCreate ? "Create group" : isAdd ? `Add players to ${group?.name}` : "Edit group";
-  const manager = managers.find((candidate) => candidate.id === details.manager_id);
 
   const toggle = (ids: string[]) => setChecked((current) => togglePlayers(current, ids));
   const selectedChips = selected.length > 0 && (
@@ -190,33 +188,12 @@ export const GroupDialog = ({ dialog, players, positions, managers, busy, error,
               className={FIELD_STYLE}
             />
             <div className="flex flex-wrap items-center gap-1.5">
-              <GroupPopover
-                align="left"
-                label={
-                  <>
-                    <UserRound size={13} />
-                    {manager?.name || (details.manager_id && group?.manager_name) || "Managed by"}
-                    <ChevronDown size={12} />
-                  </>
-                }
-              >
-                {(close) =>
-                  [{ id: null, name: "No manager" }, ...managers].map((member) => (
-                    <button
-                      key={member.id ?? "none"}
-                      type="button"
-                      className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-custom-background-90"
-                      onClick={() => {
-                        setDetails({ ...details, manager_id: member.id });
-                        close();
-                      }}
-                    >
-                      {member.name}
-                      {member.id === details.manager_id && <Check size={13} />}
-                    </button>
-                  ))
-                }
-              </GroupPopover>
+              <span className="inline-flex min-h-7 min-w-0 items-center gap-1.5 rounded border border-custom-border-200 px-2 text-xs text-custom-text-300">
+                <UserRound size={13} aria-hidden="true" className="shrink-0" />
+                <span className="truncate">
+                  Created by <strong className="font-medium text-custom-text-100">{creatorName}</strong>
+                </span>
+              </span>
               <GroupPopover
                 align="left"
                 label={
