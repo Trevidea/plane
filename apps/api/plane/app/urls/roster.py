@@ -51,7 +51,8 @@ urlpatterns = [
     ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/roster/<uuid:pk>/decline/",
-        RosterPlayerViewSet.as_view({"post": "decline"}), name="project-roster-decline",
+        RosterPlayerViewSet.as_view({"post": "decline"}),
+        name="project-roster-decline",
     ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/roster/identities/",
@@ -86,7 +87,8 @@ urlpatterns = [
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/roster/<uuid:pk>/account/",
         RosterPlayerViewSet.as_view(
-            {"get": "preview_account_deletion", "delete": "delete_account"}, authentication_classes=[SessionAuthentication]
+            {"get": "preview_account_deletion", "delete": "delete_account"},
+            authentication_classes=[SessionAuthentication],
         ),
         name="project-roster-delete-account",
     ),

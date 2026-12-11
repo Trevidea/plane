@@ -181,7 +181,10 @@ try {
   await page.getByLabel("Title", { exact: false }).fill("Group feedback");
   const searchGroups = page.getByRole("combobox", { name: "Groups", exact: true });
   await searchGroups.fill("@");
-  await page.getByRole("option", { name: /^Travel Squad/ }).getByText("1 player", { exact: true }).waitFor();
+  await page
+    .getByRole("option", { name: /^Travel Squad/ })
+    .getByText("1 player", { exact: true })
+    .waitFor();
   assert.equal(await page.getByRole("option", { name: /^Empty Group/ }).isDisabled(), true);
   assert.equal(await page.getByRole("option", { name: /^CENTER/i }).count(), 0);
   await searchGroups.fill("@travel");
