@@ -27,7 +27,7 @@ import { GroupDialog } from "./group-dialog";
 import type { TGroupDialog } from "./group-dialog";
 import { GroupMembers, useGroupMemberDisplay } from "./group-members";
 import type { MembershipAction } from "./group-members";
-import { GroupOverview, GroupPageHeader, useGroupOverview } from "./group-overview";
+import { GroupOverview, GroupOverviewLoader, GroupPageHeader, useGroupOverview } from "./group-overview";
 
 const service = new RosterService();
 const EMPTY_GROUPS: IRosterPlayerGroup[] = [];
@@ -356,9 +356,7 @@ const GroupsPanel = ({
         <>
           <GroupPageHeader workspaceSlug={workspaceSlug} projectId={projectId} href={href} />
           {loading ? (
-            <p role="status" className="p-6 text-sm text-custom-text-300">
-              Loading groups…
-            </p>
+            <GroupOverviewLoader />
           ) : (
             <div className="flex items-center gap-3 p-6 text-sm">
               <p role="alert">Roster groups could not be loaded.</p>

@@ -68,7 +68,7 @@ export const ImagePickerPopover: React.FC<Props> = observer((props) => {
   const { workspaceSlug } = useParams();
 
   const { data: unsplashImages, error: unsplashError } = useSWR(
-    `UNSPLASH_IMAGES_${searchParams}`,
+    isOpen ? `UNSPLASH_IMAGES_${searchParams}` : null,
     () => fileService.getUnsplashImages(searchParams),
     {
       revalidateOnFocus: false,
@@ -76,10 +76,14 @@ export const ImagePickerPopover: React.FC<Props> = observer((props) => {
     }
   );
 
-  const { data: projectCoverImages } = useSWR(`PROJECT_COVER_IMAGES`, () => fileService.getProjectCoverImages(), {
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-  });
+  const { data: projectCoverImages } = useSWR(
+    isOpen ? "PROJECT_COVER_IMAGES" : null,
+    () => fileService.getProjectCoverImages(),
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+    }
+  );
 
   const imagePickerRef = useRef<HTMLDivElement>(null);
 

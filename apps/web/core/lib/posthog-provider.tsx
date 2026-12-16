@@ -1,6 +1,6 @@
 "use client";
 
-import type { FC, ReactNode } from "react";
+import type { FC } from "react";
 import { useEffect } from "react";
 import { observer } from "mobx-react";
 import dynamic from "next/dynamic";
@@ -19,12 +19,7 @@ import { useUser, useUserPermissions } from "@/hooks/store/user";
 // dynamic imports
 const PostHogPageView = dynamic(() => import("@/lib/posthog-view"), { ssr: false });
 
-export interface IPosthogWrapper {
-  children: ReactNode;
-}
-
-const PostHogProvider: FC<IPosthogWrapper> = observer((props) => {
-  const { children } = props;
+const PostHogProvider: FC = observer(() => {
   const { data: user } = useUser();
   const { currentWorkspace } = useWorkspace();
   const { instance } = useInstance();
@@ -100,11 +95,10 @@ const PostHogProvider: FC<IPosthogWrapper> = observer((props) => {
     return (
       <PHProvider client={posthog}>
         <PostHogPageView />
-        {children}
       </PHProvider>
     );
 
-  return <>{children}</>;
+  return null;
 });
 
 export default PostHogProvider;
