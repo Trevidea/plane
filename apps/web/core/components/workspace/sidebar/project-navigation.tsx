@@ -10,7 +10,6 @@ import { EUserPermissionsLevel, EUserPermissions } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import { CycleIcon, IntakeIcon, ModuleIcon, PageIcon, ViewsIcon, WorkItemsIcon } from "@plane/propel/icons";
 import type { EUserProjectRoles } from "@plane/types";
-import { UserGroupIcon } from "@/components/icons/user-group-icon";
 // plane ui
 // components
 import { SidebarNavItem } from "@/components/sidebar/sidebar-navigation";
@@ -19,7 +18,6 @@ import { useAppTheme } from "@/hooks/store/use-app-theme";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
-import { useUserReadOnly } from "@/hooks/use-user-readonly";
 import { getTeamActivityNavigation } from "@/plane-web/components/projects/navigation/helper";
 
 export type TNavigationItem = {
@@ -47,7 +45,6 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
   const { toggleSidebar } = useAppTheme();
   const { getPartialProjectById } = useProject();
   const { allowPermissions } = useUserPermissions();
-  const isReadOnly = useUserReadOnly(workspaceSlug, projectId);
   const {
     issue: { getIssueIdByIdentifier, getIssueById },
   } = useIssueDetail();
@@ -151,18 +148,8 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
         shouldRender: true,
         sortOrder: 8,
       },
-      {
-        i18n_key: "Groups",
-        key: "groups",
-        name: "Groups",
-        href: `/${workspaceSlug}/projects/${projectId}/roster/groups`,
-        icon: UserGroupIcon,
-        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
-        shouldRender: !isReadOnly,
-        sortOrder: 9,
-      },
     ],
-    [isReadOnly, project]
+    [project]
   );
 
   // memoized navigation items and adding additional navigation items
@@ -196,7 +183,9 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
       const isEpicActive = item.key === "epics" && epicCondition;
       // pathname condition
       const isPathnameActive =
-        item.key === "roster" ? pathname.replace(/\/$/, "") === item.href : pathname.includes(item.href);
+        item.key === "roster"
+          ? pathname === item.href || pathname.startsWith(`${item.href}/`)
+          : pathname.includes(item.href);
       // return
       return isWorkItemActive || isEpicActive || isPathnameActive;
     },

@@ -2,10 +2,8 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft,
   CalendarDays,
   ChevronDown,
-  ChevronRight,
   LayoutGrid,
   List,
   ListFilter,
@@ -16,10 +14,8 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { Breadcrumbs, Button, Header, Loader, cn } from "@plane/ui";
-import { AppHeader } from "@/components/core/app-header";
-import { UserGroupIcon } from "@/components/icons/user-group-icon";
-import { CommonProjectBreadcrumbs } from "@/plane-web/components/breadcrumbs/common";
+import { Button, Loader, cn } from "@plane/ui";
+import { RosterGroupToolbar } from "../roster-views";
 import {
   FilterOption,
   GroupChip,
@@ -62,68 +58,6 @@ export const useGroupOverview = () => {
   };
 };
 
-export const GroupPageHeader = ({
-  workspaceSlug,
-  projectId,
-  href,
-  active,
-  count,
-  children,
-}: {
-  workspaceSlug: string;
-  projectId: string;
-  href: string;
-  active?: ReactNode;
-  count?: number;
-  children?: ReactNode;
-}) => (
-  <AppHeader
-    autoHeight
-    header={
-      <Header className="roster-surface min-w-0 flex-wrap !gap-y-2">
-        <Header.LeftItem className="min-w-0 max-w-full flex-wrap">
-          {active && (
-            <Link
-              href={href}
-              aria-label="Back to groups"
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-custom-border-200 px-2 text-xs font-medium text-custom-text-200 hover:bg-custom-background-90 hover:text-custom-text-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-custom-primary-100"
-            >
-              <ArrowLeft size={14} aria-hidden="true" />
-              Back
-            </Link>
-          )}
-          <Breadcrumbs className="min-w-0">
-            <CommonProjectBreadcrumbs workspaceSlug={workspaceSlug} projectId={projectId} />
-          </Breadcrumbs>
-          <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-custom-text-400" />
-          <Link
-            href={href}
-            aria-current={active ? undefined : "page"}
-            className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-custom-text-200 hover:text-custom-text-100"
-          >
-            <UserGroupIcon className="size-4" /> Groups
-          </Link>
-          {active ? (
-            <>
-              <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-custom-text-400" />
-              {active}
-            </>
-          ) : (
-            count !== undefined && (
-              <span className="rounded-full bg-custom-background-80 px-2 py-0.5 text-xs tabular-nums text-custom-text-300">
-                {count}
-              </span>
-            )
-          )}
-        </Header.LeftItem>
-        {children && (
-          <Header.RightItem className="min-w-0 flex-wrap items-center justify-start gap-2">{children}</Header.RightItem>
-        )}
-      </Header>
-    }
-  />
-);
-
 export const groupDate = (createdAt: string, full = false) =>
   new Date(createdAt).toLocaleDateString(undefined, {
     month: "short",
@@ -163,9 +97,6 @@ export const GroupOverviewLoader = () => (
 );
 
 type Props = {
-  workspaceSlug: string;
-  projectId: string;
-  href: string;
   groupHref: (group: GroupView) => string;
   groups: GroupView[];
   view: ReturnType<typeof useGroupOverview>;
@@ -219,17 +150,7 @@ const GroupCard = ({
   );
 };
 
-export const GroupOverview = ({
-  workspaceSlug,
-  projectId,
-  href,
-  groupHref,
-  groups,
-  view,
-  onCreate,
-  quickActions,
-  busy,
-}: Props) => {
+export const GroupOverview = ({ groupHref, groups, view, onCreate, quickActions, busy }: Props) => {
   const {
     layout,
     setLayout,
@@ -281,7 +202,7 @@ export const GroupOverview = ({
 
   return (
     <>
-      <GroupPageHeader workspaceSlug={workspaceSlug} projectId={projectId} href={href} count={groups.length}>
+      <RosterGroupToolbar>
         {searchOpen ? (
           <GroupSearch value={search} onChange={setSearch} label="Search groups or creators" autoFocus />
         ) : (
@@ -377,7 +298,7 @@ export const GroupOverview = ({
         <Button size="sm" variant="primary" prependIcon={<Plus />} onClick={onCreate} disabled={busy}>
           Add group
         </Button>
-      </GroupPageHeader>
+      </RosterGroupToolbar>
       {activeFilters > 0 && (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-custom-border-200 px-5 py-2">
           {chips.map((chip) => (
