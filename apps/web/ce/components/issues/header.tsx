@@ -35,7 +35,7 @@ import { usePlatformOS } from "@/hooks/use-platform-os";
 // plane web
 import { CommonProjectBreadcrumbs } from "../breadcrumbs/common";
 
-export const IssuesHeader = observer(() => {
+export const IssuesHeader = observer(({ teamActivity = false }: { teamActivity?: boolean }) => {
   // router
   const router = useAppRouter();
   const { workspaceSlug, projectId } = useParams() as { workspaceSlug: string; projectId: string };
@@ -55,7 +55,7 @@ export const IssuesHeader = observer(() => {
   const SPACE_APP_URL = (SPACE_BASE_URL.trim() === "" ? window.location.origin : SPACE_BASE_URL) + SPACE_BASE_PATH;
   const publishedURL = `${SPACE_APP_URL}/issues/${currentProjectDetails?.anchor}`;
 
-  const issuesCount = getGroupIssueCount(undefined, undefined, false);
+  const issuesCount = teamActivity ? undefined : getGroupIssueCount(undefined, undefined, false);
   const isCoachingBoard = Boolean(currentProjectDetails?.sport?.trim());
   const canUserCreateIssue = allowPermissions(
     [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
@@ -70,7 +70,7 @@ export const IssuesHeader = observer(() => {
             <CommonProjectBreadcrumbs
               workspaceSlug={workspaceSlug?.toString()}
               projectId={projectId?.toString()}
-              featureKey={EProjectFeatureKey.WORK_ITEMS}
+              featureKey={teamActivity ? EProjectFeatureKey.TEAM_ACTIVITY : EProjectFeatureKey.WORK_ITEMS}
               isLast
             />
           </Breadcrumbs>
@@ -92,7 +92,7 @@ export const IssuesHeader = observer(() => {
             </Tooltip>
           ) : null}
         </div>
-        {currentProjectDetails?.anchor ? (
+        {!teamActivity && currentProjectDetails?.anchor ? (
           <Link
             prefetch={false}
             href={publishedURL}
@@ -109,15 +109,17 @@ export const IssuesHeader = observer(() => {
         )}
       </Header.LeftItem>
       <Header.RightItem>
-        <div className="hidden gap-3 md:flex">
-          <HeaderFilters
-            projectId={projectId}
-            currentProjectDetails={currentProjectDetails}
-            workspaceSlug={workspaceSlug}
-            canUserCreateIssue={canUserCreateIssue}
-          />
-        </div>
-        {canUserCreateIssue ? (
+        {!teamActivity && (
+          <div className="hidden gap-3 md:flex">
+            <HeaderFilters
+              projectId={projectId}
+              currentProjectDetails={currentProjectDetails}
+              workspaceSlug={workspaceSlug}
+              canUserCreateIssue={canUserCreateIssue}
+            />
+          </div>
+        )}
+        {teamActivity && canUserCreateIssue && (
           <Button
             onClick={() => {
               toggleCreateIssueModal(true, EIssuesStoreType.PROJECT);
@@ -125,11 +127,8 @@ export const IssuesHeader = observer(() => {
             data-ph-element={WORK_ITEM_TRACKER_ELEMENTS.HEADER_ADD_BUTTON.WORK_ITEMS}
             size="sm"
           >
-            <div className="block sm:hidden">{t("issue.label", { count: 1 })}</div>
-            <div className="hidden sm:block">Add Event</div>
+            Add Event
           </Button>
-        ) : (
-          <></>
         )}
       </Header.RightItem>
     </Header>

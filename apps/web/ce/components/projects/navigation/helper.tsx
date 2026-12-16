@@ -1,9 +1,20 @@
 // plane imports
-import { Users2Icon } from "lucide-react";
+import { CalendarDays, Users2Icon } from "lucide-react";
 import { EUserPermissions, EProjectFeatureKey } from "@plane/constants";
 import { CycleIcon, IntakeIcon, ModuleIcon, PageIcon, ViewsIcon, WorkItemsIcon } from "@plane/propel/icons";
 // components
 import type { TNavigationItem } from "@/components/workspace/sidebar/project-navigation";
+
+export const getTeamActivityNavigation = (workspaceSlug: string, projectId: string): TNavigationItem => ({
+  i18n_key: "Team Activity",
+  key: EProjectFeatureKey.TEAM_ACTIVITY,
+  name: "Team Activity",
+  href: `/${workspaceSlug}/projects/${projectId}/${EProjectFeatureKey.TEAM_ACTIVITY}`,
+  icon: CalendarDays,
+  access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST, EUserPermissions.USER],
+  shouldRender: true,
+  sortOrder: 0,
+});
 
 export const getProjectFeatureNavigation = (
   workspaceSlug: string,
@@ -16,6 +27,7 @@ export const getProjectFeatureNavigation = (
     inbox_view: boolean;
   }
 ): TNavigationItem[] => [
+  getTeamActivityNavigation(workspaceSlug, projectId),
   {
     i18n_key: "sidebar.work_items",
     key: EProjectFeatureKey.WORK_ITEMS,
