@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
+  ArrowLeft,
   CalendarDays,
   ChevronDown,
   Link2,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import type { IRosterPlayer, IRosterPlayerGroup } from "@plane/types";
 import { Button, CustomMenu, cn } from "@plane/ui";
+import { RosterGroupToolbar } from "../roster-views";
 import {
   FilterOption,
   GroupChip,
@@ -33,7 +35,7 @@ import {
   togglePlayers,
 } from "./group-controls";
 import type { GroupView } from "./group-controls";
-import { GroupPageHeader, groupDate } from "./group-overview";
+import { groupDate } from "./group-overview";
 
 const GROUP_BY = { position: "Position", class: "Class", none: "None" };
 const PROPERTIES = { pos: "Position", cls: "Class", groups: "Other groups" };
@@ -206,8 +208,6 @@ const GroupDetails = ({
 };
 
 type Props = {
-  workspaceSlug: string;
-  projectId: string;
   href: string;
   groupHref: (group: GroupView) => string;
   group: GroupView;
@@ -224,8 +224,6 @@ type Props = {
 };
 
 export const GroupMembers = ({
-  workspaceSlug,
-  projectId,
   href,
   groupHref,
   group,
@@ -299,11 +297,20 @@ export const GroupMembers = ({
 
   return (
     <>
-      <GroupPageHeader
-        workspaceSlug={workspaceSlug}
-        projectId={projectId}
-        href={href}
-        active={<GroupSwitcher active={group} groups={groups} groupHref={groupHref} />}
+      <RosterGroupToolbar
+        navigation={
+          <>
+            <Link
+              href={href}
+              aria-label="Back to groups"
+              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-custom-border-200 px-2 text-xs font-medium text-custom-text-200 hover:bg-custom-background-90 hover:text-custom-text-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-custom-primary-100"
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              Back
+            </Link>
+            <GroupSwitcher active={group} groups={groups} groupHref={groupHref} />
+          </>
+        }
       >
         <GroupSearch value={search} onChange={setSearch} label="Search players" />
         <GroupPopover
@@ -401,7 +408,7 @@ export const GroupMembers = ({
           <PanelRight size={16} />
         </button>
         {quickActions(group)}
-      </GroupPageHeader>
+      </RosterGroupToolbar>
       <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto @4xl/groups:flex-row @4xl/groups:overflow-hidden">
         <section aria-label={`${group.name} players`} className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto">

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { observer } from "mobx-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import useSWR from "swr";
 import { ArrowRight, Copy, Link2, Pencil, Plus, Trash2 } from "lucide-react";
 import { TOAST_TYPE, dismissToast, setToast } from "@plane/propel/toast";
 import type {
@@ -19,6 +18,7 @@ import { useUserReadOnly } from "@/hooks/use-user-readonly";
 import { RosterService } from "@/services/roster.service";
 import { useRoster } from "../../store/roster-context";
 import { isRosterGroupPlayer } from "../../utils/roster-presentation";
+import { useRosterGroups } from "../../utils/use-roster-groups";
 import { AddPlayerModal, DeleteAccountModal, DeletePlayerModal } from "../roster-modals";
 import { RosterPlayerDetails } from "../roster-player-details";
 import { groupPositions, plural, positionColor, positionGroups, positionName } from "./group-controls";
@@ -27,7 +27,7 @@ import { GroupDialog } from "./group-dialog";
 import type { TGroupDialog } from "./group-dialog";
 import { GroupMembers, useGroupMemberDisplay } from "./group-members";
 import type { MembershipAction } from "./group-members";
-import { GroupOverview, GroupPageHeader, useGroupOverview } from "./group-overview";
+import { GroupOverview, useGroupOverview } from "./group-overview";
 
 const service = new RosterService();
 const EMPTY_GROUPS: IRosterPlayerGroup[] = [];
@@ -80,10 +80,7 @@ export const RosterGroupsPage = observer(() => {
           currentUserName={currentUser?.display_name || "You"}
         />
       ) : (
-        <>
-          <GroupPageHeader workspaceSlug={workspaceSlug} projectId={projectId} href={href} />
-          <p className="p-6 text-sm text-custom-text-300">Program staff can view and manage roster groups.</p>
-        </>
+        <p className="p-6 text-sm text-custom-text-300">Program staff can view and manage roster groups.</p>
       )}
     </>
   );
@@ -107,9 +104,7 @@ const GroupsPanel = ({
   const router = useRouter();
   const groupId = useSearchParams().get("group");
   const scope = [workspaceSlug, projectId] as const;
-  const { data, error, isLoading, mutate } = useSWR(["ROSTER_GROUPS", ...scope], () =>
-    service.getRosterGroups(...scope)
-  );
+  const { data, error, isLoading, mutate } = useRosterGroups(...scope, true);
   const customGroups = data?.groups ?? EMPTY_GROUPS;
   const players = useMemo(() => allPlayers.filter(isRosterGroupPlayer), [allPlayers]);
   const byPosition = useMemo(() => positionGroups(players), [players]);
@@ -352,27 +347,20 @@ const GroupsPanel = ({
   const loading = isLoading || (loadingPlayers && !allPlayers.length);
   return (
     <div className="roster-surface @container/groups relative flex min-h-0 flex-1 flex-col overflow-hidden bg-custom-background-100 text-custom-text-100">
-      {loading || (error && !data) ? (
-        <>
-          <GroupPageHeader workspaceSlug={workspaceSlug} projectId={projectId} href={href} />
-          {loading ? (
-            <p role="status" className="p-6 text-sm text-custom-text-300">
-              Loading groups…
-            </p>
-          ) : (
-            <div className="flex items-center gap-3 p-6 text-sm">
-              <p role="alert">Roster groups could not be loaded.</p>
-              <Button variant="neutral-primary" size="sm" onClick={() => void mutate()}>
-                Try again
-              </Button>
-            </div>
-          )}
-        </>
+      {loading ? (
+        <p role="status" className="p-6 text-sm text-custom-text-300">
+          Loading groups…
+        </p>
+      ) : error && !data ? (
+        <div className="flex items-center gap-3 p-6 text-sm">
+          <p role="alert">Roster groups could not be loaded.</p>
+          <Button variant="neutral-primary" size="sm" onClick={() => void mutate()}>
+            Try again
+          </Button>
+        </div>
       ) : active ? (
         <GroupMembers
           key={active.id}
-          workspaceSlug={workspaceSlug}
-          projectId={projectId}
           href={href}
           groupHref={groupHref}
           group={active}
@@ -389,9 +377,6 @@ const GroupsPanel = ({
         />
       ) : (
         <GroupOverview
-          workspaceSlug={workspaceSlug}
-          projectId={projectId}
-          href={href}
           groupHref={groupHref}
           groups={groups}
           view={overview}
