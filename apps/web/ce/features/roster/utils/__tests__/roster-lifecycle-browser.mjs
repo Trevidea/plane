@@ -24,6 +24,7 @@ await put(
   `
 import React from 'react';
 export { Header } from ${JSON.stringify(path.join(repo, "packages/ui/src/header/header.tsx"))};
+export { Loader } from ${JSON.stringify(path.join(repo, "packages/ui/src/loader.tsx"))};
 export { Row } from ${JSON.stringify(path.join(repo, "packages/ui/src/row/row.tsx"))};
 export { Popover } from ${JSON.stringify(path.join(repo, "packages/ui/src/popovers/popover.tsx"))};
 export const cn=(...args)=>args.filter(Boolean).join(' ');
@@ -215,7 +216,7 @@ await build({
       name: "fixture-boundaries",
       setup(builder) {
         builder.onResolve({ filter: /^@plane\/(ui|propel\/button)$/ }, () => ({ path: files.ui }));
-        builder.onResolve({ filter: /^\.\.\/utils$/ }, ({ importer }) => {
+        builder.onResolve({ filter: /^\.\.?\/utils$/ }, ({ importer }) => {
           if (importer.startsWith(path.join(repo, "packages/ui/src")))
             return { path: path.join(repo, "packages/ui/src/utils/classname.tsx") };
         });

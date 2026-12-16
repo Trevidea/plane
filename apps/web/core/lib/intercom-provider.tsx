@@ -1,7 +1,7 @@
 "use client";
 
 import type { FC } from "react";
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { Intercom, show, hide, onHide } from "@intercom/messenger-js-sdk";
 import { observer } from "mobx-react";
 // store hooks
@@ -9,12 +9,7 @@ import { useInstance } from "@/hooks/store/use-instance";
 import { useTransient } from "@/hooks/store/use-transient";
 import { useUser } from "@/hooks/store/user";
 
-export type IntercomProviderProps = {
-  children: React.ReactNode;
-};
-
-const IntercomProvider: FC<IntercomProviderProps> = observer((props) => {
-  const { children } = props;
+const IntercomProvider: FC = observer(() => {
   // hooks
   const { data: user } = useUser();
   const { config } = useInstance();
@@ -41,7 +36,7 @@ const IntercomProvider: FC<IntercomProviderProps> = observer((props) => {
     }
   }, [user, config, toggleIntercom]);
 
-  return <>{children}</>;
+  return null;
 });
 
 export default IntercomProvider;

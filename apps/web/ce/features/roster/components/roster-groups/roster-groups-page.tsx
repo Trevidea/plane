@@ -27,7 +27,7 @@ import { GroupDialog } from "./group-dialog";
 import type { TGroupDialog } from "./group-dialog";
 import { GroupMembers, useGroupMemberDisplay } from "./group-members";
 import type { MembershipAction } from "./group-members";
-import { GroupOverview, useGroupOverview } from "./group-overview";
+import { GroupOverview, GroupOverviewLoader, useGroupOverview } from "./group-overview";
 
 const service = new RosterService();
 const EMPTY_GROUPS: IRosterPlayerGroup[] = [];
@@ -348,9 +348,7 @@ const GroupsPanel = ({
   return (
     <div className="roster-surface @container/groups relative flex min-h-0 flex-1 flex-col overflow-hidden bg-custom-background-100 text-custom-text-100">
       {loading ? (
-        <p role="status" className="p-6 text-sm text-custom-text-300">
-          Loading groups…
-        </p>
+        <GroupOverviewLoader />
       ) : error && !data ? (
         <div className="flex items-center gap-3 p-6 text-sm">
           <p role="alert">Roster groups could not be loaded.</p>
