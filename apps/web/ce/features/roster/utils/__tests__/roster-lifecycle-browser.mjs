@@ -24,6 +24,7 @@ await put(
   `
 import React from 'react';
 export { Header } from ${JSON.stringify(path.join(repo, "packages/ui/src/header/header.tsx"))};
+export { Loader } from ${JSON.stringify(path.join(repo, "packages/ui/src/loader.tsx"))};
 export { Row } from ${JSON.stringify(path.join(repo, "packages/ui/src/row/row.tsx"))};
 export { Popover } from ${JSON.stringify(path.join(repo, "packages/ui/src/popovers/popover.tsx"))};
 export const cn=(...args)=>args.filter(Boolean).join(' ');
@@ -32,8 +33,9 @@ export const ToggleSwitch=({value,onChange,label,disabled})=><button type="butto
 export const Avatar=({name,src})=>src?<img src={src} alt={name}/>:<span aria-hidden="true">{name?.slice(0,1)}</span>;
 export const Button=React.forwardRef(({children,onClick,disabled,type='button',variant,size,loading,unstyled,prependIcon,appendIcon,...props},ref)=><button ref={ref} type={type} onClick={onClick} disabled={disabled||loading} {...props}>{children}</button>);
 export const Checkbox=({checked,onClick,disabled,'aria-label':label})=><input type="checkbox" checked={checked} readOnly onClick={onClick} disabled={disabled} aria-label={label}/>;
-export const CustomMenu=({children,customButton,label,ariaLabel})=>ariaLabel==='Export roster'||ariaLabel==='More ways to add players'?<button aria-label={ariaLabel}>{customButton||label}</button>:<div>{customButton}{children}</div>;
+export const CustomMenu=({children,customButton,label,ariaLabel})=>ariaLabel==='Export roster'||ariaLabel==='More ways to add players'||ariaLabel?.startsWith('Actions for ')?<button aria-label={ariaLabel}>{customButton||label||'…'}</button>:<div>{customButton}{children}</div>;
 CustomMenu.MenuItem=Button;
+CustomMenu.SubMenu=({children})=><div>{children}</div>;
 export const CustomSelect=({children,label})=><div>{label}{children}</div>; CustomSelect.Option=({children})=><span>{children}</span>;
 export const Input=props=><input {...props}/>; export const TextArea=props=><textarea {...props}/>;
 export const EModalPosition={}, EModalWidth={};
@@ -44,12 +46,22 @@ export const AlertModalCore=({isOpen,title,content,handleClose,handleSubmit,prim
 await put(
   "boundaries",
   `
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 export const PageHead=()=>null; export const useParams=()=>({workspaceSlug:'school',projectId:'team'});
-export const usePathname=()=>window.location.pathname;
+const subscribe=(onChange)=>{window.addEventListener('popstate',onChange);return ()=>window.removeEventListener('popstate',onChange)};
+const useLocation=()=>new URL(useSyncExternalStore(subscribe,()=>window.location.href));
+export const usePathname=()=>useLocation().pathname;
+export const useSearchParams=()=>useLocation().searchParams;
+export const useSelectedLayoutSegment=()=>usePathname().endsWith('/roster/groups')?'groups':null;
+const navigate=(href,replace=false)=>{window.history[replace?'replaceState':'pushState'](null,'',href);window.dispatchEvent(new PopStateEvent('popstate'))};
+const router={push:(href)=>navigate(href),replace:(href)=>navigate(href,true)};
+export const useRouter=()=>router;
 export const Dialog={Title:({children})=><h2>{children}</h2>};
 export { Popover, Transition } from ${JSON.stringify(require.resolve("@headlessui/react"))};
-export default function Link({children}){return <span>{children}</span>};
+export default function Link({children,href,onClick,...props}){return <a href={href} {...props} onClick={event=>{
+  onClick?.(event);
+  if(!event.defaultPrevented&&href?.startsWith('/school/projects/team/roster')){event.preventDefault();navigate(href)}
+}}>{children}</a>};
 export const ExtendedAppHeader=({header})=><><button aria-label="Toggle sidebar">☰</button><div className="w-full">{header}</div></>;
 export const CommonProjectBreadcrumbs=()=> <span className="block truncate">NFL football / Roster</span>;
 export const CountChip=({count})=><span className="shrink-0">{count}</span>;
@@ -60,11 +72,12 @@ export const EUserPermissions={ADMIN:20,MEMBER:15}; export const EUserPermission
 export const API_BASE_URL='';
 export const useUser=()=>({data:{id:'coach-fixture'}});
 export const useUserPermissions=()=>({allowPermissions:(roles)=>roles.includes(15)||window.testRole==='admin'});
-export const useUserReadOnly=()=>false;
+export const useUserReadOnly=()=>window.testReadOnly;
 export const getFileURL=(path)=>path||undefined;
 export {checkEmailValidity} from ${JSON.stringify(path.join(repo, "packages/utils/src/string.ts"))};
 export const cn=(...classes)=>classes.filter(Boolean).join(' ');
 export const TOAST_TYPE={SUCCESS:'success',ERROR:'error'}; export const setToast=(toast)=>{window.lastToast=toast};
+export const dismissToast=()=>{};
 `
 );
 await put(
@@ -83,7 +96,8 @@ await put(
   "service",
   `
 const mk=(id,name,status,user=null,registration_status=null)=>({id,player_name:name,status,user,registration_status,jersey_number:'17',created_at:'2026-11-18',updated_at:'2026-11-18'});
-let roster=[{...mk('a','Alex','active','account-a'),account_avatar_url:'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=='},mk('b','Blake','inactive','account-b'),mk('c','Casey','injured','account-c'),mk('p','Pending','pending',null,'pending')];
+let roster=[{...mk('a','Alex','active','account-a'),position:'QB',account_avatar_url:'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=='},mk('b','Blake','inactive','account-b'),mk('c','Casey','injured','account-c'),mk('p','Pending','pending',null,'pending')];
+const groups=[{id:'captains',name:'Captains',description:'Team leadership',color:'#3f76ff',player_ids:['a'],created_at:'2026-11-18',updated_at:'2026-11-18'}];
 let events=[{id:'old',roster_identity:'former',player_name:'Former Athlete',jersey_number:'42',action:'removed',previous_status:'active',status:'removed',created_at:'2026-11-18',actor_name:'Coach',has_account:true}];
 const teams=[], seasons=[], staff=[];
 let registration = null;
@@ -132,6 +146,8 @@ export class RosterService {
  async closeRegistration(){registration=null}
  async createRosterPlayer(w,p,payload){window.requests.push(['create',payload]);if(window.failCreate)throw {error:'Fixture save failure'};const row={...payload,id:'created-'+roster.length,program_id:p,user:payload.existing_account_id??null,created_at:'2026-11-18',updated_at:'2026-11-18'};roster.push(row);return structuredClone(row)}
  async getRoster(){return structuredClone(roster)}
+ async getRosterGroups(){return {groups:structuredClone(groups),managers:[]}}
+ async createRosterGroup(w,p,details){const group={...details,id:'group-'+(groups.length+1),created_at:'2026-11-18',updated_at:'2026-11-18'};groups.push(group);return structuredClone(group)}
  async previewPlayerAccountDeletion(){if(window.previewError)throw window.previewError;const enabled=!!window.allowDelete;return {enabled, confirmation:enabled?'reviewed-batch':null, impact:{workspace_memberships:1,program_memberships:2,personal_cards:3,shared_cards:4,roster_entries:5,profile_images:1,private_messages:2,private_attachments:0,activity_progress:0,join_records:1}}}
  async getRosterEvents(){if(window.failEvents)throw {error:'Fixture history failure'}; return structuredClone(events)}
  async updateRosterPlayer(w,p,id,payload){window.requests.push(['patch',id,payload]); if(window.failStatus)throw {error:'Fixture status failure'};const row=roster.find(r=>r.id===id);Object.assign(row,payload);if(payload.status==='inactive')row.jersey_number=null;return structuredClone(row)}
@@ -154,21 +170,33 @@ await put(
   "fixture",
   `
 import React,{useState} from 'react';import {createRoot} from 'react-dom/client';
+import {useSearchParams,useSelectedLayoutSegment} from 'next/navigation';
 import {RosterProvider,useRoster} from ${JSON.stringify(path.join(web, "ce/features/roster/store/roster-context.tsx"))};
 import RosterPage from ${JSON.stringify(path.join(web, "ce/features/roster/components/roster-page.tsx"))};
+import {RosterViews} from ${JSON.stringify(path.join(web, "ce/features/roster/components/roster-views.tsx"))};
+import {RosterGroupsPage} from ${JSON.stringify(path.join(web, "ce/features/roster/components/roster-groups/roster-groups-page.tsx"))};
 import {TeamSeasonAdmin} from ${JSON.stringify(path.join(web, "ce/features/programs/team-season-admin.tsx"))};
 import ProjectRosterLayout from ${JSON.stringify(path.join(web, "app/(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/roster/layout.tsx"))};
 window.testRole='member';
+window.testReadOnly=new URLSearchParams(location.search).has('read-only');
 function Controls(){const r=useRoster();return <><input aria-label="Search roster" value={r.searchValue} onChange={e=>r.setSearchValue(e.target.value)}/><button onClick={r.openCreatePlayerModal}>Add fixture player</button><button onClick={()=>{window.emptyRoster();r.refetchRoster()}}>Empty fixture</button><button onClick={()=>{window.addRosterClaim();r.refetchRoster()}}>Add claim fixture</button><button onClick={()=>{window.addDeliveryFixture();r.refetchRoster()}}>Add delivery fixture</button><button onClick={()=>{window.addCorrectionFixture();r.refetchRoster()}}>Add correction fixture</button></>}
-function Fixture(){const [role,setRole]=useState('member'),[teams,setTeams]=useState(false);return <><button onClick={()=>{window.testRole='admin';setRole('admin')}}>Become admin fixture</button><button onClick={()=>setTeams(true)}>Open team admin fixture</button>{teams?<TeamSeasonAdmin/>:<RosterProvider key={role}><Controls/><RosterPage/></RosterProvider>}</>}
-createRoot(document.getElementById('root')).render(location.search === '?layout'
-  ? <main id="roster-layout" className="flex h-screen max-w-full flex-col overflow-hidden"><ProjectRosterLayout><RosterPage openJoinRequests/></ProjectRosterLayout></main>
+function Fixture(){const [role,setRole]=useState('member'),[teams,setTeams]=useState(false);return <><button onClick={()=>{window.testRole='admin';setRole('admin')}}>Become admin fixture</button><button onClick={()=>setTeams(true)}>Open team admin fixture</button>{teams?<TeamSeasonAdmin/>:<RosterProvider key={role}><Controls/><RosterViews showGroups={false}><RosterPage/></RosterViews></RosterProvider>}</>}
+function LayoutFixture(){
+  const showGroups=useSelectedLayoutSegment()==='groups';
+  const openJoinRequests=useSearchParams().has('layout');
+  return <main id="roster-layout" className="flex h-screen max-w-full flex-col overflow-hidden">
+    <ProjectRosterLayout>{showGroups?<RosterGroupsPage/>:<RosterPage openJoinRequests={openJoinRequests}/>}</ProjectRosterLayout>
+  </main>;
+}
+createRoot(document.getElementById('root')).render(location.search === '?layout' || location.pathname.startsWith('/school/projects/team/roster')
+  ? <LayoutFixture/>
   : <Fixture/>);
 `
 );
 await put(
   "roster-layout-exports",
   `export { RosterProvider } from ${JSON.stringify(path.join(web, "ce/features/roster/store/roster-context.tsx"))};
+export { RosterViews } from ${JSON.stringify(path.join(web, "ce/features/roster/components/roster-views.tsx"))};
 export { ProjectRosterHeader } from ${JSON.stringify(path.join(web, "ce/features/roster/components/project-roster-header.tsx"))};`
 );
 await build({
@@ -188,7 +216,7 @@ await build({
       name: "fixture-boundaries",
       setup(builder) {
         builder.onResolve({ filter: /^@plane\/(ui|propel\/button)$/ }, () => ({ path: files.ui }));
-        builder.onResolve({ filter: /^\.\.\/utils$/ }, ({ importer }) => {
+        builder.onResolve({ filter: /^\.\.?\/utils$/ }, ({ importer }) => {
           if (importer.startsWith(path.join(repo, "packages/ui/src")))
             return { path: path.join(repo, "packages/ui/src/utils/classname.tsx") };
         });
@@ -235,6 +263,7 @@ const { css } = await postcss([
     content: [
       files.fixture,
       path.join(web, "ce/features/roster/components/*.tsx"),
+      path.join(web, "ce/features/roster/components/roster-groups/*.tsx"),
       path.join(web, "core/components/core/{app-header,content-wrapper}.tsx"),
       path.join(repo, "packages/ui/src/{header,row}/*.{ts,tsx}"),
     ],
@@ -247,7 +276,7 @@ const server = createServer(async (req, res) => {
   } else {
     res.setHeader("Content-Type", "text/html");
     res.end(
-      `<html><head>${req.url === "/?layout" ? `<style>${css}</style>` : ""}</head><body><div id="root"></div><script src="/app.js"></script></body></html>`
+      `<html><head>${req.url === "/?layout" || req.url.startsWith("/school/projects/team/roster") ? `<style>${css}</style>` : ""}</head><body><div id="root"></div><script src="/app.js"></script></body></html>`
     );
   }
 });
@@ -260,6 +289,9 @@ try {
     args: ["--no-sandbox"],
   });
   const layout = await browser.newPage();
+  layout.setDefaultTimeout(8000);
+  const errors = [];
+  layout.on("pageerror", (error) => errors.push(error.message));
   await layout.goto("http://127.0.0.1:" + server.address().port + "/?layout");
   const panel = layout.locator("#roster-layout");
   const search = panel.getByRole("textbox", { name: "Search roster", exact: true });
@@ -363,10 +395,141 @@ try {
   await generateQR.waitFor();
   await joinDialog.getByRole("button", { name: "Done", exact: true }).click();
   await joinDialog.waitFor({ state: "hidden" });
+  const groupsTab = tabs.getByRole("tab", { name: "Group(2)", exact: true });
+  const inactiveTab = tabs.getByRole("tab", { name: "Inactive (1)", exact: true });
+  await groupsTab.waitFor();
+  await inactiveTab.click();
+  await inactiveTab.press("ArrowRight");
+  await layout.waitForURL("**/roster/groups");
+  const groupsPanel = panel.getByRole("tabpanel", { name: /^Group\(\d+\)$/ });
+  const captains = groupsPanel.getByRole("link", { name: "Open Captains", exact: true });
+  await captains.waitFor();
+  assert.equal(await groupsTab.getAttribute("aria-selected"), "true");
+  assert.equal(await groupsTab.innerText(), "Group(2)");
+  assert.equal(await groupsTab.evaluate((tab) => document.activeElement === tab), true);
+  await groupsPanel.getByRole("link", { name: "Open Quarterbacks", exact: true }).waitFor();
+  const rosterHeader = panel.locator(":scope > div").first();
+  const breadcrumb = rosterHeader.getByText("NFL football / Roster", { exact: true });
+  const groupActions = rosterHeader.getByRole("group", { name: "Group actions", exact: true });
+  const addGroup = groupActions.getByRole("button", { name: "Add group", exact: true });
+  await addGroup.waitFor();
+  assert.equal(await groupsPanel.getByRole("button", { name: "Add group", exact: true }).count(), 0);
+  assert.equal(await groupsPanel.getByText("2 groups", { exact: true }).count(), 0);
+  const mobileHeaderBounds = await rosterHeader.boundingBox();
+  const mobileOverviewActionsBounds = await groupActions.boundingBox();
+  assert.ok(mobileOverviewActionsBounds.x >= mobileHeaderBounds.x);
+  assert.ok(
+    mobileOverviewActionsBounds.x + mobileOverviewActionsBounds.width <= mobileHeaderBounds.x + mobileHeaderBounds.width
+  );
+  assert.ok(
+    mobileOverviewActionsBounds.y + mobileOverviewActionsBounds.height <=
+      mobileHeaderBounds.y + mobileHeaderBounds.height
+  );
+  await layout.setViewportSize({ width: 1280, height: 800 });
+  await panel.evaluate((root) => {
+    root.style.width = "1280px";
+  });
+  const overviewTabsBounds = await tabs.boundingBox();
+  const overviewActionsBounds = await groupActions.boundingBox();
+  const breadcrumbBounds = await breadcrumb.boundingBox();
+  assert.ok(overviewActionsBounds.x >= overviewTabsBounds.x + overviewTabsBounds.width);
+  assert.ok(overviewActionsBounds.y + overviewActionsBounds.height <= overviewTabsBounds.y);
+  assert.ok(
+    Math.abs(
+      overviewActionsBounds.y + overviewActionsBounds.height / 2 - breadcrumbBounds.y - breadcrumbBounds.height / 2
+    ) < 2
+  );
+  await layout.setViewportSize({ width: 320, height: 800 });
+  await panel.evaluate((root) => {
+    root.style.width = "320px";
+  });
+  await groupActions.getByRole("button", { name: "Search groups or creators", exact: true }).click();
+  const overviewSearch = groupActions.getByRole("searchbox", { name: "Search groups or creators", exact: true });
+  await overviewSearch.fill("Captains");
+  await groupsPanel.getByRole("link", { name: "Open Quarterbacks", exact: true }).waitFor({ state: "hidden" });
+  await overviewSearch.clear();
+  await search.waitFor({ state: "hidden" });
+  await captains.click();
+  await layout.waitForURL("**/roster/groups?group=captains");
+  const groupNavigation = panel.getByRole("group", { name: "Group navigation", exact: true });
+  const backToGroups = groupNavigation.getByRole("link", { name: "Back to groups", exact: true });
+  const switchGroup = groupNavigation.getByRole("button", { name: "Captains", exact: true });
+  await backToGroups.waitFor();
+  const groupSearch = groupActions.getByRole("searchbox", { name: "Search players", exact: true });
+  const groupFilters = groupActions.getByRole("button", { name: "Filters", exact: true });
+  const groupDisplay = groupActions.getByRole("button", { name: "Display", exact: true });
+  const addGroupPlayers = groupActions.getByRole("button", { name: "Add players", exact: true });
+  const groupDetails = groupActions.getByRole("button", { name: "Group details", exact: true });
+  const groupMenu = groupActions.getByRole("button", { name: "Actions for Captains", exact: true });
+  await groupSearch.waitFor();
+  assert.equal(await groupsPanel.getByRole("searchbox", { name: "Search players", exact: true }).count(), 0);
+  const detailMobileHeaderBounds = await rosterHeader.boundingBox();
+  const detailMobileActionsBounds = await groupActions.boundingBox();
+  assert.ok(
+    detailMobileActionsBounds.y + detailMobileActionsBounds.height <=
+      detailMobileHeaderBounds.y + detailMobileHeaderBounds.height
+  );
+  const mobileBounds = await panel.boundingBox();
+  for (const control of [
+    backToGroups,
+    switchGroup,
+    groupSearch,
+    groupFilters,
+    groupDisplay,
+    addGroupPlayers,
+    groupDetails,
+    groupMenu,
+  ]) {
+    const bounds = await control.boundingBox();
+    assert.ok(bounds.x >= mobileBounds.x && bounds.x + bounds.width <= mobileBounds.x + mobileBounds.width);
+  }
+  await layout.setViewportSize({ width: 1280, height: 800 });
+  await panel.evaluate((root) => {
+    root.style.width = "1280px";
+  });
+  const navigationBounds = await groupNavigation.boundingBox();
+  const tabBounds = await tabs.boundingBox();
+  const actionBounds = await groupActions.boundingBox();
+  const detailBreadcrumbBounds = await breadcrumb.boundingBox();
+  const navigationGap = tabBounds.x - navigationBounds.x - navigationBounds.width;
+  assert.ok(navigationGap >= 0 && navigationGap <= 24, "group navigation must sit beside the roster tabs");
+  assert.ok(actionBounds.x >= tabBounds.x + tabBounds.width, "group actions must sit at the right of the header");
+  assert.ok(actionBounds.y + actionBounds.height <= tabBounds.y, "group actions must sit above the roster tabs");
+  assert.ok(Math.abs(navigationBounds.y + navigationBounds.height / 2 - tabBounds.y - tabBounds.height / 2) < 2);
+  assert.ok(
+    Math.abs(actionBounds.y + actionBounds.height / 2 - detailBreadcrumbBounds.y - detailBreadcrumbBounds.height / 2) <
+      2
+  );
+  await switchGroup.click();
+  const groupSwitcherSearch = groupNavigation.getByRole("searchbox", { name: "Search groups", exact: true });
+  await groupSwitcherSearch.waitFor();
+  await switchGroup.press("Escape");
+  await groupSwitcherSearch.waitFor({ state: "hidden" });
+  await groupSearch.fill("No such player");
+  await groupsPanel.getByText("No players match", { exact: true }).waitFor();
+  await groupSearch.clear();
+  await groupDetails.click();
+  await groupsPanel.getByRole("complementary", { name: "Group details", exact: true }).waitFor({ state: "hidden" });
+  await layout.reload();
+  await groupsPanel.getByRole("button", { name: "Alex", exact: true }).waitFor();
+  await groupsTab.press("ArrowLeft");
+  await layout.waitForURL("**/roster");
+  await panel.getByRole("tabpanel", { name: "Inactive (1)", exact: true }).getByText("Blake").waitFor();
+  await layout.goBack();
+  await backToGroups.click();
+  await captains.waitFor();
+  await addGroup.click();
+  const createGroupDialog = layout.getByRole("dialog");
+  await createGroupDialog.getByRole("textbox", { name: "Group name", exact: true }).fill("Special teams");
+  await createGroupDialog.getByRole("button", { name: "Save", exact: true }).click();
+  await tabs.getByRole("tab", { name: "Group(3)", exact: true }).waitFor();
+  await layout.waitForURL("**/roster/groups?group=group-2");
+  await layout.goto("http://127.0.0.1:" + server.address().port + "/school/projects/team/roster/groups?read-only");
+  await panel.getByText("Program staff can view and manage roster groups.").waitFor();
+  assert.equal(await tabs.getByRole("tab", { name: /^Group(?:\(\d+\))?$/ }).count(), 0);
   await layout.close();
   const page = await browser.newPage();
   page.setDefaultTimeout(8000);
-  const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("http://127.0.0.1:" + server.address().port);
   const row = (name) => page.getByRole("row").filter({ has: page.getByText(name, { exact: true }) });
@@ -683,7 +846,7 @@ try {
   ]);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: roster lifecycle, team QR preview, guarded account correction, team and season creation, and staff assignment."
+    "PASS: roster lifecycle, Groups tab navigation, team QR preview, guarded account correction, team and season creation, and staff assignment."
   );
 } finally {
   await browser?.close();
