@@ -16,7 +16,7 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { Breadcrumbs, Button, Header, cn } from "@plane/ui";
+import { Breadcrumbs, Button, Header, Loader, cn } from "@plane/ui";
 import { AppHeader } from "@/components/core/app-header";
 import { UserGroupIcon } from "@/components/icons/user-group-icon";
 import { CommonProjectBreadcrumbs } from "@/plane-web/components/breadcrumbs/common";
@@ -34,6 +34,7 @@ import type { GroupView } from "./group-controls";
 
 const SORT_LABELS = { recent: "Created date", name: "Name", size: "Players" };
 const SECTIONS = ["Custom groups", "Position groups"] as const;
+const GROUP_GRID = "grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-4";
 
 export const useGroupOverview = () => {
   const [layout, setLayout] = useState<"grid" | "list">("grid");
@@ -129,6 +130,37 @@ export const groupDate = (createdAt: string, full = false) =>
     day: "numeric",
     ...(full && { year: "numeric" }),
   });
+
+export const GroupOverviewLoader = () => (
+  <Loader className="min-h-0 flex-1 overflow-hidden px-4 pb-6 pt-6 motion-reduce:animate-none sm:px-6">
+    <span className="sr-only">Loading groups…</span>
+    <div aria-hidden="true">
+      <Loader.Item width="112px" height="16px" className="mb-3" />
+      <div className={GROUP_GRID}>
+        {Array.from({ length: 6 }, (_, index) => (
+          <div
+            key={index}
+            className="min-w-0 rounded-xl border border-custom-border-200 bg-custom-background-90/50 p-3"
+          >
+            <div className="flex items-center gap-2.5">
+              <Loader.Item width="32px" height="32px" className="shrink-0" />
+              <Loader.Item width="44%" height="16px" />
+            </div>
+            <Loader.Item width="72%" height="12px" className="mt-2" />
+            <div className="mt-3 flex h-6 items-center justify-between gap-2">
+              <Loader.Item width="64px" height="12px" />
+              <Loader.Item width="48px" height="20px" />
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-2 border-t border-custom-border-200 pt-2">
+              <Loader.Item width="76px" height="16px" />
+              <Loader.Item width="36px" height="12px" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </Loader>
+);
 
 type Props = {
   workspaceSlug: string;
@@ -413,7 +445,7 @@ export const GroupOverview = ({
                 )}
               </div>
               {layout === "grid" ? (
-                <div className="grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-4">
+                <div className={GROUP_GRID}>
                   {items.map((group) => (
                     <GroupCard key={group.id} group={group} groupHref={groupHref} quickActions={quickActions} />
                   ))}
