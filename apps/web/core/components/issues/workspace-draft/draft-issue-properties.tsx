@@ -207,6 +207,7 @@ export const DraftIssueProperties: React.FC<IIssueProperties> = observer((props)
       {/* assignee */}
       <div className="h-5" onClick={handleEventPropagation}>
         <MemberDropdown
+          assigneesOnly
           projectId={issue?.project_id}
           value={issue?.assignee_ids}
           onChange={handleAssignee}

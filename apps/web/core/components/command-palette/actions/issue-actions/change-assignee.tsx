@@ -24,11 +24,11 @@ export const ChangeIssueAssignee: React.FC<Props> = observer((props) => {
   // store
   const { updateIssue } = useIssueDetail(issue?.is_epic ? EIssueServiceType.EPICS : EIssueServiceType.ISSUES);
   const {
-    project: { getProjectMemberIds, getProjectMemberDetails },
+    project: { getProjectAssigneeIds, getProjectMemberDetails },
   } = useMember();
   // derived values
   const projectId = issue?.project_id ?? "";
-  const projectMemberIds = getProjectMemberIds(projectId, false);
+  const projectMemberIds = getProjectAssigneeIds(projectId);
 
   const options =
     projectMemberIds

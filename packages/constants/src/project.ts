@@ -155,6 +155,7 @@ export const DEFAULT_PROJECT_FORM_VALUES: Partial<IProject> = {
 };
 
 export enum EProjectFeatureKey {
+  TEAM_ACTIVITY = "team-activity",
   WORK_ITEMS = "work_items",
   CYCLES = "cycles",
   MODULES = "modules",

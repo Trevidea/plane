@@ -18,6 +18,7 @@ export const SpreadsheetAssigneeColumn: React.FC<Props> = observer((props: Props
   return (
     <div className="h-11 border-b-[0.5px] border-custom-border-200">
       <MemberDropdown
+        assigneesOnly
         value={issue?.assignee_ids ?? []}
         onChange={(data) => {
           onChange(

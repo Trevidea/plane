@@ -420,9 +420,8 @@ class CycleViewSet(BaseViewSet):
             .filter(pk=pk)
             .filter(archived_at__isnull=True)
             .annotate(
-                sub_issues=Issue.issue_objects.filter(
+                sub_issues=Issue.issue_objects.sub_issues(
                     project_id=self.kwargs.get("project_id"),
-                    parent__isnull=False,
                     issue_cycle__cycle_id=pk,
                     issue_cycle__deleted_at__isnull=True,
                 )

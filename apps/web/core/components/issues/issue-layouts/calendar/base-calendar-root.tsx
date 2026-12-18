@@ -18,6 +18,7 @@ import { useIssuesActions } from "@/hooks/use-issues-actions";
 // types
 import type { IQuickActionProps } from "../list/list-view-types";
 import { CalendarChart } from "./calendar";
+import { useCalendarEventFilters } from "./event-filters";
 import { handleDragDrop } from "./utils";
 
 export type CalendarStoreType =
@@ -81,6 +82,7 @@ export const BaseCalendarRoot = observer((props: IBaseCalendarRoot) => {
   const groupedIssueIds = (issues.groupedIssueIds ?? {}) as TGroupedIssues;
 
   const layout = displayFilters?.calendar?.layout ?? "month";
+  const calendarFilters = useCalendarEventFilters();
   // Current persisted calendar layouts are month/day, and both fetch against
   // the month range so day view retains data after reload.
   const rangeLayout = "month" as const;
@@ -96,11 +98,12 @@ export const BaseCalendarRoot = observer((props: IBaseCalendarRoot) => {
           before: endDate,
           after: startDate,
           groupedBy: "start_date",
+          calendarFilters,
         },
         viewId
       );
     }
-  }, [fetchIssues, storeType, startDate, endDate, layout, viewId]);
+  }, [fetchIssues, storeType, startDate, endDate, layout, viewId, calendarFilters]);
 
   const handleDragAndDrop = async (
     issueId: string | undefined,
@@ -161,7 +164,7 @@ export const BaseCalendarRoot = observer((props: IBaseCalendarRoot) => {
           issues={issueMap}
           groupedIssueIds={groupedIssueIds}
           layout={displayFilters?.calendar?.layout}
-          showWeekends={true}
+          showWeekends
           issueCalendarView={issueCalendarView}
           quickActions={({ issue, parentRef, customActionButton, placement }) => (
             <QuickActions

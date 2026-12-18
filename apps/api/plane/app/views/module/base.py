@@ -398,9 +398,8 @@ class ModuleViewSet(BaseViewSet):
             .filter(archived_at__isnull=True)
             .filter(pk=pk)
             .annotate(
-                sub_issues=Issue.issue_objects.filter(
+                sub_issues=Issue.issue_objects.sub_issues(
                     project_id=self.kwargs.get("project_id"),
-                    parent__isnull=False,
                     issue_module__module_id=pk,
                     issue_module__deleted_at__isnull=True,
                 )

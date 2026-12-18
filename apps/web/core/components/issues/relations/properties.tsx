@@ -77,6 +77,7 @@ export const RelationIssueProperty: FC<Props> = observer((props) => {
 
       <div className="h-5 flex-shrink-0">
         <MemberDropdown
+          assigneesOnly
           value={issue.assignee_ids}
           projectId={issue.project_id ?? undefined}
           onChange={handleAssigneeChange}

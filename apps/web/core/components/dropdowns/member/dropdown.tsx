@@ -8,6 +8,7 @@ import { MemberDropdownBase } from "./base";
 import type { MemberDropdownProps } from "./types";
 
 type TMemberDropdownProps = {
+  assigneesOnly?: boolean;
   icon?: LucideIcon;
   memberIds?: string[];
   onClose?: () => void;
@@ -17,21 +18,21 @@ type TMemberDropdownProps = {
 } & MemberDropdownProps;
 
 export const MemberDropdown: React.FC<TMemberDropdownProps> = observer((props) => {
-  const { memberIds: propsMemberIds, projectId } = props;
+  const { assigneesOnly, memberIds: propsMemberIds, projectId } = props;
   // router params
   const { workspaceSlug } = useParams();
   // store hooks
   const {
     getUserDetails,
-    project: { getProjectMemberIds, fetchProjectMembers },
+    project: { getProjectMemberIds, getProjectAssigneeIds, fetchProjectMembers },
     workspace: { workspaceMemberIds },
   } = useMember();
 
-  const memberIds = propsMemberIds
-    ? propsMemberIds
-    : projectId
-      ? getProjectMemberIds(projectId, false)
-      : workspaceMemberIds;
+  const memberIds = assigneesOnly
+    ? projectId
+      ? getProjectAssigneeIds(projectId)
+      : []
+    : (propsMemberIds ?? (projectId ? getProjectMemberIds(projectId, false) : workspaceMemberIds));
 
   const onDropdownOpen = () => {
     if (!memberIds && projectId && workspaceSlug) fetchProjectMembers(workspaceSlug.toString(), projectId);

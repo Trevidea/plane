@@ -203,6 +203,7 @@ export const IssueDetailsSidebar: React.FC<Props> = observer((props) => {
                 <span>{t("common.assignees")}</span>
               </div>
               <MemberDropdown
+                assigneesOnly
                 value={issue?.assignee_ids ?? undefined}
                 onChange={(val) => issueOperations.update(workspaceSlug, projectId, issueId, { assignee_ids: val })}
                 disabled={!isEditable}

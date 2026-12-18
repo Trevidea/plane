@@ -12,6 +12,7 @@ from django.db.models import Q
 from django import apps
 
 # Module imports
+from plane.utils.coaching_card import COACHING_CARD_CATEGORY
 from plane.utils.html_processor import strip_tags
 from plane.db.mixins import SoftDeletionManager
 from plane.utils.exception_logger import log_exception
@@ -86,6 +87,10 @@ class IssueManager(SoftDeletionManager):
     def get_queryset(self):
         return self.including_archived_projects().exclude(project__archived_at__isnull=False)
 
+    def sub_issues(self, **filters):
+        # A coaching card's parent identifies its source event, not a task hierarchy.
+        return self.filter(parent__isnull=False, **filters).exclude(category=COACHING_CARD_CATEGORY)
+
     def including_archived_projects(self):
         return (
             super()
@@ -138,7 +143,7 @@ class Issue(ProjectBaseModel):
     description_html = models.TextField(blank=True, default="<p></p>")
     description_stripped = models.TextField(blank=True, null=True)
     description_binary = models.BinaryField(null=True)
-    start_time = models.DateTimeField(null=True)        # For issues that require time tracking
+    start_time = models.DateTimeField(null=True)  # For issues that require time tracking
 
     # full-stack Sport App Fields
     # These fields define the classification and context of a sport-related program
@@ -169,7 +174,7 @@ class Issue(ProjectBaseModel):
     target_date = models.DateField(null=True, blank=True)
     assignees = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
-        blank=True,  
+        blank=True,
         related_name="assignee",
         through="IssueAssignee",
         through_fields=("issue", "assignee"),
@@ -761,14 +766,12 @@ class IssueVersion(ProjectBaseModel):
                 start_date=issue.start_date,
                 target_date=issue.target_date,
                 start_time=issue.start_time,
-
-               # Sport App Fields
+                # Sport App Fields
                 level=issue.level,
                 sport=issue.sport,
                 program=issue.program,
-                year= issue.year,
-                category= issue.category,
-          
+                year=issue.year,
+                category=issue.category,
                 assignees=list(IssueAssignee.objects.filter(issue=issue).values_list("assignee_id", flat=True)),
                 sequence_id=issue.sequence_id,
                 labels=list(IssueLabel.objects.filter(issue=issue).values_list("label_id", flat=True)),

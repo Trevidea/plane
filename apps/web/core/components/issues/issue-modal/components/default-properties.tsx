@@ -181,6 +181,7 @@ export const IssueDefaultProperties: React.FC<TIssueDefaultPropertiesProps> = ob
         render={({ field: { value, onChange } }) => (
           <div className="h-7">
             <MemberDropdown
+              assigneesOnly
               projectId={projectId ?? undefined}
               value={value}
               onChange={(assigneeIds) => {

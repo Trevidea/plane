@@ -18,6 +18,7 @@ import { useAppTheme } from "@/hooks/store/use-app-theme";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
+import { getTeamActivityNavigation } from "@/plane-web/components/projects/navigation/helper";
 
 export type TNavigationItem = {
   name: string;
@@ -66,6 +67,7 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
 
   const baseNavigation = useCallback(
     (workspaceSlug: string, projectId: string): TNavigationItem[] => [
+      getTeamActivityNavigation(workspaceSlug, projectId),
       {
         i18n_key: "sidebar.work_items",
         key: "work_items",

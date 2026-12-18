@@ -83,6 +83,7 @@ export const InboxIssueContentProperties: React.FC<Props> = observer((props) => 
                 <span>Assignees</span>
               </div>
               <MemberDropdown
+                assigneesOnly
                 value={issue?.assignee_ids ?? []}
                 onChange={(val) =>
                   issue?.id && issueOperations.update(workspaceSlug, projectId, issue?.id, { assignee_ids: val })

@@ -3,7 +3,8 @@ import { action, computed, makeObservable, observable, runInAction } from "mobx"
 import { computedFn } from "mobx-utils";
 // plane imports
 import { EUserPermissions } from "@plane/constants";
-import type { EUserProjectRoles, IProjectBulkAddFormData, IUserLite, TProjectMembership } from "@plane/types";
+import type { IProjectBulkAddFormData, IUserLite, TProjectMembership } from "@plane/types";
+import { EUserProjectRoles } from "@plane/types";
 // plane web imports
 import type { RootStore } from "@/plane-web/store/root.store";
 // services
@@ -38,6 +39,7 @@ export interface IBaseProjectMemberStore {
   getProjectMemberFetchStatus: (projectId: string) => boolean;
   getProjectMemberDetails: (userId: string, projectId: string) => IProjectMemberDetails | null;
   getProjectMemberIds: (projectId: string, includeGuestUsers: boolean) => string[] | null;
+  getProjectAssigneeIds: (projectId: string) => string[] | null;
   getFilteredProjectMemberDetails: (userId: string, projectId: string) => IProjectMemberDetails | null;
   // fetch actions
   fetchProjectMembers: (
@@ -213,6 +215,15 @@ export abstract class BaseProjectMemberStore implements IBaseProjectMemberStore 
     ]);
     const memberIds = members.map((m) => m.member);
     return memberIds;
+  });
+
+  getProjectAssigneeIds = computedFn((projectId: string): string[] | null => {
+    const memberIds = this.getProjectMemberIds(projectId, true);
+    if (!memberIds) return null;
+    return memberIds.filter((userId) => {
+      const role = this.getRoleFromProjectMembership(userId, projectId);
+      return role === EUserProjectRoles.ADMIN || role === EUserProjectRoles.MEMBER;
+    });
   });
 
   /**

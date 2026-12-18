@@ -185,6 +185,16 @@ export class IssueService extends APIService {
       });
   }
 
+  async getCalendarFilterOptions(
+    workspaceSlug: string,
+    projectId: string
+  ): Promise<{ types: string[]; opponents: string[]; coaches: { id: string; name: string }[] }> {
+    const response = await this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/issues/`, {
+      params: { layout: "calendar", calendar_filter_options: "1" },
+    });
+    return response.data;
+  }
+
   async getIssues(
     workspaceSlug: string,
     projectId: string,

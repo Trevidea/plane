@@ -1,6 +1,6 @@
 "use client";
 
-import type { FC } from "react";
+import { useLayoutEffect } from "react";
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
@@ -40,7 +40,7 @@ const ProjectIssueLayout = (props: { activeLayout: EIssueLayoutTypes | undefined
   }
 };
 
-export const ProjectLayoutRoot: FC = observer(() => {
+export const ProjectLayoutRoot = observer(({ teamActivity = false }: { teamActivity?: boolean }) => {
   // router
   const { workspaceSlug: routerWorkspaceSlug, projectId: routerProjectId } = useParams();
   const workspaceSlug = routerWorkspaceSlug ? routerWorkspaceSlug.toString() : undefined;
@@ -50,6 +50,12 @@ export const ProjectLayoutRoot: FC = observer(() => {
   // derived values
   const workItemFilters = projectId ? issuesFilter?.getIssueFilters(projectId) : undefined;
   const activeLayout = workItemFilters?.displayFilters?.layout;
+
+  useLayoutEffect(() => {
+    if (!teamActivity || !projectId) return;
+    issuesFilter.setTeamActivityProject(projectId);
+    return () => issuesFilter.setTeamActivityProject(undefined);
+  }, [issuesFilter, projectId, teamActivity]);
 
   const { isLoading } = useSWR(
     workspaceSlug && projectId ? `PROJECT_ISSUES_${workspaceSlug}_${projectId}` : null,
@@ -63,7 +69,8 @@ export const ProjectLayoutRoot: FC = observer(() => {
 
   if (!workspaceSlug || !projectId) return <></>;
 
-  if (isLoading && !workItemFilters)
+  // During tab changes, wait for the shared store before mounting a layout that fetches data.
+  if ((isLoading && !workItemFilters) || (activeLayout === EIssueLayoutTypes.CALENDAR) !== teamActivity)
     return (
       <div className="h-full w-full flex items-center justify-center">
         <LogoSpinner />

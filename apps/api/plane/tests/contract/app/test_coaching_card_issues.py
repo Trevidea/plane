@@ -49,6 +49,51 @@ def _linked_player(project, name, position):
 @pytest.mark.contract
 class TestCoachingCardIssues:
     @pytest.mark.django_db
+    @patch("plane.app.views.issue.base.recent_visited_task.delay")
+    def test_source_event_does_not_treat_cards_as_sub_issues(self, _visited, session_client, workspace, create_user):
+        project = Project.objects.create(name="Basketball", identifier="BALL", workspace=workspace)
+        ProjectMember.objects.create(project=project, member=create_user, role=20)
+        state = State.objects.create(name="Todo", color="#333333", group="unstarted", default=True, project=project)
+        event = Issue.objects.create(project=project, state=state, name="Game", sg_event_id=441)
+        task = Issue.objects.create(project=project, state=state, name="Prepare kit", parent=event)
+        card = Issue.objects.create(
+            project=project, state=state, name="Footwork", category="Coaching Card", parent=event
+        )
+        media_card = Issue.objects.create(project=project, state=state, name="Media card", category="Coaching Card")
+        available = Issue.objects.create(project=project, state=state, name="Review footage")
+        base = f"/api/workspaces/{workspace.slug}/projects/{project.id}/"
+        children_url = f"{base}issues/{event.id}/sub-issues/"
+
+        children = session_client.get(children_url)
+        assert children.status_code == status.HTTP_200_OK
+        assert [str(item["id"]) for item in children.data["sub_issues"]] == [str(task.id)]
+        assert children.data["state_distribution"] == {"unstarted": [str(task.id)]}
+
+        calendar = session_client.get(f"{base}issues/", {"layout": "calendar", "cursor": "100:0:0"})
+        assert calendar.data["results"][0]["sub_issues_count"] == 1
+        candidates = session_client.get(f"{base}search-issues/", {"issue_id": event.id, "sub_issue": "true"})
+        assert candidates.status_code == status.HTTP_200_OK
+        assert [item["id"] for item in candidates.data] == [available.id]
+
+        board_params = {"layout": "kanban", "coaching_cards": "true", "sub_issue": "false", "cursor": "100:0:0"}
+        board = session_client.get(f"{base}issues/", board_params)
+        assert {str(item["id"]) for item in board.data["results"]} == {str(card.id), str(media_card.id)}
+        by_parent = session_client.get(f"{base}issues/", {"parent": str(event.id), "cursor": "100:0:0"})
+        assert [str(item["id"]) for item in by_parent.data["results"]] == [str(task.id)]
+
+        response = session_client.post(
+            f"{base}issues/{task.id}/sub-issues/", {"sub_issue_ids": [str(card.id)]}, format="json"
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        card.refresh_from_db()
+        assert card.parent_id == event.id
+
+        Issue.objects.filter(id=task.id).update(parent=None)
+        children = session_client.get(children_url)
+        assert not children.data["sub_issues"]
+        assert not children.data["state_distribution"]
+
+    @pytest.mark.django_db
     def test_creates_one_shared_issue_for_all_players_and_replays_idempotently(
         self, session_client, workspace, create_user
     ):

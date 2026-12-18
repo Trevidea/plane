@@ -40,6 +40,7 @@ const LAYOUTS = [
   EIssueLayoutTypes.SPREADSHEET,
   EIssueLayoutTypes.GANTT,
 ];
+const WORK_ITEM_LAYOUTS = LAYOUTS.filter((layout) => layout !== EIssueLayoutTypes.CALENDAR);
 
 export const HeaderFilters = observer((props: Props) => {
   const {
@@ -59,6 +60,7 @@ export const HeaderFilters = observer((props: Props) => {
   } = useIssues(storeType);
   // derived values
   const activeLayout = issueFilters?.displayFilters?.layout;
+  const layouts = storeType === EIssuesStoreType.PROJECT ? WORK_ITEM_LAYOUTS : LAYOUTS;
   const layoutDisplayFiltersOptions = ISSUE_STORE_TO_FILTERS_MAP[storeType]?.layoutOptions[activeLayout];
   const { view: swimlaneView, selectView } = useSwimlanePreference(
     workspaceSlug,
@@ -100,14 +102,14 @@ export const HeaderFilters = observer((props: Props) => {
       />
       <div className="hidden @4xl:flex">
         <LayoutSelection
-          layouts={LAYOUTS}
+          layouts={layouts}
           onChange={(layout) => handleLayoutChange(layout)}
           selectedLayout={activeLayout}
         />
       </div>
       <div className="flex @4xl:hidden">
         <MobileLayoutSelection
-          layouts={LAYOUTS}
+          layouts={layouts}
           onChange={(layout) => handleLayoutChange(layout)}
           activeLayout={activeLayout}
         />
