@@ -13,9 +13,7 @@ from plane.utils.calendar_filters import event_status, gateway_statuses
 @pytest.mark.contract
 class TestIssueLayoutFiltering:
     @pytest.mark.django_db
-    def test_service_gateway_issues_are_exclusive_to_calendar_layout(
-        self, session_client, workspace, create_user
-    ):
+    def test_service_gateway_issues_are_exclusive_to_calendar_layout(self, session_client, workspace, create_user):
         project = Project.objects.create(
             name="Calendar filtering",
             identifier="CAL",
@@ -82,9 +80,7 @@ class TestIssueLayoutFiltering:
 
         assert coaching_board_response.status_code == status.HTTP_200_OK
         coaching_card_results = [
-            issue
-            for group in coaching_board_response.data["results"].values()
-            for issue in group["results"]
+            issue for group in coaching_board_response.data["results"].values() for issue in group["results"]
         ]
         assert {str(issue["id"]) for issue in coaching_card_results} == {str(coaching_card.id)}
         assert coaching_card_results[0]["roster_player_id"] is None
@@ -152,7 +148,11 @@ class TestIssueLayoutFiltering:
         state = State.objects.create(name="Open", color="#000000", group="unstarted", default=True, project=project)
         for day, assignees in [(17, [coach]), (18, [coach, create_user]), (19, [create_user]), (20, [player])]:
             event = Issue.objects.create(
-                name=f"Game {day}", project=project, state=state, sg_event_id=day, start_date=date(2026, 12, day),
+                name=f"Game {day}",
+                project=project,
+                state=state,
+                sg_event_id=day,
+                start_date=date(2026, 12, day),
                 category="Game" if day == 18 else "Practice",
             )
             for assignee in assignees:
