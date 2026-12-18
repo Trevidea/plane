@@ -139,6 +139,9 @@ export class ProjectIssuesFilter extends IssueFilterHelperStore implements IProj
     ) => {
       const filterParams = this.getAppliedFilters(projectId);
       const paginationParams = this.getPaginationParams(filterParams, options, cursor, groupId, subGroupId);
+      if (options.calendarFilters && this.teamActivityProjectId === projectId) {
+        paginationParams.calendar_filters = options.calendarFilters;
+      }
       return paginationParams;
     }
   );

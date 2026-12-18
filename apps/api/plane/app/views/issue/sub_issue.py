@@ -20,6 +20,7 @@ from plane.app.serializers import IssueSerializer
 from plane.app.permissions import ProjectEntityPermission
 from plane.db.models import Issue, IssueLink, FileAsset, CycleIssue
 from plane.bgtasks.issue_activities_task import issue_activity
+from plane.utils.coaching_card import COACHING_CARD_CATEGORY
 from plane.utils.timezone_converter import user_timezone_converter
 from collections import defaultdict
 from plane.utils.host import base_host
@@ -33,7 +34,7 @@ class SubIssuesEndpoint(BaseAPIView):
     @method_decorator(gzip_page)
     def get(self, request, slug, project_id, issue_id):
         sub_issues = (
-            Issue.issue_objects.filter(parent_id=issue_id, workspace__slug=slug, project_id=project_id)
+            Issue.issue_objects.sub_issues(parent_id=issue_id, workspace__slug=slug, project_id=project_id)
             .select_related("workspace", "project", "state", "parent")
             .prefetch_related("assignees", "labels", "issue_module__module")
             .annotate(
@@ -58,7 +59,7 @@ class SubIssuesEndpoint(BaseAPIView):
                 .values("count")
             )
             .annotate(
-                sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"))
+                sub_issues_count=Issue.issue_objects.sub_issues(parent=OuterRef("id"))
                 .order_by()
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")
@@ -179,6 +180,11 @@ class SubIssuesEndpoint(BaseAPIView):
             )
 
         sub_issues = Issue.issue_objects.filter(id__in=sub_issue_ids)
+        if any(issue.category == COACHING_CARD_CATEGORY for issue in sub_issues):
+            return Response(
+                {"error": "Coaching cards cannot be added as sub-work items."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         for sub_issue in sub_issues:
             sub_issue.parent = parent_issue

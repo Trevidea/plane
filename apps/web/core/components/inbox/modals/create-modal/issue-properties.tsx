@@ -76,6 +76,7 @@ export const InboxIssueProperties: FC<TInboxIssueProperties> = observer((props) 
       {/* Assignees */}
       <div className="h-7">
         <MemberDropdown
+          assigneesOnly
           projectId={projectId}
           value={data?.assignee_ids || []}
           onChange={(assigneeIds) => handleData("assignee_ids", assigneeIds)}

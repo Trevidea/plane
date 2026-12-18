@@ -12,6 +12,7 @@ from django.db.models import Q
 from django import apps
 
 # Module imports
+from plane.utils.coaching_card import COACHING_CARD_CATEGORY
 from plane.utils.html_processor import strip_tags
 from plane.db.mixins import SoftDeletionManager
 from plane.utils.exception_logger import log_exception
@@ -85,6 +86,10 @@ def get_default_display_properties():
 class IssueManager(SoftDeletionManager):
     def get_queryset(self):
         return self.including_archived_projects().exclude(project__archived_at__isnull=False)
+
+    def sub_issues(self, **filters):
+        # A coaching card's parent identifies its source event, not a task hierarchy.
+        return self.filter(parent__isnull=False, **filters).exclude(category=COACHING_CARD_CATEGORY)
 
     def including_archived_projects(self):
         return (

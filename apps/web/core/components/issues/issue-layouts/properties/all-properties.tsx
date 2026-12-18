@@ -558,6 +558,7 @@ export const IssueProperties: React.FC<IIssueProperties> = observer((props) => {
       <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="assignee">
         <div className="h-5" onFocus={handleEventPropagation} onClick={handleEventPropagation}>
           <MemberDropdown
+            assigneesOnly
             projectId={issue?.project_id}
             value={issue?.assignee_ids}
             onChange={handleAssignee}

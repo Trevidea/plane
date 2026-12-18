@@ -109,14 +109,10 @@ export const CALENDAR_LAYOUTS: {
 } = {
   month: {
     key: "month",
-    title: "Month layout",
+    title: "Month",
   },
-  // week: {
-  //   key: "week",
-  //   title: "Week layout",
-  // },
   day: {
     key: "day",
-    title: "Daily layout"
-  }
+    title: "Day",
+  },
 };

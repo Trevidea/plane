@@ -62,6 +62,7 @@ from plane.db.models import (
     ProjectMember,
     UserRecentVisit,
 )
+from plane.utils.calendar_filters import calendar_filter_options, filter_calendar_events
 from plane.utils.filters import ComplexFilterBackend, IssueFilterSet
 from plane.utils.coaching_card import COACHING_CARD_CATEGORY
 from plane.utils.issue_datetime import get_issue_season_date_error
@@ -134,7 +135,7 @@ class IssueListEndpoint(BaseAPIView):
                 .values("count")
             )
             .annotate(
-                sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"))
+                sub_issues_count=Issue.issue_objects.sub_issues(parent=OuterRef("id"))
                 .order_by()
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")
@@ -256,7 +257,7 @@ class IssueViewSet(BaseViewSet):
             )
             .annotate(
                 sub_issues_count=Subquery(
-                    Issue.issue_objects.filter(parent=OuterRef("id"))
+                    Issue.issue_objects.sub_issues(parent=OuterRef("id"))
                     .values("parent")
                     .annotate(count=Count("id"))
                     .values("count")
@@ -285,7 +286,24 @@ class IssueViewSet(BaseViewSet):
         issue_queryset = self.filter_queryset(issue_queryset)
 
         # Apply legacy filters
+        if filters.pop("parent__isnull", False):
+            issue_queryset = issue_queryset.filter(Q(parent__isnull=True) | Q(category=COACHING_CARD_CATEGORY))
+        if "parent__in" in filters:
+            issue_queryset = issue_queryset.exclude(category=COACHING_CARD_CATEGORY)
         issue_queryset = issue_queryset.filter(**filters, **extra_filters)
+
+        if (
+            ProjectMember.objects.filter(
+                workspace__slug=slug,
+                project_id=project_id,
+                member=request.user,
+                role=5,
+                is_active=True,
+            ).exists()
+            and not has_user_role(request, self)
+            and not project.guest_view_all_features
+        ):
+            issue_queryset = issue_queryset.filter(created_by=request.user)
 
         # Keep Service Gateway work items exclusive to the calendar layout.
         # Apply this before grouping and pagination so a page cannot be filled
@@ -293,6 +311,10 @@ class IssueViewSet(BaseViewSet):
         layout = request.GET.get("layout")
         if layout == "calendar":
             issue_queryset = issue_queryset.filter(sg_event_id__isnull=False)
+            if request.GET.get("calendar_filter_options") == "1":
+                return Response(calendar_filter_options(issue_queryset))
+            if request.GET.get("calendar_filters"):
+                issue_queryset = filter_calendar_events(issue_queryset, request.GET["calendar_filters"])
         elif layout:
             issue_queryset = issue_queryset.filter(sg_event_id__isnull=True)
 
@@ -369,20 +391,6 @@ class IssueViewSet(BaseViewSet):
             entity_identifier=project_id,
             user_id=request.user.id,
         )
-        if (
-            ProjectMember.objects.filter(
-                workspace__slug=slug,
-                project_id=project_id,
-                member=request.user,
-                role=5,
-                is_active=True,
-            ).exists()
-            and not has_user_role(request, self)
-            and not project.guest_view_all_features
-        ):
-            issue_queryset = issue_queryset.filter(created_by=request.user)
-            filtered_issue_queryset = filtered_issue_queryset.filter(created_by=request.user)
-
         if group_by:
             if sub_group_by:
                 if group_by == sub_group_by:
@@ -621,7 +629,7 @@ class IssueViewSet(BaseViewSet):
             )
             .annotate(
                 sub_issues_count=Subquery(
-                    Issue.issue_objects.filter(parent=OuterRef("id"))
+                    Issue.issue_objects.sub_issues(parent=OuterRef("id"))
                     .values("parent")
                     .annotate(count=Count("id"))
                     .values("count")
@@ -1017,7 +1025,7 @@ class IssuePaginatedViewSet(BaseViewSet):
             )
             .annotate(
                 sub_issues_count=Subquery(
-                    Issue.issue_objects.filter(parent=OuterRef("id"))
+                    Issue.issue_objects.sub_issues(parent=OuterRef("id"))
                     .values("parent")
                     .annotate(count=Count("id"))
                     .values("count")
@@ -1174,7 +1182,7 @@ class IssueDetailEndpoint(BaseAPIView):
                 .values("count")
             )
             .annotate(
-                sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"))
+                sub_issues_count=Issue.issue_objects.sub_issues(parent=OuterRef("id"))
                 .order_by()
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")
@@ -1416,7 +1424,7 @@ class IssueDetailIdentifierEndpoint(BaseAPIView):
                 .values("count")
             )
             .annotate(
-                sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"))
+                sub_issues_count=Issue.issue_objects.sub_issues(parent=OuterRef("id"))
                 .order_by()
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")

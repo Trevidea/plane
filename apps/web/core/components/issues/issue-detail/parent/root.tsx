@@ -53,7 +53,7 @@ export const IssueParentDetail: FC<TIssueParentDetail> = observer((props) => {
   );
   const stateColor = issueParentState?.color || undefined;
 
-  if (!parentIssue) return <></>;
+  if (!parentIssue || issue.category === "Coaching Card") return null;
 
   const workItemLink = generateWorkItemLink({
     workspaceSlug,

@@ -24,6 +24,7 @@ import { Breadcrumbs, Header } from "@plane/ui";
 import { CountChip } from "@/components/common/count-chip";
 // constants
 import { HeaderFilters } from "@/components/issues/filters";
+import { EventFilters } from "@/components/issues/issue-layouts/calendar/event-filters";
 // helpers
 // hooks
 import { useCommandPalette } from "@/hooks/store/use-command-palette";
@@ -64,7 +65,7 @@ export const IssuesHeader = observer(({ teamActivity = false }: { teamActivity?:
 
   return (
     <Header>
-      <Header.LeftItem>
+      <Header.LeftItem className={teamActivity ? "min-w-0 overflow-hidden" : undefined}>
         <div className="flex items-center gap-2.5">
           <Breadcrumbs onBack={() => router.back()} isLoading={loader === "init-loader"} className="flex-grow-0">
             <CommonProjectBreadcrumbs
@@ -108,8 +109,10 @@ export const IssuesHeader = observer(({ teamActivity = false }: { teamActivity?:
           <></>
         )}
       </Header.LeftItem>
-      <Header.RightItem>
-        {!teamActivity && (
+      <Header.RightItem className={teamActivity ? "shrink-0 items-center" : undefined}>
+        {teamActivity ? (
+          <EventFilters />
+        ) : (
           <div className="hidden gap-3 md:flex">
             <HeaderFilters
               projectId={projectId}
