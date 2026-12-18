@@ -4,10 +4,9 @@ import type { ReactNode } from "react";
 import { createContext, useContext, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
-import { CalendarDays, ChevronDown, ListFilter, Search } from "lucide-react";
-import { Calendar } from "@plane/propel/calendar";
-import { cn, getDate, renderFormattedDate, renderFormattedPayloadDate } from "@plane/utils";
-import { useUserProfile } from "@/hooks/store/user";
+import { ChevronDown, ListFilter, Search } from "lucide-react";
+import { cn, getDate, renderFormattedPayloadDate } from "@plane/utils";
+import { DateRangeDropdown } from "@/components/dropdowns/date-range";
 import { IssueService } from "@/services/issue/issue.service";
 import { FiltersDropdown } from "../filters/header/helpers/dropdown";
 import { FilterHeader } from "../filters/header/helpers/filter-header";
@@ -53,28 +52,50 @@ export function EventFilters() {
   const props = useContext(EventFiltersContext);
   if (!props) return null;
 
-  const count = filterCount(props.value);
+  const { value, onChange } = props;
+  const count = filterCount(value);
 
   return (
-    <FiltersDropdown
-      placement="bottom-end"
-      menuButton={
-        <span
-          className={cn(
-            "flex h-7 w-24 items-center justify-center gap-1.5 whitespace-nowrap rounded border text-xs font-medium",
-            count
-              ? "border-custom-primary-100/30 bg-custom-primary-100/10 text-custom-primary-100"
-              : "border-custom-border-200 text-custom-text-200 hover:bg-custom-background-90"
-          )}
-        >
-          <ListFilter className="size-3.5" />
-          Filter{count > 0 && ` (${count})`}
-          <ChevronDown className="size-3.5 transition-transform [[aria-expanded=true]_&]:rotate-180" />
-        </span>
-      }
-    >
-      <EventFilterPanel {...props} />
-    </FiltersDropdown>
+    <>
+      <DateRangeDropdown
+        value={{ from: getDate(value.date_from), to: getDate(value.date_to) }}
+        onSelect={(range) =>
+          onChange({
+            ...value,
+            date_from: renderFormattedPayloadDate(range?.from),
+            date_to: renderFormattedPayloadDate(range?.to),
+          })
+        }
+        mergeDates
+        placeholder={{ from: "From", to: "To" }}
+        hideIcon={{ from: false, to: true }}
+        usePointerOutsideClick
+        buttonVariant="transparent-with-text"
+        buttonClassName="h-7 rounded border border-custom-border-200 px-2 text-xs max-sm:[&_span]:sr-only max-sm:[&_.lucide-arrow-right]:hidden"
+        buttonContainerClassName="sm:w-[180px]"
+        clearIconClassName="h-3.5 w-3.5"
+        isClearable
+      />
+      <FiltersDropdown
+        placement="bottom-end"
+        menuButton={
+          <span
+            className={cn(
+              "flex h-7 w-24 items-center justify-center gap-1.5 whitespace-nowrap rounded border text-xs font-medium",
+              count
+                ? "border-custom-primary-100/30 bg-custom-primary-100/10 text-custom-primary-100"
+                : "border-custom-border-200 text-custom-text-200 hover:bg-custom-background-90"
+            )}
+          >
+            <ListFilter className="size-3.5" />
+            Filter{count > 0 && ` (${count})`}
+            <ChevronDown className="size-3.5 transition-transform [[aria-expanded=true]_&]:rotate-180" />
+          </span>
+        }
+      >
+        <EventFilterPanel {...props} />
+      </FiltersDropdown>
+    </>
   );
 }
 
@@ -134,11 +155,6 @@ function EventFilterPanel({ value, onChange }: Props) {
         </button>
       </div>
       <div className="vertical-scrollbar scrollbar-sm relative max-h-[75vh] w-full divide-y divide-custom-border-200 overflow-y-auto px-2.5">
-        {!query && (
-          <FilterSection label="Date Range">
-            <EventDateRange value={value} onChange={onChange} />
-          </FilterSection>
-        )}
         {error && (
           <button type="button" className="p-3 text-xs text-custom-primary-100" onClick={() => void mutate()}>
             Couldn’t load event options. Retry
@@ -178,76 +194,5 @@ function EventFilterPanel({ value, onChange }: Props) {
         })}
       </div>
     </>
-  );
-}
-
-function EventDateRange({ value, onChange }: Props) {
-  const { data: profile } = useUserProfile();
-  const [active, setActive] = useState<"date_from" | "date_to">();
-  const from = getDate(value.date_from);
-  const to = getDate(value.date_to);
-  const selectingStart = active === "date_from";
-
-  return (
-    <div
-      className="text-xs text-custom-text-200"
-      onKeyDown={(event) => {
-        if (active && event.key === "Escape") {
-          event.stopPropagation();
-          setActive(undefined);
-        }
-      }}
-    >
-      <FilterOption
-        title="All dates"
-        multiple={false}
-        isChecked={!from && !to}
-        onClick={() => {
-          setActive(undefined);
-          onChange({ ...value, date_from: undefined, date_to: undefined });
-        }}
-      />
-      <div className="mt-1 flex items-center gap-1.5">
-        {(["date_from", "date_to"] as const).map((key) => {
-          const label = key === "date_from" ? "From" : "To";
-          const date = renderFormattedDate(value[key]);
-          return (
-            <button
-              key={key}
-              type="button"
-              aria-label={date ? `${label} ${date}` : label}
-              aria-expanded={active === key}
-              onClick={() => setActive(active === key ? undefined : key)}
-              className={cn(
-                "flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded border px-1.5 hover:bg-custom-background-90",
-                active === key ? "border-custom-primary-100 text-custom-primary-100" : "border-custom-border-200"
-              )}
-            >
-              <CalendarDays className="size-3.5 shrink-0" />
-              <span className="truncate">{date ?? label}</span>
-            </button>
-          );
-        })}
-      </div>
-      {active && (
-        <Calendar
-          key={active}
-          className="mx-auto mt-2 w-fit isolate rounded-md border border-custom-border-200 p-2 ![--rdp-cell-size:34px] ![--rdp-caption-font-size:0.875rem]"
-          classNames={{ nav: "absolute right-2 top-2 flex" }}
-          captionLayout="dropdown"
-          mode="range"
-          fixedWeeks
-          autoFocus
-          weekStartsOn={profile?.start_of_the_week}
-          defaultMonth={getDate(value[active]) ?? from ?? to}
-          selected={{ from: from ?? to, to: to ?? from }}
-          disabled={selectingStart ? to && { after: to } : from && { before: from }}
-          onSelect={(_, day) => {
-            onChange({ ...value, [active]: renderFormattedPayloadDate(day) });
-            setActive(selectingStart && !to ? "date_to" : undefined);
-          }}
-        />
-      )}
-    </div>
   );
 }
