@@ -38,6 +38,7 @@ export function useOverviewActions(
     try {
       if (action.kind === "nudge") {
         const sent: string[] = [];
+        let failed = 0;
         // One private thread per player. Limit concurrent writes for larger rosters.
         for (const { player, card } of action.recipients) {
           try {
@@ -51,11 +52,10 @@ export function useOverviewActions(
             privateMessage(result.data, card.id, userId, player.user!);
             sent.push(player.id);
           } catch {
-            /* Continue so the final count reflects successful deliveries. */
+            failed += 1;
           }
         }
         setNudged((previous) => new Set([...previous, ...sent]));
-        const failed = action.recipients.length - sent.length;
         setToast({
           type: failed ? TOAST_TYPE.ERROR : TOAST_TYPE.SUCCESS,
           title: `${plural(sent.length, "reminder")} sent${failed ? `, ${failed} failed` : ""}`,
