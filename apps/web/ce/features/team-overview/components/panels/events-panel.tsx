@@ -3,8 +3,8 @@ import { format, parseISO } from "date-fns";
 import Link from "next/link";
 import { CalendarDays, ChevronRight } from "lucide-react";
 import { cn } from "@plane/utils";
-import type { ScheduledEvent } from "./model";
-import { linkStyle, meta, Panel } from "./ui";
+import type { ScheduledEvent } from "../../model";
+import { interactiveRow, linkStyle, meta, Panel } from "../overview-ui";
 
 const PREVIEW_COUNT = 4;
 
@@ -48,7 +48,7 @@ function EventList({ base, period, events }: { base: string; period: "Upcoming" 
             <li key={event.id} className="min-w-0">
               <Link
                 href={`${base}/${event.archived_at ? "archives/" : ""}issues/${event.id}/`}
-                className="flex items-center gap-2 rounded-md py-2 hover:bg-custom-background-80/60"
+                className={cn("flex items-center gap-2 py-2", interactiveRow)}
               >
                 <span
                   aria-hidden
@@ -94,7 +94,7 @@ function EventList({ base, period, events }: { base: string; period: "Upcoming" 
   );
 }
 
-export function TeamEvents({
+export function EventsPanel({
   base,
   upcoming = [],
   past = [],
