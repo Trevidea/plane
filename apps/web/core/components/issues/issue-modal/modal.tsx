@@ -21,6 +21,7 @@ export interface IssuesModalProps {
   fetchIssueDetails?: boolean;
   moveToIssue?: boolean;
   modalTitle?: string;
+  requireScheduledStart?: boolean;
   primaryButtonText?: {
     default: string;
     loading: string;

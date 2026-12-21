@@ -4,10 +4,16 @@ from rest_framework.authentication import SessionAuthentication
 from plane.app.views import RosterPlayerViewSet
 from plane.app.views.roster_group import RosterGroupViewSet
 from plane.app.views.roster_notice import RosterNoticeEndpoint
+from plane.app.views.team_overview import TeamOverviewEndpoint
 from plane.app.views.enrollment_diagnostics import EnrollmentReportEndpoint
 
 
 urlpatterns = [
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/team-overview/",
+        TeamOverviewEndpoint.as_view(),
+        name="project-team-overview",
+    ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/roster/groups/",
         RosterGroupViewSet.as_view({"get": "list", "post": "create"}),
