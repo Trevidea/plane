@@ -198,6 +198,7 @@ class IssueListEndpoint(BaseAPIView):
                 "program",
                 "year",
                 "category",
+                "work_item_type",
                 "sg_event_id",
                 "roster_player_id",
                 "position_group",
@@ -305,18 +306,18 @@ class IssueViewSet(BaseViewSet):
         ):
             issue_queryset = issue_queryset.filter(created_by=request.user)
 
-        # Keep Service Gateway work items exclusive to the calendar layout.
+        # Include scheduled events even before gateway sync completes.
         # Apply this before grouping and pagination so a page cannot be filled
         # with work items that the client will subsequently discard.
         layout = request.GET.get("layout")
         if layout == "calendar":
-            issue_queryset = issue_queryset.filter(sg_event_id__isnull=False)
+            issue_queryset = issue_queryset.filter(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
             if request.GET.get("calendar_filter_options") == "1":
                 return Response(calendar_filter_options(issue_queryset))
             if request.GET.get("calendar_filters"):
                 issue_queryset = filter_calendar_events(issue_queryset, request.GET["calendar_filters"])
         elif layout:
-            issue_queryset = issue_queryset.filter(sg_event_id__isnull=True)
+            issue_queryset = issue_queryset.exclude(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
 
         if request.GET.get("coaching_cards", "").lower() in {"1", "true"}:
             issue_queryset = issue_queryset.filter(category=COACHING_CARD_CATEGORY)
@@ -507,6 +508,7 @@ class IssueViewSet(BaseViewSet):
                     "program",
                     "year",
                     "category",
+                    "work_item_type",
                     "sg_event_id",
                     "roster_player_id",
                     "coaching_card_data",
@@ -567,6 +569,7 @@ class IssueViewSet(BaseViewSet):
                     "program",
                     "year",
                     "category",
+                    "work_item_type",
                     "sg_event_id",
                     "roster_player_id",
                     "coaching_card_data",
@@ -808,6 +811,7 @@ class IssueViewSet(BaseViewSet):
                     "program",
                     "year",
                     "category",
+                    "work_item_type",
                     "sg_event_id",
                     "roster_player_id",
                     "coaching_card_data",
@@ -861,6 +865,7 @@ class IssueViewSet(BaseViewSet):
         deleted_issue_id = issue.id
         deleted_issue_event_data = {
             "id": deleted_issue_id,
+            "work_item_type": issue.work_item_type,
             "sg_event_id": issue.sg_event_id,
             "category": issue.category,
         }
@@ -938,7 +943,7 @@ class BulkDeleteIssuesEndpoint(BaseAPIView):
             return Response({"error": "Issue IDs are required"}, status=status.HTTP_400_BAD_REQUEST)
 
         issues = Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id, pk__in=issue_ids)
-        deleted_issue_payloads = list(issues.values("id", "sg_event_id", "category"))
+        deleted_issue_payloads = list(issues.values("id", "work_item_type", "sg_event_id", "category"))
         total_issues = len(deleted_issue_payloads)
 
         # First, delete all related cycle issues

@@ -39,6 +39,7 @@ import { parseOppositionTeam, serializeOppositionTeam } from "@/helpers/oppositi
 import OppositionTeamProperty from "@/plane-web/components/issues/issue-details/opposition-team-property";
 
 type TIssueDefaultPropertiesProps = {
+  isTask?: boolean;
   control: Control<TIssue>;
   id: string | undefined;
   projectId: string | null;
@@ -151,29 +152,33 @@ export const IssueDefaultProperties: React.FC<TIssueDefaultPropertiesProps> = ob
         )}
       /> */}
 
-      <EventMetadataValue
-        label={t("year_field")}
-        value={usesProgramMetadata ? projectDetails?.event_season : props.Year}
-        icon={<Calendar aria-hidden="true" className="size-3 shrink-0" />}
-      />
+      {!props.isTask && (
+        <>
+          <EventMetadataValue
+            label={t("year_field")}
+            value={usesProgramMetadata ? projectDetails?.event_season : props.Year}
+            icon={<Calendar aria-hidden="true" className="size-3 shrink-0" />}
+          />
 
-      <Controller
-        control={control}
-        name="category"
-        render={({ field: { value, onChange } }) => (
-          <div className="h-7">
-            <CategoryDropdown
-              value={value}
-              onChange={(category) => {
-                onChange(category);
-                handleFormChange();
-              }}
-              buttonVariant="border-with-text"
-              placeholder={t("category_field")}
-            />
-          </div>
-        )}
-      />
+          <Controller
+            control={control}
+            name="category"
+            render={({ field: { value, onChange } }) => (
+              <div className="h-7">
+                <CategoryDropdown
+                  value={value}
+                  onChange={(category) => {
+                    onChange(category);
+                    handleFormChange();
+                  }}
+                  buttonVariant="border-with-text"
+                  placeholder={t("category_field")}
+                />
+              </div>
+            )}
+          />
+        </>
+      )}
 
       <Controller
         control={control}
@@ -300,17 +305,21 @@ export const IssueDefaultProperties: React.FC<TIssueDefaultPropertiesProps> = ob
         )}
       />
 
-      <EventMetadataValue
-        label="Men/Women"
-        value={usesProgramMetadata ? projectDetails?.event_program : props.Program}
-        icon={<User aria-hidden="true" className="size-3 shrink-0" />}
-      />
+      {!props.isTask && (
+        <>
+          <EventMetadataValue
+            label="Men/Women"
+            value={usesProgramMetadata ? projectDetails?.event_program : props.Program}
+            icon={<User aria-hidden="true" className="size-3 shrink-0" />}
+          />
 
-      <EventMetadataValue
-        label={t("level_field")}
-        value={usesProgramMetadata ? projectDetails?.event_level : props.Level}
-        icon={<SignalHigh aria-hidden="true" className="size-3 shrink-0" />}
-      />
+          <EventMetadataValue
+            label={t("level_field")}
+            value={usesProgramMetadata ? projectDetails?.event_level : props.Level}
+            icon={<SignalHigh aria-hidden="true" className="size-3 shrink-0" />}
+          />
+        </>
+      )}
 
       {/* {projectDetails?.cycle_view && (
         <Controller
@@ -454,26 +463,28 @@ export const IssueDefaultProperties: React.FC<TIssueDefaultPropertiesProps> = ob
         )}
       /> */}
 
-      <Controller
-        control={control}
-        name="opposition_team"
-        defaultValue={null}
-        render={({ field: { value, onChange } }) => (
-          <div
-            className="h-7 w-fit border rounded-md flex items-center"
-            style={{ borderColor: "rgba(var(--color-border-300))" }}
-          >
-            <OppositionTeamProperty
-              storageKey={`opp-team-${id}`}
-              value={parseOppositionTeam(value)}
-              onChange={(team) => {
-                onChange(serializeOppositionTeam(team));
-                handleFormChange();
-              }}
-            />
-          </div>
-        )}
-      />
+      {!props.isTask && (
+        <Controller
+          control={control}
+          name="opposition_team"
+          defaultValue={null}
+          render={({ field: { value, onChange } }) => (
+            <div
+              className="h-7 w-fit border rounded-md flex items-center"
+              style={{ borderColor: "rgba(var(--color-border-300))" }}
+            >
+              <OppositionTeamProperty
+                storageKey={`opp-team-${id}`}
+                value={parseOppositionTeam(value)}
+                onChange={(team) => {
+                  onChange(serializeOppositionTeam(team));
+                  handleFormChange();
+                }}
+              />
+            </div>
+          )}
+        />
+      )}
     </div>
   );
 });

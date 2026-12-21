@@ -41,13 +41,18 @@ class TestIssueLayoutFiltering:
             workspace=workspace,
             project=project,
             state=state,
+            work_item_type="scheduled_event",
             sg_event_id=1234,
+        )
+        pending = Issue.objects.create(
+            project=project, workspace=workspace, state=state, name="Pending sync", work_item_type="scheduled_event"
         )
         coaching_card = Issue.objects.create(
             name="Coaching card",
             workspace=workspace,
             project=project,
             state=state,
+            work_item_type="coaching_card",
             category="Coaching Card",
             coaching_card_data={"kind": "coaching_card"},
         )
@@ -68,8 +73,11 @@ class TestIssueLayoutFiltering:
             )
 
         assert calendar_response.status_code == status.HTTP_200_OK
-        assert {str(issue["id"]) for issue in calendar_response.data["results"]} == {str(event_issue.id)}
-        assert calendar_response.data["total_count"] == 1
+        assert {str(issue["id"]) for issue in calendar_response.data["results"]} == {
+            str(event_issue.id),
+            str(pending.id),
+        }
+        assert calendar_response.data["total_count"] == 2
 
         assert list_response.status_code == status.HTTP_200_OK
         assert {str(issue["id"]) for issue in list_response.data["results"]} == {
@@ -107,6 +115,7 @@ class TestIssueLayoutFiltering:
                 project=project,
                 state=state,
                 start_date=date(2026, 12, 18),
+                work_item_type="scheduled_event" if event_id else "coaching_card",
                 sg_event_id=event_id,
                 category=category,
                 opposition_team=opponent if event_id == 2 else {"name": opponent, "logo": ""},
@@ -151,6 +160,7 @@ class TestIssueLayoutFiltering:
                 name=f"Game {day}",
                 project=project,
                 state=state,
+                work_item_type="scheduled_event",
                 sg_event_id=day,
                 start_date=date(2026, 12, day),
                 category="Game" if day == 18 else "Practice",
@@ -194,6 +204,7 @@ class TestIssueLayoutFiltering:
                 workspace=workspace,
                 created_by=creator,
                 state=state,
+                work_item_type="scheduled_event",
                 sg_event_id=event_id,
                 category=label,
                 opposition_team={"name": label},

@@ -17,7 +17,7 @@ def event_project(workspace, create_user):
 @pytest.mark.django_db
 def test_create_and_reschedule_preserve_selected_date(session_client, event_project):
     root = f"/api/workspaces/{event_project.workspace.slug}/projects/{event_project.pk}/issues/"
-    event = {"name": "Game", "start_time": "2027-01-01T15:30:00Z"}
+    event = {"work_item_type": "scheduled_event", "name": "Game", "start_time": "2027-01-01T15:30:00Z"}
     with (
         patch("plane.utils.issue_datetime.timezone.now", return_value=datetime(2026, 11, 20, 12, tzinfo=UTC)),
         patch("plane.app.views.issue.base.service_gateway_event_sync") as sync,
@@ -54,7 +54,9 @@ def test_create_and_reschedule_preserve_selected_date(session_client, event_proj
 @pytest.mark.django_db
 def test_legacy_event_can_be_renamed_without_rewriting_its_date(session_client, event_project):
     original_date = date(2028, 9, 17)
-    issue = Issue.objects.create(project=event_project, name="Legacy game", start_date=original_date)
+    issue = Issue.objects.create(
+        work_item_type="scheduled_event", project=event_project, name="Legacy game", start_date=original_date
+    )
     url = f"/api/workspaces/{event_project.workspace.slug}/projects/{event_project.pk}/issues/{issue.pk}/"
     with (
         patch("plane.app.views.issue.base.service_gateway_event_sync") as sync,
@@ -74,7 +76,9 @@ def test_bulk_reschedule_rejects_entire_batch_before_saving_or_queuing_activity(
     root = f"/api/workspaces/{event_project.workspace.slug}/projects/{event_project.pk}/issue-dates/"
     original_date = date(2027, 3, 15)
     first, second = [
-        Issue.objects.create(project=event_project, name=name, start_date=original_date)
+        Issue.objects.create(
+            work_item_type="scheduled_event", project=event_project, name=name, start_date=original_date
+        )
         for name in ("Game One", "Game Two")
     ]
     with patch("plane.app.views.issue.base.issue_activity.delay") as activity:

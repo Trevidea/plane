@@ -44,6 +44,7 @@ from plane.utils.content_validator import (
     validate_html_content,
     validate_binary_data,
 )
+from plane.utils.work_item_type import WorkItemTypeField, validate_work_item_type
 from plane.utils.issue_datetime import get_issue_season_date_error, is_issue_start_datetime_in_past
 from plane.utils.opposition_team import normalize_opposition_team
 
@@ -65,17 +66,19 @@ class IssueFlatSerializer(BaseSerializer):
             "sequence_id",
             "sort_order",
             "is_draft",
-            "level",    # sport app Field
-            "sport",    # sport app Field
+            "level",  # sport app Field
+            "sport",  # sport app Field
             "program",  # sport app Field
-            "year",     # sport app Field
-            "category", # sport app Field
+            "year",  # sport app Field
+            "category",  # sport app Field
             "opposition_team",
+            "work_item_type",
             "sg_event_id",
             "roster_player_id",
             "position_group",
             "coaching_card_data",
         ]
+
 
 class IssueProjectLiteSerializer(BaseSerializer):
     project_detail = ProjectLiteSerializer(source="project", read_only=True)
@@ -106,6 +109,7 @@ class IssueCreateSerializer(BaseSerializer):
         write_only=True,
         required=False,
     )
+    work_item_type = WorkItemTypeField()
     opposition_team = serializers.JSONField(required=False, allow_null=True)
     project_id = serializers.UUIDField(source="project.id", read_only=True)
     workspace_id = serializers.UUIDField(source="workspace.id", read_only=True)
@@ -138,17 +142,18 @@ class IssueCreateSerializer(BaseSerializer):
         return data
 
     def validate(self, attrs):
-        project_sport, project_season = (
-            Project.objects.filter(pk=self.context.get("project_id")).values_list("sport", "event_season").first()
-            or (None, None)
-        )
+        project_sport, project_season = Project.objects.filter(pk=self.context.get("project_id")).values_list(
+            "sport", "event_season"
+        ).first() or (None, None)
         if isinstance(project_sport, str):
             project_sport = project_sport.strip() or None
         if project_sport:
             attrs["sport"] = project_sport
 
-        if season_error := get_issue_season_date_error(attrs, self.instance, project_season):
-            raise serializers.ValidationError(season_error)
+        kind = validate_work_item_type(attrs, self.instance)
+        if kind == Issue.WorkItemType.SCHEDULED_EVENT:
+            if season_error := get_issue_season_date_error(attrs, self.instance, project_season):
+                raise serializers.ValidationError(season_error)
 
         should_validate_start_datetime = self.instance is None or "start_date" in attrs or "start_time" in attrs
         start_date = attrs.get("start_date", getattr(self.instance, "start_date", None))
@@ -828,12 +833,13 @@ class IssueSerializer(DynamicBaseSerializer):
             "link_count",
             "is_draft",
             "archived_at",
-            "level",    # sport app Field
-            "sport",    # sport app Field
+            "level",  # sport app Field
+            "sport",  # sport app Field
             "program",  # sport app Field
-            "year",     # sport app Field
-            "category", # sport app Field
+            "year",  # sport app Field
+            "category",  # sport app Field
             "opposition_team",
+            "work_item_type",
             "sg_event_id",
             "roster_player_id",
             "position_group",
@@ -896,6 +902,7 @@ class IssueListDetailSerializer(serializers.Serializer):
             "year": instance.year,
             "category": instance.category,
             "opposition_team": instance.opposition_team,
+            "work_item_type": instance.work_item_type,
             "sg_event_id": instance.sg_event_id,
             "roster_player_id": instance.roster_player_id,
             "position_group": instance.position_group,

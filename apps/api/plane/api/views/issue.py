@@ -466,15 +466,14 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
 
         total_issue_queryset = Issue.issue_objects.filter(project_id=project_id, workspace__slug=slug)
 
-        # Keep Service Gateway work items exclusive to the calendar layout:
-        # calendar shows linked events, while other layouts show regular items.
+        # Include scheduled events even before gateway sync completes.
         layout = request.GET.get("layout")
         if layout == "calendar":
-            issue_queryset = issue_queryset.filter(sg_event_id__isnull=False)
-            total_issue_queryset = total_issue_queryset.filter(sg_event_id__isnull=False)
+            issue_queryset = issue_queryset.filter(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
+            total_issue_queryset = total_issue_queryset.filter(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
         elif layout:
-            issue_queryset = issue_queryset.filter(sg_event_id__isnull=True)
-            total_issue_queryset = total_issue_queryset.filter(sg_event_id__isnull=True)
+            issue_queryset = issue_queryset.exclude(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
+            total_issue_queryset = total_issue_queryset.exclude(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
 
         # Priority Ordering
         if order_by_param == "priority" or order_by_param == "-priority":
@@ -606,6 +605,7 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
                     "program",
                     "year",
                     "category",
+                    "work_item_type",
                     "sg_event_id",
                 )
                 .first(),
@@ -790,6 +790,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                             "program",
                             "year",
                             "category",
+                            "work_item_type",
                             "sg_event_id",
                         )
                         .first(),
@@ -859,6 +860,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                             "program",
                             "year",
                             "category",
+                            "work_item_type",
                             "sg_event_id",
                         )
                         .first(),
@@ -958,6 +960,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                     "program",
                     "year",
                     "category",
+                    "work_item_type",
                     "sg_event_id",
                 )
                 .first(),
@@ -1012,6 +1015,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
         current_instance = json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder)
         deleted_issue_event_data = {
             "id": issue.id,
+            "work_item_type": issue.work_item_type,
             "sg_event_id": issue.sg_event_id,
             "category": issue.category,
         }

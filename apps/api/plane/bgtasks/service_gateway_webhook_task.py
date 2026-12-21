@@ -697,6 +697,9 @@ def service_gateway_event_sync(event: str, verb: str, event_data: Optional[Dict[
         logger.warning("Skipping service-gateway sync because event_data is invalid")
         return
 
+    if event_data.get("work_item_type") != Issue.WorkItemType.SCHEDULED_EVENT:
+        return
+
     if is_coaching_card_event_data(event_data):
         logger.info(
             "Skipping service-gateway sync for coaching card issue %s",

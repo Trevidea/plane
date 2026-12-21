@@ -54,12 +54,21 @@ class TestCoachingCardIssues:
         project = Project.objects.create(name="Basketball", identifier="BALL", workspace=workspace)
         ProjectMember.objects.create(project=project, member=create_user, role=20)
         state = State.objects.create(name="Todo", color="#333333", group="unstarted", default=True, project=project)
-        event = Issue.objects.create(project=project, state=state, name="Game", sg_event_id=441)
+        event = Issue.objects.create(
+            project=project, state=state, name="Game", work_item_type="scheduled_event", sg_event_id=441
+        )
         task = Issue.objects.create(project=project, state=state, name="Prepare kit", parent=event)
         card = Issue.objects.create(
-            project=project, state=state, name="Footwork", category="Coaching Card", parent=event
+            project=project,
+            state=state,
+            name="Footwork",
+            work_item_type="coaching_card",
+            category="Coaching Card",
+            parent=event,
         )
-        media_card = Issue.objects.create(project=project, state=state, name="Media card", category="Coaching Card")
+        media_card = Issue.objects.create(
+            project=project, state=state, name="Media card", work_item_type="coaching_card", category="Coaching Card"
+        )
         available = Issue.objects.create(project=project, state=state, name="Review footage")
         base = f"/api/workspaces/{workspace.slug}/projects/{project.id}/"
         children_url = f"{base}issues/{event.id}/sub-issues/"
@@ -118,6 +127,7 @@ class TestCoachingCardIssues:
             name="Home vs Visitors",
             project=project,
             state=event_state,
+            work_item_type="scheduled_event",
             sg_event_id=441,
         )
         players = [
@@ -155,6 +165,10 @@ class TestCoachingCardIssues:
         assert response.json()["created_count"] == 1
         cards = list(Issue.objects.filter(project=project, category="Coaching Card").order_by("sequence_id"))
         assert len(cards) == 1
+        source_issue.refresh_from_db()
+        assert source_issue.work_item_type == "scheduled_event"
+        assert cards[0].work_item_type == "coaching_card"
+        assert response.json()["cards"][0]["work_item_type"] == "coaching_card"
         assert cards[0].created_by_id == create_user.id
         assert cards[0].roster_player_id is None
         assert cards[0].coaching_card_data["recipient_ids"] == [str(player.id) for player in players]
@@ -770,6 +784,8 @@ def test_uploaded_video_card_creates_without_metadata(
     assert response.status_code == 201, response.data
     card = Issue.objects.get(project=project, category="Coaching Card")
     assert card.parent_id is None
+    assert card.work_item_type == "coaching_card"
+    assert response.data["cards"][0]["work_item_type"] == "coaching_card"
     assert card.state_id == state.id
     assert card.level == ""
     assert card.year == ""

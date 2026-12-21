@@ -359,6 +359,7 @@ def _card_response(card):
         "project_id": card.project_id,
         "state_id": card.state_id,
         "parent_id": card.parent_id,
+        "work_item_type": card.work_item_type,
         "category": card.category,
         "roster_player_id": card.roster_player_id,
         "position_group": card.position_group,
@@ -630,6 +631,7 @@ class CoachingCardBulkCreateEndpoint(BaseAPIView):
             },
         }
         card = Issue(
+            work_item_type=Issue.WorkItemType.COACHING_CARD,
             project=project,
             parent=source_issue,
             state=state,
