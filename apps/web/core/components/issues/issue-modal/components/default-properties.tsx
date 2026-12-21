@@ -1,18 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { observer } from "mobx-react";
 import type { Control } from "react-hook-form";
-import { Controller } from "react-hook-form";
-import { Calendar, LayoutPanelTop, SignalHigh, User } from "lucide-react";
+import { Controller, useController, useWatch } from "react-hook-form";
+import { Calendar, SignalHigh, User } from "lucide-react";
 // plane imports
-import { ETabIndices, EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
+import { ETabIndices } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 // types
 import type { ISearchIssueResponse, TIssue } from "@plane/types";
 // ui
 // import { CustomMenu } from "@plane/ui";
-import { getTabIndex, isDateTimePast, renderFormattedPayloadDate } from "@plane/utils";
+import { getDate, getTabIndex, isDateTimePast, renderFormattedPayloadDate } from "@plane/utils";
 // components
 // import { CycleDropdown } from "@/components/dropdowns/cycle";
 import { CategoryDropdown } from "@/components/dropdowns/category-property";
@@ -20,25 +20,25 @@ import { DateDropdown } from "@/components/dropdowns/date";
 // import { EstimateDropdown } from "@/components/dropdowns/estimate";
 import { MemberDropdown } from "@/components/dropdowns/member/dropdown";
 // import { ModuleDropdown } from "@/components/dropdowns/module/dropdown";
-// import { PriorityDropdown } from "@/components/dropdowns/priority";
+import { PriorityDropdown } from "@/components/dropdowns/priority";
 // import { StateDropdown } from "@/components/dropdowns/state/dropdown";
 
 import SportDropdown from "@/components/dropdowns/sport-property";
 import { TimeDropdown } from "@/components/dropdowns/time-picker";
+import { TaskAssignment } from "@/components/issues/issue-detail/task-assignment";
 // import { ParentIssuesListModal } from "@/components/issues/parent-issues-list-modal";
 // import { IssueLabelSelect } from "@/components/issues/select";
 // helpers
 // hooks
-import { useProjectEstimates } from "@/hooks/store/estimates";
-import { useProject } from "@/hooks/store/use-project";
-import { useUserPermissions } from "@/hooks/store/user";
-import { usePlatformOS } from "@/hooks/use-platform-os";
 import { parseOppositionTeam, serializeOppositionTeam } from "@/helpers/opposition-team";
+import { useProject } from "@/hooks/store/use-project";
+import { usePlatformOS } from "@/hooks/use-platform-os";
 // plane web components
 // import { IssueIdentifier } from "@/plane-web/components/issues/issue-details/issue-identifier";
 import OppositionTeamProperty from "@/plane-web/components/issues/issue-details/opposition-team-property";
 
 type TIssueDefaultPropertiesProps = {
+  isTask?: boolean;
   control: Control<TIssue>;
   id: string | undefined;
   projectId: string | null;
@@ -57,6 +57,33 @@ type TIssueDefaultPropertiesProps = {
   setSelectedParentIssue: (issue: ISearchIssueResponse) => void;
 };
 
+function TaskAssignmentField({
+  control,
+  workspaceSlug,
+  projectId,
+  handleFormChange,
+  tabIndex,
+}: Pick<TIssueDefaultPropertiesProps, "control" | "workspaceSlug" | "handleFormChange"> & {
+  projectId: string;
+  tabIndex: number;
+}) {
+  const { field: coaches } = useController({ control, name: "assignee_ids", defaultValue: [] });
+  const { field: player } = useController({ control, name: "roster_player_id", defaultValue: null });
+  return (
+    <TaskAssignment
+      workspaceSlug={workspaceSlug}
+      projectId={projectId}
+      tabIndex={tabIndex}
+      issue={{ assignee_ids: coaches.value, roster_player_id: player.value }}
+      onChange={(data) => {
+        if (data.assignee_ids !== undefined) coaches.onChange(data.assignee_ids);
+        if (data.roster_player_id !== undefined) player.onChange(data.roster_player_id);
+        handleFormChange();
+      }}
+    />
+  );
+}
+
 function EventMetadataValue({ label, value, icon }: { label: string; value?: string | null; icon: React.ReactNode }) {
   const displayValue = value?.trim();
 
@@ -72,35 +99,18 @@ function EventMetadataValue({ label, value, icon }: { label: string; value?: str
 }
 
 export const IssueDefaultProperties: React.FC<TIssueDefaultPropertiesProps> = observer((props) => {
-  const {
-    control,
-    id,
-    projectId,
-    workspaceSlug,
-    selectedParentIssue,
-    initialStartDate,
-    initialStartTime,
-    parentId,
-    isDraft,
-    handleFormChange,
-    setSelectedParentIssue,
-  } = props;
-  // states
-  const [parentIssueListModalOpen, setParentIssueListModalOpen] = useState(false);
+  const { control, id, projectId, workspaceSlug, initialStartDate, initialStartTime, isDraft, handleFormChange } =
+    props;
   // store hooks
   const { t } = useTranslation();
-  const { areEstimateEnabledByProjectId } = useProjectEstimates();
   const { getProjectById } = useProject();
   const { isMobile } = usePlatformOS();
-  const { allowPermissions } = useUserPermissions();
   // derived values
   const projectDetails = getProjectById(projectId);
 
   const { getIndex } = getTabIndex(ETabIndices.ISSUE_FORM, isMobile);
 
-  const canCreateLabel =
-    projectId && allowPermissions([EUserPermissions.ADMIN], EUserPermissionsLevel.PROJECT, workspaceSlug, projectId);
-
+  const [startDate, dueDate] = useWatch({ control, name: ["start_date", "target_date"], disabled: !props.isTask });
   const minDate = new Date();
   minDate.setHours(0, 0, 0, 0);
 
@@ -133,70 +143,68 @@ export const IssueDefaultProperties: React.FC<TIssueDefaultPropertiesProps> = ob
         )}
       /> */}
 
-      {/* <Controller
-        control={control}
-        name="priority"
-        render={({ field: { value, onChange } }) => (
-          <div className="h-7">
-            <PriorityDropdown
-              value={value}
-              onChange={(priority) => {
-                onChange(priority);
-                handleFormChange();
-              }}
-              buttonVariant="border-with-text"
-              tabIndex={getIndex("priority")}
-            />
-          </div>
-        )}
-      /> */}
+      {!props.isTask && (
+        <>
+          <EventMetadataValue
+            label={t("year_field")}
+            value={usesProgramMetadata ? projectDetails?.event_season : props.Year}
+            icon={<Calendar aria-hidden="true" className="size-3 shrink-0" />}
+          />
 
-      <EventMetadataValue
-        label={t("year_field")}
-        value={usesProgramMetadata ? projectDetails?.event_season : props.Year}
-        icon={<Calendar aria-hidden="true" className="size-3 shrink-0" />}
-      />
+          <Controller
+            control={control}
+            name="category"
+            render={({ field: { value, onChange } }) => (
+              <div className="h-7">
+                <CategoryDropdown
+                  value={value}
+                  onChange={(category) => {
+                    onChange(category);
+                    handleFormChange();
+                  }}
+                  buttonVariant="border-with-text"
+                  placeholder={t("category_field")}
+                />
+              </div>
+            )}
+          />
+        </>
+      )}
 
-      <Controller
-        control={control}
-        name="category"
-        render={({ field: { value, onChange } }) => (
-          <div className="h-7">
-            <CategoryDropdown
-              value={value}
-              onChange={(category) => {
-                onChange(category);
-                handleFormChange();
-              }}
-              buttonVariant="border-with-text"
-              placeholder={t("category_field")}
-            />
-          </div>
-        )}
-      />
-
-      <Controller
-        control={control}
-        name="assignee_ids"
-        render={({ field: { value, onChange } }) => (
-          <div className="h-7">
-            <MemberDropdown
-              assigneesOnly
-              projectId={projectId ?? undefined}
-              value={value}
-              onChange={(assigneeIds) => {
-                onChange(assigneeIds);
-                handleFormChange();
-              }}
-              buttonVariant={value?.length > 0 ? "transparent-without-text" : "border-with-text"}
-              buttonClassName={value?.length > 0 ? "hover:bg-transparent" : ""}
-              placeholder={t("assignees")}
-              multiple
-              tabIndex={getIndex("assignee_ids")}
-            />
-          </div>
-        )}
-      />
+      {props.isTask ? (
+        projectId && (
+          <TaskAssignmentField
+            control={control}
+            workspaceSlug={workspaceSlug}
+            projectId={projectId}
+            handleFormChange={handleFormChange}
+            tabIndex={getIndex("assignee_ids") ?? 0}
+          />
+        )
+      ) : (
+        <Controller
+          control={control}
+          name="assignee_ids"
+          render={({ field: { value, onChange } }) => (
+            <div className="h-7">
+              <MemberDropdown
+                assigneesOnly
+                projectId={projectId ?? undefined}
+                value={value}
+                onChange={(assigneeIds) => {
+                  onChange(assigneeIds);
+                  handleFormChange();
+                }}
+                buttonVariant={value?.length > 0 ? "transparent-without-text" : "border-with-text"}
+                buttonClassName={value?.length > 0 ? "hover:bg-transparent" : ""}
+                placeholder={t("assignees")}
+                multiple
+                tabIndex={getIndex("assignee_ids")}
+              />
+            </div>
+          )}
+        />
+      )}
 
       {shouldShowSportField ? (
         <Controller
@@ -252,34 +260,14 @@ export const IssueDefaultProperties: React.FC<TIssueDefaultPropertiesProps> = ob
                 handleFormChange();
               }}
               buttonVariant="border-with-text"
-              minDate={minDate ?? undefined}
+              minDate={minDate}
+              maxDate={props.isTask && dueDate ? (getDate(dueDate) ?? undefined) : undefined}
               placeholder={t("start_date")}
               tabIndex={getIndex("start_date")}
             />
           </div>
         )}
       />
-      {/* <Controller
-        control={control}
-        name="target_date"
-        render={({ field: { value, onChange } }) => (
-          <div className="h-7">
-            <DateDropdown
-              disabled={isDateTimeLocked}
-              value={value}
-              onChange={(date) => {
-                onChange(date ? renderFormattedPayloadDate(date) : null);
-                handleFormChange();
-              }}
-              buttonVariant="border-with-text"
-              minDate={minDate ?? undefined}
-              placeholder={t("due_date")}
-              tabIndex={getIndex("target_date")}
-            />
-          </div>
-        )}
-      /> */}
-
       <Controller
         control={control}
         name="start_time"
@@ -300,17 +288,62 @@ export const IssueDefaultProperties: React.FC<TIssueDefaultPropertiesProps> = ob
         )}
       />
 
-      <EventMetadataValue
-        label="Men/Women"
-        value={usesProgramMetadata ? projectDetails?.event_program : props.Program}
-        icon={<User aria-hidden="true" className="size-3 shrink-0" />}
-      />
+      {props.isTask && (
+        <>
+          <Controller
+            control={control}
+            name="target_date"
+            render={({ field: { value, onChange } }) => (
+              <div className="h-7">
+                <DateDropdown
+                  value={value}
+                  onChange={(date) => {
+                    onChange(date ? renderFormattedPayloadDate(date) : null);
+                    handleFormChange();
+                  }}
+                  buttonVariant="border-with-text"
+                  minDate={startDate ? (getDate(startDate) ?? minDate) : minDate}
+                  placeholder={t("due_date")}
+                  tabIndex={getIndex("target_date")}
+                />
+              </div>
+            )}
+          />
+          <Controller
+            control={control}
+            name="priority"
+            render={({ field: { value, onChange } }) => (
+              <div className="h-7">
+                <PriorityDropdown
+                  value={value === "none" ? null : value}
+                  onChange={(priority) => {
+                    onChange(priority);
+                    handleFormChange();
+                  }}
+                  buttonVariant="border-with-text"
+                  tabIndex={getIndex("priority")}
+                />
+              </div>
+            )}
+          />
+        </>
+      )}
 
-      <EventMetadataValue
-        label={t("level_field")}
-        value={usesProgramMetadata ? projectDetails?.event_level : props.Level}
-        icon={<SignalHigh aria-hidden="true" className="size-3 shrink-0" />}
-      />
+      {!props.isTask && (
+        <>
+          <EventMetadataValue
+            label="Men/Women"
+            value={usesProgramMetadata ? projectDetails?.event_program : props.Program}
+            icon={<User aria-hidden="true" className="size-3 shrink-0" />}
+          />
+
+          <EventMetadataValue
+            label={t("level_field")}
+            value={usesProgramMetadata ? projectDetails?.event_level : props.Level}
+            icon={<SignalHigh aria-hidden="true" className="size-3 shrink-0" />}
+          />
+        </>
+      )}
 
       {/* {projectDetails?.cycle_view && (
         <Controller
@@ -454,26 +487,28 @@ export const IssueDefaultProperties: React.FC<TIssueDefaultPropertiesProps> = ob
         )}
       /> */}
 
-      <Controller
-        control={control}
-        name="opposition_team"
-        defaultValue={null}
-        render={({ field: { value, onChange } }) => (
-          <div
-            className="h-7 w-fit border rounded-md flex items-center"
-            style={{ borderColor: "rgba(var(--color-border-300))" }}
-          >
-            <OppositionTeamProperty
-              storageKey={`opp-team-${id}`}
-              value={parseOppositionTeam(value)}
-              onChange={(team) => {
-                onChange(serializeOppositionTeam(team));
-                handleFormChange();
-              }}
-            />
-          </div>
-        )}
-      />
+      {!props.isTask && (
+        <Controller
+          control={control}
+          name="opposition_team"
+          defaultValue={null}
+          render={({ field: { value, onChange } }) => (
+            <div
+              className="h-7 w-fit border rounded-md flex items-center"
+              style={{ borderColor: "rgba(var(--color-border-300))" }}
+            >
+              <OppositionTeamProperty
+                storageKey={`opp-team-${id}`}
+                value={parseOppositionTeam(value)}
+                onChange={(team) => {
+                  onChange(serializeOppositionTeam(team));
+                  handleFormChange();
+                }}
+              />
+            </div>
+          )}
+        />
+      )}
     </div>
   );
 });

@@ -34,6 +34,7 @@ interface ILocalStoreIssueFilters {
 }
 
 export interface IBaseIssueFilterStore {
+  readonly isActivityTimeline?: boolean;
   // observables
   filters: Record<string, IIssueFilters>;
   //computed

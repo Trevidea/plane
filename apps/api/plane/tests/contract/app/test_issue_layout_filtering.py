@@ -36,18 +36,32 @@ class TestIssueLayoutFiltering:
             project=project,
             state=state,
         )
+        dated_task = Issue.objects.create(
+            name="Prepare equipment",
+            project=project,
+            workspace=workspace,
+            state=state,
+            work_item_type="task",
+            start_date=date(2026, 12, 18),
+        )
         event_issue = Issue.objects.create(
             name="Service Gateway event",
             workspace=workspace,
             project=project,
             state=state,
+            work_item_type="scheduled_event",
             sg_event_id=1234,
+        )
+        pending = Issue.objects.create(
+            project=project, workspace=workspace, state=state, name="Pending sync", work_item_type="scheduled_event"
         )
         coaching_card = Issue.objects.create(
             name="Coaching card",
             workspace=workspace,
             project=project,
             state=state,
+            start_date=date(2026, 12, 18),
+            work_item_type="coaching_card",
             category="Coaching Card",
             coaching_card_data={"kind": "coaching_card"},
         )
@@ -56,7 +70,22 @@ class TestIssueLayoutFiltering:
 
         with patch("plane.app.views.issue.base.recent_visited_task.delay"):
             calendar_response = session_client.get(url, {"layout": "calendar", "cursor": "100:0:0"})
+            month_response = session_client.get(
+                url,
+                {
+                    "layout": "calendar",
+                    "group_by": "start_date",
+                    "start_date": "2026-11-29;after,2027-01-02;before",
+                    "cursor": "4:0:0",
+                },
+            )
             list_response = session_client.get(url, {"layout": "list", "cursor": "100:0:0"})
+            coaching_list_response = session_client.get(
+                url, {"layout": "list", "coaching_cards": "true", "group_by": "state_id", "cursor": "100:0:0"}
+            )
+            spreadsheet_response = session_client.get(
+                url, {"layout": "spreadsheet", "coaching_cards": "true", "cursor": "100:0:0"}
+            )
             coaching_board_response = session_client.get(
                 url,
                 {
@@ -68,15 +97,62 @@ class TestIssueLayoutFiltering:
             )
 
         assert calendar_response.status_code == status.HTTP_200_OK
-        assert {str(issue["id"]) for issue in calendar_response.data["results"]} == {str(event_issue.id)}
-        assert calendar_response.data["total_count"] == 1
+        assert {str(issue["id"]) for issue in calendar_response.data["results"]} == {
+            str(event_issue.id),
+            str(pending.id),
+            str(dated_task.id),
+        }
+        assert calendar_response.data["total_count"] == 3
+        assert month_response.status_code == status.HTTP_200_OK
+        # After navigation the calendar rebuilds its visible cards from these grouped rows.
+        rows = month_response.data["results"]["2026-12-18"]["results"]
+        assert [(str(row["id"]), row["work_item_type"], str(row["start_date"])) for row in rows] == [
+            (str(dated_task.id), "task", "2026-12-18")
+        ]
 
         assert list_response.status_code == status.HTTP_200_OK
         assert {str(issue["id"]) for issue in list_response.data["results"]} == {
             str(regular_issue.id),
+            str(dated_task.id),
             str(coaching_card.id),
         }
-        assert list_response.data["total_count"] == 2
+        assert list_response.data["total_count"] == 3
+
+        def activities(kind, **filters):
+            return session_client.get(
+                url,
+                {
+                    "layout": "calendar",
+                    "cursor": "100:0:0",
+                    "calendar_filters": json.dumps({"activity_types": [kind], **filters}),
+                },
+            )
+
+        with (
+            patch("plane.app.views.issue.base.recent_visited_task.delay"),
+            patch("plane.utils.calendar_filters.gateway_statuses") as gateway,
+        ):
+            tasks = activities("task", date_from="2026-12-18", statuses=["Scheduled"])
+            assert [str(row["id"]) for row in tasks.data["results"]] == [str(dated_task.pk)]
+            assert activities("task", date_from="2026-12-19").data["total_count"] == 0
+            assert activities("scheduled_event").data["total_count"] == 2
+            assert activities("coaching_card").status_code == 400
+            gateway.assert_not_called()
+
+        assert coaching_list_response.status_code == status.HTTP_200_OK
+        assert coaching_list_response.data["total_count"] == 1
+        assert [
+            (str(item["id"]), item["work_item_type"])
+            for group in coaching_list_response.data["results"].values()
+            for item in group["results"]
+        ] == [(str(coaching_card.id), "coaching_card")]
+
+        assert spreadsheet_response.status_code == status.HTTP_200_OK
+        assert spreadsheet_response.data["total_count"] == 1
+        assert [
+            (str(row["id"]), row["work_item_type"], row["coaching_card_data"])
+            for row in spreadsheet_response.data["results"]
+        ] == [(str(coaching_card.id), "coaching_card", {"kind": "coaching_card"})]
 
         assert coaching_board_response.status_code == status.HTTP_200_OK
         coaching_card_results = [
@@ -107,6 +183,7 @@ class TestIssueLayoutFiltering:
                 project=project,
                 state=state,
                 start_date=date(2026, 12, 18),
+                work_item_type="scheduled_event" if event_id else "coaching_card",
                 sg_event_id=event_id,
                 category=category,
                 opposition_team=opponent if event_id == 2 else {"name": opponent, "logo": ""},
@@ -151,6 +228,7 @@ class TestIssueLayoutFiltering:
                 name=f"Game {day}",
                 project=project,
                 state=state,
+                work_item_type="scheduled_event",
                 sg_event_id=day,
                 start_date=date(2026, 12, day),
                 category="Game" if day == 18 else "Practice",
@@ -194,6 +272,7 @@ class TestIssueLayoutFiltering:
                 workspace=workspace,
                 created_by=creator,
                 state=state,
+                work_item_type="scheduled_event",
                 sg_event_id=event_id,
                 category=label,
                 opposition_team={"name": label},

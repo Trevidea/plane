@@ -37,13 +37,16 @@ from plane.db.models import (
     IssueVersion,
     IssueDescriptionVersion,
     ProjectMember,
+    RosterPlayer,
     Project,
     EstimatePoint,
 )
+from plane.db.models.roster import RosterPlayerStatus
 from plane.utils.content_validator import (
     validate_html_content,
     validate_binary_data,
 )
+from plane.utils.work_item_type import WorkItemTypeField, validate_work_item_type
 from plane.utils.issue_datetime import get_issue_season_date_error, is_issue_start_datetime_in_past
 from plane.utils.opposition_team import normalize_opposition_team
 
@@ -65,17 +68,19 @@ class IssueFlatSerializer(BaseSerializer):
             "sequence_id",
             "sort_order",
             "is_draft",
-            "level",    # sport app Field
-            "sport",    # sport app Field
+            "level",  # sport app Field
+            "sport",  # sport app Field
             "program",  # sport app Field
-            "year",     # sport app Field
-            "category", # sport app Field
+            "year",  # sport app Field
+            "category",  # sport app Field
             "opposition_team",
+            "work_item_type",
             "sg_event_id",
             "roster_player_id",
             "position_group",
             "coaching_card_data",
         ]
+
 
 class IssueProjectLiteSerializer(BaseSerializer):
     project_detail = ProjectLiteSerializer(source="project", read_only=True)
@@ -106,6 +111,8 @@ class IssueCreateSerializer(BaseSerializer):
         write_only=True,
         required=False,
     )
+    roster_player_id = serializers.UUIDField(required=False, allow_null=True)
+    work_item_type = WorkItemTypeField()
     opposition_team = serializers.JSONField(required=False, allow_null=True)
     project_id = serializers.UUIDField(source="project.id", read_only=True)
     workspace_id = serializers.UUIDField(source="workspace.id", read_only=True)
@@ -138,17 +145,31 @@ class IssueCreateSerializer(BaseSerializer):
         return data
 
     def validate(self, attrs):
-        project_sport, project_season = (
-            Project.objects.filter(pk=self.context.get("project_id")).values_list("sport", "event_season").first()
-            or (None, None)
-        )
+        project_sport, project_season = Project.objects.filter(pk=self.context.get("project_id")).values_list(
+            "sport", "event_season"
+        ).first() or (None, None)
         if isinstance(project_sport, str):
             project_sport = project_sport.strip() or None
         if project_sport:
             attrs["sport"] = project_sport
 
-        if season_error := get_issue_season_date_error(attrs, self.instance, project_season):
-            raise serializers.ValidationError(season_error)
+        kind = validate_work_item_type(attrs, self.instance)
+        if "roster_player_id" in attrs:
+            if kind != Issue.WorkItemType.TASK:
+                attrs.pop("roster_player_id")
+            elif (
+                attrs["roster_player_id"]
+                and not RosterPlayer.objects.filter(
+                    pk=attrs["roster_player_id"],
+                    project_id=self.context["project_id"],
+                    status__in=[RosterPlayerStatus.ACTIVE, RosterPlayerStatus.INJURED],
+                ).exists()
+            ):
+                raise serializers.ValidationError({"roster_player_id": "Select a current player from this program."})
+
+        if kind == Issue.WorkItemType.SCHEDULED_EVENT:
+            if season_error := get_issue_season_date_error(attrs, self.instance, project_season):
+                raise serializers.ValidationError(season_error)
 
         should_validate_start_datetime = self.instance is None or "start_date" in attrs or "start_time" in attrs
         start_date = attrs.get("start_date", getattr(self.instance, "start_date", None))
@@ -159,11 +180,16 @@ class IssueCreateSerializer(BaseSerializer):
                 {"start_time": "Event date and time cannot be earlier than the current time."}
             )
 
-        if (
-            attrs.get("start_date", None) is not None
-            and attrs.get("target_date", None) is not None
-            and attrs.get("start_date", None) > attrs.get("target_date", None)
-        ):
+        if kind == Issue.WorkItemType.TASK:
+            target_date = attrs.get("target_date", getattr(self.instance, "target_date", None))
+            if (
+                ("start_date" in attrs or "target_date" in attrs)
+                and start_date
+                and target_date
+                and start_date > target_date
+            ):
+                raise serializers.ValidationError({"target_date": "Due date cannot be before the start date."})
+        elif attrs.get("start_date") and attrs.get("target_date") and attrs["start_date"] > attrs["target_date"]:
             raise serializers.ValidationError("Start date cannot exceed target date")
 
         # Validate description content for security
@@ -188,12 +214,15 @@ class IssueCreateSerializer(BaseSerializer):
 
         # Validate assignees are from project
         if attrs.get("assignee_ids", []):
-            attrs["assignee_ids"] = ProjectMember.objects.filter(
+            eligible_ids = ProjectMember.objects.filter(
                 project_id=self.context["project_id"],
                 role__gte=15,
                 is_active=True,
                 member_id__in=attrs["assignee_ids"],
             ).values_list("member_id", flat=True)
+            if kind == Issue.WorkItemType.TASK and {user.pk for user in attrs["assignee_ids"]} != set(eligible_ids):
+                raise serializers.ValidationError({"assignee_ids": "Select active admins or members of this program."})
+            attrs["assignee_ids"] = eligible_ids
 
         # Validate labels are from project
         if attrs.get("label_ids"):
@@ -269,8 +298,8 @@ class IssueCreateSerializer(BaseSerializer):
                 )
             except IntegrityError:
                 pass
-        else:
-            # Then assign it to default assignee, if it is a valid assignee
+        elif self.initial_data.get("work_item_type") != Issue.WorkItemType.TASK:
+            # Explicit tasks start unassigned unless a coach was selected.
             if (
                 default_assignee_id is not None
                 and ProjectMember.objects.filter(
@@ -828,12 +857,13 @@ class IssueSerializer(DynamicBaseSerializer):
             "link_count",
             "is_draft",
             "archived_at",
-            "level",    # sport app Field
-            "sport",    # sport app Field
+            "level",  # sport app Field
+            "sport",  # sport app Field
             "program",  # sport app Field
-            "year",     # sport app Field
-            "category", # sport app Field
+            "year",  # sport app Field
+            "category",  # sport app Field
             "opposition_team",
+            "work_item_type",
             "sg_event_id",
             "roster_player_id",
             "position_group",
@@ -896,6 +926,7 @@ class IssueListDetailSerializer(serializers.Serializer):
             "year": instance.year,
             "category": instance.category,
             "opposition_team": instance.opposition_team,
+            "work_item_type": instance.work_item_type,
             "sg_event_id": instance.sg_event_id,
             "roster_player_id": instance.roster_player_id,
             "position_group": instance.position_group,

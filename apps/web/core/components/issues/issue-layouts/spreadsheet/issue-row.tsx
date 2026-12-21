@@ -11,7 +11,7 @@ import { useOutsideClickDetector } from "@plane/hooks";
 // types
 import { Tooltip } from "@plane/propel/tooltip";
 import type { IIssueDisplayProperties, TIssue } from "@plane/types";
-import { EIssueServiceType } from "@plane/types";
+import { EIssueServiceType, EIssuesStoreType } from "@plane/types";
 // ui
 import { Button, ControlLink, Row } from "@plane/ui";
 import { cn, generateWorkItemLink } from "@plane/utils";
@@ -23,6 +23,7 @@ import RenderIfVisible from "@/components/core/render-if-visible-HOC";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useIssues } from "@/hooks/store/use-issues";
 import { useProject } from "@/hooks/store/use-project";
+import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 import useIssuePeekOverviewRedirection from "@/hooks/use-issue-peek-overview-redirection";
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 import { usePlatformOS } from "@/hooks/use-platform-os";
@@ -31,6 +32,7 @@ import { IssueIdentifier } from "@/plane-web/components/issues/issue-details/iss
 // local components
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { isIssueNew } from "../utils";
+import { CoachingCardCells } from "./coaching-card-columns";
 import { IssueColumn } from "./issue-column";
 
 interface Props {
@@ -217,7 +219,8 @@ const IssueRowDetails = observer((props: IssueRowDetailsProps) => {
       <MoreHorizontal className="h-3.5 w-3.5" />
     </div>
   );
-  if (!issueDetail) return null;
+  const cardSheet = useIssueStoreType() === EIssuesStoreType.PROJECT;
+  if (!issueDetail || (cardSheet && issueDetail.work_item_type !== "coaching_card")) return null;
 
   const handleToggleExpand = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -329,7 +332,7 @@ const IssueRowDetails = observer((props: IssueRowDetailsProps) => {
 
               {/* sub-issues chevron */}
               <div className="grid place-items-center size-4">
-                {subIssuesCount > 0 && !isEpic && (
+                {!cardSheet && subIssuesCount > 0 && !isEpic && (
                   <Button
                     unstyled
                     type="button"
@@ -375,7 +378,9 @@ const IssueRowDetails = observer((props: IssueRowDetailsProps) => {
           </Row>
         </ControlLink>
       </td>
-      {/* Rest of the columns */}
+      {cardSheet && (
+        <CoachingCardCells issue={issueDetail} workspaceSlug={workspaceSlug.toString()} readOnly={disableUserActions} />
+      )}
       {spreadsheetColumnsList.map((property) => (
         <IssueColumn
           key={property}

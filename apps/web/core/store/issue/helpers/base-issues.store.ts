@@ -165,18 +165,18 @@ const ISSUE_ORDERBY_KEY: Record<TIssueOrderByOptions, keyof TIssue> = {
   "-estimate_point__key": "estimate_point",
   start_date: "start_date",
   "-start_date": "start_date",
-  start_time : "start_time",
+  start_time: "start_time",
   "-start_time": "start_time",
-  level : "level",
+  level: "level",
   "-level": "level",
-  sport : "sport",
-  "-sport" : "sport",
-  year : "year",
+  sport: "sport",
+  "-sport": "sport",
+  year: "year",
   "-year": "year",
   program: "program",
   "-program": "program",
   category: "category",
-  "-category" : "category",
+  "-category": "category",
   link_count: "link_count",
   "-link_count": "link_count",
   attachment_count: "attachment_count",
@@ -330,6 +330,7 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
 
     const layout = displayFilters?.layout;
 
+    if (this.issueFilterStore?.isActivityTimeline) return undefined;
     return layout === EIssueLayoutTypes.CALENDAR
       ? "start_date"
       : [EIssueLayoutTypes.LIST, EIssueLayoutTypes.KANBAN]?.includes(layout)
@@ -819,7 +820,7 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
     }
 
     // update issues in the store
-      runInAction(() => {
+    runInAction(() => {
       data.issue_ids.forEach((issueId) => {
         const properties: TBulkOperationsPayload["properties"] = lockedIssueIds.has(issueId)
           ? otherProperties
@@ -1324,6 +1325,13 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
   ) {
     if (!issue && !issueBeforeUpdate) return;
 
+    // Keep task mutations out of the coaching-card list between server refreshes.
+    if (
+      this.issueFilterStore?.appliedFilters?.coaching_cards &&
+      (issue ?? issueBeforeUpdate)?.work_item_type !== "coaching_card"
+    )
+      return;
+
     // get Issue ID from one of the issue objects
     const issueId = issue?.id ?? issueBeforeUpdate?.id;
     if (!issueId) return;
@@ -1371,7 +1379,9 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
     const layout = this.issueFilterStore?.issueFilters?.displayFilters?.layout;
     if (!layout || !issueResponse?.results) return issueResponse;
 
-    const shouldShowIssue = (issue: TIssue) => isIssueVisibleInLayout(issue, layout);
+    const cardsOnly = this.issueFilterStore?.appliedFilters?.coaching_cards;
+    const shouldShowIssue = (issue: TIssue) =>
+      cardsOnly ? issue.work_item_type === "coaching_card" : isIssueVisibleInLayout(issue, layout);
     type GroupResult = { results?: unknown; [key: string]: unknown };
 
     const countResults = (results: unknown): number => {

@@ -8,11 +8,12 @@ import { Tooltip } from "@plane/propel/tooltip";
 import type { IRosterPlayer, TCoachingCardStageConfig, TIssue } from "@plane/types";
 import { Button, EModalWidth, ModalCore } from "@plane/ui";
 import { CreateCardGroupPicker } from "@/components/issues/issue-detail/sg-event-detail-page/create-card-group-picker";
+import { getLinkedCardPlayers } from "@/components/issues/issue-detail/sg-event-detail-page/create-card-model";
 import { CreateCardRosterPicker } from "@/components/issues/issue-detail/sg-event-detail-page/create-card-roster-picker";
 import { useCardRosterGroups } from "@/components/issues/issue-detail/sg-event-detail-page/use-card-roster-groups";
 import { IssueService } from "@/services/issue/issue.service";
 import { RosterService } from "@/services/roster.service";
-import { canEditCoachingCardRecipients } from "./coaching-card-recipient-policy";
+import { canEditCoachingCardRecipients, getRecipientAssignmentStage } from "./coaching-card-recipient-policy";
 import { getCardStageActions, getCardStageRole } from "./coaching-card-stage-model";
 import { coachingCardErrorMessage } from "./use-coaching-card-stage-action";
 
@@ -35,10 +36,15 @@ export const AssignmentDialog = observer(function AssignmentDialog({
   onChanged,
   onClose,
   advanceOnSave = false,
-}: ActionProps & { onClose: () => void; advanceOnSave?: boolean }) {
+  addOnly = false,
+}: ActionProps & { onClose: () => void; advanceOnSave?: boolean; addOnly?: boolean }) {
   const card = issue.coaching_card_data;
   const initialStage = config?.stages.find((stage) => stage.id === config.initial_stage_id);
-  const canEditRecipients = !issue.archived_at && canEditCoachingCardRecipients(config, issue.state_id);
+  const canEditRecipients =
+    !issue.archived_at &&
+    (addOnly
+      ? !!issue.state_id && getRecipientAssignmentStage(config)?.id === issue.state_id
+      : canEditCoachingCardRecipients(config, issue.state_id));
   useEffect(() => {
     if (!canEditRecipients) onClose();
   }, [canEditRecipients, onClose]);
@@ -52,8 +58,8 @@ export const AssignmentDialog = observer(function AssignmentDialog({
       : position
         ? [{ id: `position:${position.trim().toUpperCase()}`, name: position }]
         : []);
-  const [mode, setMode] = useState<"players" | "group">(originalGroups.length ? "group" : "players");
-  const [selectedIds, setSelectedIds] = useState<string[]>(originalIds);
+  const [mode, setMode] = useState<"players" | "group">(!addOnly && originalGroups.length ? "group" : "players");
+  const [selectedIds, setSelectedIds] = useState<string[]>(addOnly ? [] : originalIds);
   const [selectedGroupIds, setSelectedGroupIds] = useState(() => originalGroups.map((group) => group.id));
   const [isSaving, setIsSaving] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -67,7 +73,17 @@ export const AssignmentDialog = observer(function AssignmentDialog({
     () => rosterService.getRoster(workspaceSlug, projectId),
     { revalidateOnFocus: false }
   );
-  const players = useMemo(() => roster ?? [], [roster]);
+  const players = useMemo(
+    () => (roster ?? []).filter((player) => player.program_id === projectId),
+    [roster, projectId]
+  );
+  const linkedPlayers = useMemo(() => getLinkedCardPlayers(players), [players]);
+  const availablePlayers = addOnly
+    ? linkedPlayers.filter(
+        (player) =>
+          !originalIds.includes(player.id) && !player.account_link_held && player.registration_status !== "pending"
+      )
+    : linkedPlayers;
   const selectedPlayers = useMemo(
     () => players.filter((player) => selectedIds.includes(player.id)),
     [players, selectedIds]
@@ -89,7 +105,9 @@ export const AssignmentDialog = observer(function AssignmentDialog({
     !isLoading &&
     !error &&
     !isSaving &&
-    (hasChanged || advanceOnSave) &&
+    (addOnly
+      ? !willUnassign && selectedIds.every((id) => availablePlayers.some((player) => player.id === id))
+      : hasChanged || advanceOnSave) &&
     (willUnassign
       ? !advanceOnSave && (mode === "group" ? originalGroups.length > 0 : originalIds.length > 0)
       : mode === "players" ||
@@ -97,8 +115,9 @@ export const AssignmentDialog = observer(function AssignmentDialog({
 
   const handleSave = async () => {
     if (!canSave) return;
-    const assignment =
-      mode === "group" && recipientGroups.length
+    const assignment = addOnly
+      ? { add_player_ids: selectedIds }
+      : mode === "group" && recipientGroups.length
         ? { recipient_groups: recipientGroups }
         : { player_ids: mode === "players" ? selectedIds : [] };
     setIsSaving(true);
@@ -114,8 +133,8 @@ export const AssignmentDialog = observer(function AssignmentDialog({
       onChanged();
       setToast({
         type: TOAST_TYPE.SUCCESS,
-        title: "Recipients updated",
-        message,
+        title: addOnly ? "Card shared" : "Recipients updated",
+        message: addOnly ? "The card is available in the selected players’ mobile feeds." : message,
       });
     } catch (saveError) {
       setSubmitError(coachingCardErrorMessage(saveError, "Could not update recipients. Please try again."));
@@ -142,7 +161,11 @@ export const AssignmentDialog = observer(function AssignmentDialog({
       >
         <div className="flex items-center justify-between gap-3">
           <Dialog.Title as="h2" className="text-base font-semibold text-custom-text-100">
-            {advanceOnSave || !originalIds.length ? "Assign recipients" : "Edit recipients"}
+            {addOnly
+              ? "Send card to more players"
+              : advanceOnSave || !originalIds.length
+                ? "Assign recipients"
+                : "Edit recipients"}
           </Dialog.Title>
           <Button
             unstyled
@@ -155,34 +178,42 @@ export const AssignmentDialog = observer(function AssignmentDialog({
             <X className="h-4 w-4" />
           </Button>
         </div>
-        <fieldset className="space-y-2">
-          <legend className="text-xs font-medium text-custom-text-200">Assign to</legend>
-          <div className="flex gap-4 text-sm text-custom-text-100">
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="coaching-card-assignment"
-                checked={mode === "players"}
-                onChange={() => setMode("players")}
-                disabled={isSaving}
-              />
-              Players
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="coaching-card-assignment"
-                checked={mode === "group"}
-                onChange={() => setMode("group")}
-                disabled={isSaving}
-              />
-              Group
-            </label>
-          </div>
-        </fieldset>
-        {mode === "players" ? (
+        {addOnly ? (
+          <p className="text-xs text-custom-text-200">
+            Select additional linked players. Current recipients and their review progress will stay unchanged.
+          </p>
+        ) : (
+          <fieldset className="space-y-2">
+            <legend className="text-xs font-medium text-custom-text-200">Assign to</legend>
+            <div className="flex gap-4 text-sm text-custom-text-100">
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="coaching-card-assignment"
+                  checked={mode === "players"}
+                  onChange={() => setMode("players")}
+                  disabled={isSaving}
+                />
+                Players
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="coaching-card-assignment"
+                  checked={mode === "group"}
+                  onChange={() => setMode("group")}
+                  disabled={isSaving}
+                />
+                Group
+              </label>
+            </div>
+          </fieldset>
+        )}
+        {addOnly && !isLoading && !error && !availablePlayers.length ? (
+          <p className="text-sm text-custom-text-300">No other linked players are available in this program.</p>
+        ) : mode === "players" ? (
           <CreateCardRosterPicker
-            players={players}
+            players={availablePlayers}
             selectedPlayers={selectedPlayers}
             onChange={setSelectedIds}
             isLoading={isLoading}
@@ -204,7 +235,7 @@ export const AssignmentDialog = observer(function AssignmentDialog({
             disabled={isSaving}
           />
         )}
-        {willUnassign && originalIds.length > 0 && (
+        {!addOnly && willUnassign && originalIds.length > 0 && (
           <p className="text-xs text-custom-text-300">
             {issue.state_id !== config?.initial_stage_id
               ? `Removing all recipients will move this card back to ${initialStage?.name ?? "Identified"}.`
@@ -232,7 +263,7 @@ export const AssignmentDialog = observer(function AssignmentDialog({
             disabled={!canSave}
             className="rounded bg-custom-primary-100 px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
           >
-            {isSaving ? "Saving..." : advanceOnSave ? "Assign and send" : "Save recipients"}
+            {isSaving ? "Saving..." : addOnly ? "Send card" : advanceOnSave ? "Assign and send" : "Save recipients"}
           </Button>
         </div>
       </form>

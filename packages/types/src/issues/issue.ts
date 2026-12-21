@@ -242,6 +242,7 @@ export type TBaseIssue = {
   sequence_id: number;
   name: string;
   sort_order: number;
+  work_item_type?: "task" | "scheduled_event" | "coaching_card";
   sg_event_id: string | number | null;
   opposition_team: TOppositionTeam | string | null;
 

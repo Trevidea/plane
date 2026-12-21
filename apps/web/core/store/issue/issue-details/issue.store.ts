@@ -165,6 +165,7 @@ export class IssueStore implements IIssueStore {
     const issuePayload: TIssue = {
       id: issue?.id,
       sequence_id: issue?.sequence_id,
+      work_item_type: issue?.work_item_type,
       sg_event_id: issue?.sg_event_id,
       name: issue?.name,
       description_html: issue?.description_html,

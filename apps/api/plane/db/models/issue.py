@@ -109,6 +109,11 @@ class IssueManager(SoftDeletionManager):
 
 
 class Issue(ProjectBaseModel):
+    class WorkItemType(models.TextChoices):
+        TASK = "task", "Task"
+        SCHEDULED_EVENT = "scheduled_event", "Scheduled event"
+        COACHING_CARD = "coaching_card", "Coaching card"
+
     PRIORITY_CHOICES = (
         ("urgent", "Urgent"),
         ("high", "High"),
@@ -153,6 +158,9 @@ class Issue(ProjectBaseModel):
     year = models.CharField(max_length=20, null=True, blank=True)
     category = models.CharField(max_length=100, null=True, blank=True)
     opposition_team = models.JSONField(null=True, blank=True)
+    work_item_type = models.CharField(
+        max_length=30, choices=WorkItemType.choices, default=WorkItemType.TASK, editable=False
+    )
     sg_event_id = models.BigIntegerField(null=True, blank=True, db_index=True)
     roster_player = models.ForeignKey(
         "db.RosterPlayer",
@@ -211,7 +219,7 @@ class Issue(ProjectBaseModel):
             if project_sport:
                 self.sport = project_sport
             # Events snapshot the program settings. Coaching cards keep their source metadata.
-            if self.coaching_card_data is None:
+            if self.work_item_type == self.WorkItemType.SCHEDULED_EVENT:
                 self.year = self.project.event_season or None
                 self.program = self.project.event_program or None
                 self.level = self.project.event_level or None

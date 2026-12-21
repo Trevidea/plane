@@ -20,3 +20,11 @@ export const canEditCoachingCardRecipients = (
     .slice(0, 2)
     .some((entry) => entry.id === stageId);
 };
+
+export const getRecipientAssignmentStage = (config: TCoachingCardStageConfig | undefined) => {
+  const stages = config?.stages ?? [];
+  // Match assigned_stage_id for older programs without lifecycle roles.
+  return stages.some((stage) => stage.lifecycle_role)
+    ? stages.find((stage) => stage.lifecycle_role === "assigned")
+    : stages.find((stage) => stage.name.toLowerCase() === "assigned");
+};

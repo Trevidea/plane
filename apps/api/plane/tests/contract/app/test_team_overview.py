@@ -128,21 +128,25 @@ def test_overview_lists_all_scheduled_events_in_chronological_groups(session_cli
     now = datetime(2026, 12, 18, 14, tzinfo=UTC)
     today = now.date()
     tomorrow = today + timedelta(days=1)
-    Issue.objects.create(project=project, state=active, name="Past event", start_date=today - timedelta(days=1))
-    Issue.objects.create(
+
+    def create_event(**fields):
+        return Issue.objects.create(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT, **fields)
+
+    create_event(project=project, state=active, name="Past event", start_date=today - timedelta(days=1))
+    create_event(
         project=project, state=active, name="Finished today", start_date=today, start_time=now - timedelta(hours=1)
     )
-    Issue.objects.create(
+    create_event(
         project=project, state=active, name="Later today", start_date=today, start_time=now + timedelta(hours=1)
     )
-    archived = Issue.objects.create(
+    archived = create_event(
         project=project,
         state=active,
         name="Archived game",
         target_date=today - timedelta(days=2),
         archived_at=today,
     )
-    Issue.objects.create(
+    create_event(
         project=project,
         state=cancelled,
         name="Cancelled game",
@@ -150,19 +154,32 @@ def test_overview_lists_all_scheduled_events_in_chronological_groups(session_cli
         start_time=now + timedelta(days=1, hours=3),
     )
     for offset in (2, 3):
-        Issue.objects.create(
+        create_event(
             project=project, state=active, name=f"Event in {offset} days", start_date=today + timedelta(days=offset)
         )
-    Issue.objects.create(project=project, state=active, name="Draft event", start_date=tomorrow, is_draft=True)
-    Issue.objects.create(project=project, state=active, name="Deleted event", start_date=tomorrow, deleted_at=now)
+    create_event(project=project, state=active, name="Draft event", start_date=tomorrow, is_draft=True)
+    create_event(project=project, state=active, name="Deleted event", start_date=tomorrow, deleted_at=now)
+    Issue.objects.create(
+        project=project,
+        state=active,
+        name="Dated task",
+        work_item_type="task",
+        start_date=tomorrow,
+        start_time=now + timedelta(days=1),
+    )
     Issue.objects.create(project=project, state=active, name="Unscheduled work item")
     Issue.objects.create(
-        project=project, state=active, name="Coaching card", start_date=tomorrow, category="Coaching Card"
+        project=project,
+        state=active,
+        name="Coaching card",
+        start_date=tomorrow,
+        category="Coaching Card",
+        work_item_type="coaching_card",
     )
     other = Project.objects.create(name="Another", identifier="OTHER", workspace=project.workspace)
-    Issue.objects.create(project=other, name="Other program event", start_date=tomorrow)
+    create_event(project=other, name="Other program event", start_date=tomorrow)
     # Older events can store the scheduled date separately from the time of day.
-    Issue.objects.create(
+    create_event(
         project=project, state=active, name="Legacy game", start_date=tomorrow, start_time=now - timedelta(days=2)
     )
     create_url = url.replace("/team-overview/", "/issues/")
@@ -177,6 +194,7 @@ def test_overview_lists_all_scheduled_events_in_chronological_groups(session_cli
             create_url,
             {
                 "name": "Team practice",
+                "work_item_type": "scheduled_event",
                 "category": "Practice",
                 "start_date": tomorrow.isoformat(),
                 "start_time": (now + timedelta(days=1, hours=2)).isoformat(),

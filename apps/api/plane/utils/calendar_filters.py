@@ -1,4 +1,4 @@
-"""Filters for Service Gateway events in the program calendar."""
+"""Filters for scheduled events and dated tasks in the program calendar."""
 
 import json
 from datetime import date
@@ -7,11 +7,11 @@ from uuid import UUID
 
 import requests
 from django.conf import settings
-from django.db.models import F
+from django.db.models import F, Q
 from rest_framework.exceptions import ValidationError
 
 from plane.bgtasks.service_gateway_sync_helpers import _extract_result_rows
-from plane.db.models import IssueAssignee
+from plane.db.models import Issue, IssueAssignee
 from plane.db.models.project import ROLE
 from plane.utils.diagnostic_logging import dependency_call
 from plane.utils.opposition_team import normalize_opposition_team
@@ -28,6 +28,12 @@ GATEWAY_STATUSES = {
     "cancelled": "Cancelled",
     "canceled": "Cancelled",
 }
+
+
+def calendar_activities():
+    return Q(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT) | Q(
+        work_item_type=Issue.WorkItemType.TASK, start_date__isnull=False
+    )
 
 
 def gateway_statuses(event_ids):
@@ -127,12 +133,19 @@ def filter_calendar_events(queryset, raw_filters):
     if start and end and start > end:
         raise ValidationError({"calendar_filters": "The end date must be on or after the start date."})
     if any(
-        key not in {"types", "statuses", "opponents", "coaches"}
+        key not in {"activity_types", "types", "statuses", "opponents", "coaches"}
         or not isinstance(values, list)
         or not all(isinstance(value, str) for value in values)
         for key, values in filters.items()
     ):
-        raise ValidationError({"calendar_filters": "Use lists of event types, statuses, opponents and coaches."})
+        raise ValidationError(
+            {"calendar_filters": "Use lists of activity types, event types, statuses, opponents and coaches."}
+        )
+    activity_types = filters.get("activity_types", [])
+    if set(activity_types) - {Issue.WorkItemType.TASK, Issue.WorkItemType.SCHEDULED_EVENT}:
+        raise ValidationError({"calendar_filters": "Unknown activity type."})
+    if activity_types:
+        queryset = queryset.filter(work_item_type__in=activity_types)
     statuses = filters.get("statuses", [])
     if set(statuses) - set(GATEWAY_STATUSES.values()):
         raise ValidationError({"calendar_filters": "Unknown event status."})
@@ -157,7 +170,8 @@ def filter_calendar_events(queryset, raw_filters):
         queryset = queryset.filter(opposition_team__in=[team for team in teams if opponent_name(team) in opponents])
     if statuses:
         events = list(queryset.order_by().values_list("sg_event_id", "state__group", "completed_at", "pk"))
-        remote = gateway_statuses({event_id for event_id, _, _, _ in events})
+        event_ids = {event_id for event_id, _, _, _ in events if event_id is not None}
+        remote = gateway_statuses(event_ids) if event_ids else {}
         matches = [
             pk
             for event_id, group, completed_at, pk in events

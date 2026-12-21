@@ -80,6 +80,7 @@ export class IssueService extends APIService {
     projectId: string,
     cardId: string,
     data: {
+      add_player_ids?: string[];
       player_ids?: string[];
       position_group?: string;
       roster_group_id?: string;
