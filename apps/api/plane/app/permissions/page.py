@@ -23,6 +23,10 @@ class ProjectPagePermission(BasePermission):
         """
         Check basic project-level permissions before checking object-level permissions.
         """
+        page_id = view.kwargs.get("page_id")
+        # Playbook pages use their own explicit Program and Coach checks.
+        if page_id and Page.objects.filter(pk=page_id, playbook_entry__isnull=False).exists():
+            return False
         if readonly_user_access_allowed(request, view):
             page_id = view.kwargs.get("page_id")
             if page_id:

@@ -61,6 +61,8 @@ export function parseDiagnosticsResponse(value: unknown): DiagnosticsResponse {
       typeof run.status !== "string" ||
       typeof run.kind !== "string" ||
       typeof run.reason_code !== "string" ||
+      (run.collection != null &&
+        !["incomplete", "unverified", "no-measurements", "recorded"].some((state) => state === run.collection)) ||
       !isRecord(run.window) ||
       typeof run.window.from !== "string" ||
       typeof run.window.to !== "string" ||
@@ -99,6 +101,21 @@ export function parseDiagnosticsResponse(value: unknown): DiagnosticsResponse {
 }
 
 export const label = (value: string | null | undefined) => (value ? value.replaceAll(/[-_]/g, " ") : "Not recorded");
+
+export function analysisEvidence(run: DiagnosticsRun) {
+  switch (run.collection) {
+    case "incomplete":
+      return "Incomplete data";
+    case "unverified":
+      return "Coverage unverified";
+    case "no-measurements":
+      return "No monitored activity";
+    case "recorded":
+      return "Measurements recorded";
+    default:
+      return run.kind === "workspace-daily" ? "Coverage unverified" : label(run.statistics?.coverage);
+  }
+}
 
 export function formatBytes(value: number | null | undefined) {
   if (!finiteNumber(value)) return "Not measured";

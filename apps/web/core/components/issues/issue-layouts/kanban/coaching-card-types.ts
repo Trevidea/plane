@@ -1,4 +1,5 @@
 export const COACHING_CARD_TYPES: Readonly<Record<string, { label: string; accent: string; textClass: string }>> = {
+  Play: { label: "Play", accent: "#19856d", textClass: "text-[#126c5b] dark:text-[#63c7aa]" },
   Correction: { label: "Correction", accent: "#2893cc", textClass: "text-[#006b9a] dark:text-[#44b5f0]" },
   "Positive Reinforcement": {
     label: "Reinforcement",

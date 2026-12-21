@@ -100,6 +100,7 @@ class PageViewSet(BaseViewSet):
             super()
             .get_queryset()
             .filter(workspace__slug=self.kwargs.get("slug"))
+            .filter(playbook_entry__isnull=True)
             .filter(membership_filter)
             .filter(parent__isnull=True)
             .filter(Q(owned_by=self.request.user) | Q(access=0))
@@ -146,6 +147,9 @@ class PageViewSet(BaseViewSet):
         )
 
         if serializer.is_valid():
+            parent = serializer.validated_data.get("parent")
+            if parent and hasattr(parent, "playbook_entry"):
+                return Response({"error": "Invalid parent page."}, status=status.HTTP_400_BAD_REQUEST)
             serializer.save()
             # capture the page transaction
             page_transaction.delay(
@@ -167,7 +171,9 @@ class PageViewSet(BaseViewSet):
 
             parent = request.data.get("parent", None)
             if parent:
-                _ = Page.objects.get(pk=parent, workspace__slug=slug, projects__id=project_id)
+                _ = Page.objects.get(
+                    pk=parent, workspace__slug=slug, projects__id=project_id, playbook_entry__isnull=True
+                )
 
             # Only update access if the page owner is the requesting  user
             if page.access != request.data.get("access", page.access) and page.owned_by_id != request.user.id:
@@ -393,7 +399,7 @@ class PageViewSet(BaseViewSet):
                 }
             )
         queryset = (
-            Page.objects.filter(workspace__slug=slug)
+            Page.objects.filter(workspace__slug=slug, playbook_entry__isnull=True)
             .filter(
                 projects__project_projectmember__member=self.request.user,
                 projects__project_projectmember__is_active=True,

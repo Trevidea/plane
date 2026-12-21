@@ -274,6 +274,31 @@ const server = createServer(async (req, res) => {
       value.pipeline.delivery = { state: "attention", pending: 2, blocked: 1, reason: "DELIVERY_BLOCKED" };
     }
     if (scenario === "pipeline-legacy") delete value.pipeline;
+    if (scenario === "workspace-delayed") {
+      value.pipeline = null;
+      Object.assign(value.automation, {
+        workspace_daily_enabled: true,
+        status: "deferred",
+        last_run_reason: "ACTIVITY_UNKNOWN",
+        pending_runs: 1,
+      });
+      value.incidents[0].analysis_id = "a".repeat(32);
+      value.runs = value.runs.slice(0, 2).map((run, index) => ({
+        ...run,
+        kind: "workspace-daily",
+        collection: index ? "no-measurements" : "incomplete",
+        statistics: null,
+        report_available: false,
+        reason_code: "NONE",
+        customer_summary: {
+          ...run.customer_summary,
+          headline: index
+            ? "No monitored activity recorded for this period."
+            : "Incomplete data. Some activity may be missing.",
+          actions: [],
+        },
+      }));
+    }
     if (scenario === "warning") {
       value.current.interval.cpu_busy_ratio = 0.96;
       value.current.interval.network_errors_delta = 2;
@@ -462,6 +487,27 @@ try {
       );
     if (name === "warning") await page.screenshot({ path: path.join(temporary, "warning.png"), fullPage: true });
   }
+  await load("workspace-delayed");
+  await page
+    .getByText("The latest summary is delayed because we could not verify live streams or media jobs.")
+    .waitFor();
+  await page.getByText("Incomplete data. Some activity may be missing.", { exact: true }).waitFor();
+  assert.equal(await page.getByText("Diagnostics pipeline", { exact: true }).count(), 0);
+  assert.equal(
+    await page.getByRole("region", { name: "Historical analysis charts" }).locator("svg.recharts-surface").count(),
+    0
+  );
+  await page.getByRole("tab", { name: "Analysis history" }).click();
+  await page.getByText("No monitored activity", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("columnheader", { name: "Export" }).count(), 0);
+  await page
+    .getByRole("button", { name: /^View analysis/ })
+    .first()
+    .click();
+  await page.getByText("Incomplete data. Some activity may be missing.", { exact: true }).waitFor();
+  assert.equal(await page.getByText("Result: NONE", { exact: true }).count(), 0);
+  await page.getByRole("tab", { name: "Reported issues" }).click();
+  await page.getByRole("button", { name: /^Export JSON/ }).waitFor();
   assert.equal(errors.length, 0, errors.join("\n"));
   assert.ok(calls.length >= 9 && calls.every((call) => call.method === "GET"));
   console.log(

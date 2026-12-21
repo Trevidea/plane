@@ -135,6 +135,7 @@ const cardLanes = (issue: SwimlaneCard, view: Exclude<SwimlaneView, "stage">, no
       return [{ id: "player-unassigned", value: "", label: "Unassigned player" }];
     case "card_type": {
       const value = card?.card_type || "";
+      if (value === "Play") return [{ id: "type-Play", value, label: "Plays" }];
       const known = CARD_TYPE_LANES.find(([key]) => key === value);
       return [{ id: `type-${value || "unspecified"}`, value, label: known?.[1] || value || "Unspecified type" }];
     }

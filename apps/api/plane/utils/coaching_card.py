@@ -1,5 +1,6 @@
 COACHING_CARD_CATEGORY = "Coaching Card"
 COACHING_CARD_KIND = "coaching_card"
+PLAY_CARD_TYPE = "Play"
 
 
 def is_coaching_card_event_data(event_data):

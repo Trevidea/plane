@@ -18,12 +18,13 @@ from plane.db.models import (
     CardStageHistory,
     Issue,
     IssueActivity,
+    PlaybookPublishedCard,
     Project,
     RosterGroup,
     RosterPlayer,
     State,
 )
-from plane.utils.coaching_card import COACHING_CARD_CATEGORY, COACHING_CARD_KIND
+from plane.utils.coaching_card import COACHING_CARD_CATEGORY, COACHING_CARD_KIND, PLAY_CARD_TYPE
 from plane.utils.coaching_card_clips import CLIP_TYPES, mutate_card_clips
 from plane.utils.coaching_card_media import build_uploaded_video_card_source, choose_card_context_value
 from plane.utils.player_card_annotations import player_card_annotations
@@ -747,6 +748,8 @@ class CoachingCardDetailEndpoint(BaseAPIView):
             return Response({"detail": "Coaching card not found."}, status=status.HTTP_404_NOT_FOUND)
 
         data = dict(card.coaching_card_data or {})
+        if data.get("card_type") == PLAY_CARD_TYPE:
+            raise serializers.ValidationError("Published Play cards cannot be edited; assign the play again.")
         metadata = dict(data.get("metadata") or {})
         for field in ("title", "feedback", "card_type", "priority"):
             if field in values:
@@ -875,6 +878,8 @@ class CoachingCardClipsEndpoint(BaseAPIView):
 
     def _mutate(self, request, slug, project_id, card_id, operation, association_id=None):
         card = self._card(slug, project_id, card_id)
+        if (card.coaching_card_data or {}).get("card_type") == PLAY_CARD_TYPE:
+            raise serializers.ValidationError("Published Play clips cannot be edited.")
         values = {}
         if operation != "remove":
             serializer = CoachingEvidenceSerializer(data=request.data, partial=operation == "edit")
@@ -1021,6 +1026,10 @@ class CoachingCardReviewCompleteEndpoint(BaseAPIView):
         restricted_user = has_user_role(request, self)
         recipient_ids = data.get("recipient_ids") or ([str(card.roster_player_id)] if card.roster_player_id else [])
         if player is None or str(player.id) not in recipient_ids:
+            return Response({"detail": "Coaching card not found."}, status=status.HTTP_404_NOT_FOUND)
+        if data.get("card_type") == PLAY_CARD_TYPE and not PlaybookPublishedCard.objects.filter(
+            issue=card, recipient=player, recipient_user=request.user
+        ).exists():
             return Response({"detail": "Coaching card not found."}, status=status.HTTP_404_NOT_FOUND)
 
         if restricted_user:

@@ -150,6 +150,7 @@ class GlobalSearchEndpoint(BaseAPIView):
         pages = (
             Page.objects.filter(
                 q,
+                playbook_entry__isnull=True,
                 projects__project_projectmember__member=self.request.user,
                 projects__project_projectmember__is_active=True,
                 projects__archived_at__isnull=True,
@@ -463,6 +464,7 @@ class SearchEndpoint(BaseAPIView):
                     pages = (
                         Page.objects.filter(
                             q,
+                            playbook_entry__isnull=True,
                             projects__project_projectmember__member=self.request.user,
                             projects__project_projectmember__is_active=True,
                             projects__id=project_id,
@@ -665,6 +667,7 @@ class SearchEndpoint(BaseAPIView):
                     pages = (
                         Page.objects.filter(
                             q,
+                            playbook_entry__isnull=True,
                             projects__project_projectmember__member=self.request.user,
                             projects__project_projectmember__is_active=True,
                             workspace__slug=slug,

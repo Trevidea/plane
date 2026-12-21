@@ -47,6 +47,17 @@ from .card_stage_history import CardStageHistory
 from .module import Module, ModuleIssue, ModuleLink, ModuleMember, ModuleUserProperties
 from .notification import EmailNotificationLog, Notification, UserNotificationPreference
 from .page import Page, PageLabel, PageLog, ProjectPage, PageVersion
+from .playbook import (
+    PlaybookAssignmentDraft,
+    PlaybookDiagram,
+    PlaybookDraft,
+    PlaybookEntry,
+    PlaybookFilmApproval,
+    PlaybookPublication,
+    PlaybookPublishedCard,
+    PlaybookPublishedFilm,
+    PlaybookPublishedImage,
+)
 from .project import (
     Project,
     ProjectBaseModel,

@@ -25,7 +25,7 @@ import { useUser } from "@/hooks/store/user";
 import { DiagnosticsService } from "@/services/diagnostics.service";
 import { HistoryCharts, ResourceCharts } from "./charts";
 import { AnalysisHistory, ReportedIssues, StateBadge } from "./history";
-import { formatDate, label, resourceSnapshot } from "./model";
+import { analysisEvidence, formatDate, label, resourceSnapshot } from "./model";
 import { PipelineStatus } from "./pipeline-status";
 import type { DiagnosticsOverview } from "./types";
 
@@ -42,6 +42,7 @@ function FindingsAndSchedule({ data, now }: { data: DiagnosticsOverview; now: nu
     .sort((a, b) => Date.parse(b.window.to) - Date.parse(a.window.to))[0];
   const snapshot = resourceSnapshot(data, now);
   const activity = snapshot.sample?.activity;
+  const delayed = data.automation.workspace_daily_enabled && data.automation.status === "deferred";
   return (
     <section className="grid min-w-0 grid-cols-1 gap-8 py-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
       <div className="min-w-0">
@@ -53,7 +54,7 @@ function FindingsAndSchedule({ data, now }: { data: DiagnosticsOverview; now: nu
           <>
             <p className="mt-4 text-sm font-medium">{latest.customer_summary!.headline}</p>
             <p className="mt-1 text-xs text-custom-text-300">
-              Evidence: {label(latest.statistics?.coverage)}. Historical analysis, not a current health check.
+              Evidence: {analysisEvidence(latest)}. Historical analysis, not a current health check.
             </p>
             <ul className="mt-4 divide-y divide-custom-border-100">
               {latest.customer_summary!.actions.slice(0, 5).map((action, index) => (
@@ -92,7 +93,7 @@ function FindingsAndSchedule({ data, now }: { data: DiagnosticsOverview; now: nu
         <dl className="mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-x-3 gap-y-4 text-xs">
           <dt className="text-custom-text-300">State</dt>
           <dd>
-            <StateBadge value={data.automation.enabled ? data.automation.status : "disabled"} />
+            <StateBadge value={!data.automation.enabled ? "disabled" : delayed ? "delayed" : data.automation.status} />
           </dd>
           <dt className="text-custom-text-300">Daily schedule</dt>
           <dd className="break-words font-medium">
@@ -125,12 +126,18 @@ function FindingsAndSchedule({ data, now }: { data: DiagnosticsOverview; now: nu
             <span>{data.sharing_enabled ? "Requires explicit approval" : "Disabled - reports stay local"}</span>
           </dd>
         </dl>
-        {data.automation.overdue ? (
+        {delayed || data.automation.overdue ? (
           <p
             role="status"
             className="mt-4 border-l-2 border-amber-500 pl-3 text-xs text-amber-700 [[data-theme^=dark]_&]:text-amber-400"
           >
-            Scheduled analysis is overdue. Activity and resource safety checks remain enforced.
+            {delayed
+              ? data.automation.last_run_reason === "ACTIVITY_UNKNOWN"
+                ? "The latest summary is delayed because we could not verify live streams or media jobs."
+                : data.automation.last_run_reason === "ACTIVE_WORK"
+                  ? "The latest summary is waiting for live streams and media jobs to finish."
+                  : "The latest summary is delayed while the installation is checked."
+              : "Scheduled analysis is overdue."}
           </p>
         ) : null}
       </div>
@@ -222,7 +229,10 @@ function Dashboard({
                 Missing observations: {snapshot.sample.missing.map(label).join(", ")}
               </p>
             ) : null}
-            <PipelineStatus data={data.pipeline} online={online} />
+            {data.pipeline === null ||
+            (data.automation.workspace_daily_enabled && data.pipeline === undefined) ? null : (
+              <PipelineStatus data={data.pipeline} online={online} />
+            )}
             <HistoryCharts runs={data.runs} />
             <FindingsAndSchedule data={data} now={online ? now : Infinity} />
           </Tab.Panel>

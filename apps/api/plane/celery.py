@@ -26,6 +26,10 @@ import plane.utils.diagnostic_tasks  # noqa: E402,F401
 app.config_from_object("django.conf:settings", namespace="CELERY")
 
 app.conf.beat_schedule = {
+    "archive-finished-play-cards-hourly": {
+        "task": "plane.bgtasks.coaching_card_review_task.archive_finished_play_cards",
+        "schedule": crontab(minute=15),
+    },
     "advance-coaching-card-reviews-hourly": {
         "task": "plane.bgtasks.coaching_card_review_task.advance_expired_coaching_card_reviews",
         "schedule": crontab(minute=0),
