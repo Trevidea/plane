@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { ArrowRight, Bell, ChevronRight } from "lucide-react";
 import { cn } from "@plane/utils";
-import { groupPositions, positionName } from "../roster/utils/roster-group-positions";
-import type { Actions } from "./actions";
-import { BehindRow, RequestRow } from "./actions";
-import type { ActivityType, Overview, OverviewData, Period, Player } from "./model";
-import { isLinked, percentage, periods, plural, rate } from "./model";
-import { ActivityFeed, Bar, CardList, Drawer, Empty, hoverRow, meta, mini, PlayerName, PlayerRow, row } from "./ui";
+import { groupPositions, positionName } from "@/plane-web/features/roster/utils/roster-group-positions";
+import type { OverviewActions } from "../hooks/use-overview-actions";
+import type { ActivityType, Overview, OverviewData, Period, Player } from "../model";
+import { isLinked, percentage, periods, plural, rate } from "../model";
+import { ActivityFeed } from "./activity-feed";
+import { CardList } from "./overview-card-list";
+import { Bar, Drawer, Empty, hoverRow, meta, mini, row } from "./overview-ui";
+import { BehindRow, PlayerName, PlayerRow, RequestRow } from "./player-rows";
 
-export type Detail =
+export type OverviewDetail =
   | { kind: "roster" | "assigned" | "film" | "behind" | "activity" }
   | { kind: "stage" | "coach" | "position"; id: string }
   | { kind: "requests"; position?: string }
@@ -19,8 +21,8 @@ type Props = {
   data: OverviewData;
   base: string;
   period: Period;
-  actions: Actions;
-  detail: Detail;
+  actions: OverviewActions;
+  detail: OverviewDetail;
   close: () => void;
   openPosition: (key: string) => void;
   openPlayer: (player: Player) => void;
@@ -29,7 +31,7 @@ type Props = {
 };
 
 const section = "mb-1 mt-5 text-[13px] font-medium first:mt-0";
-export function Details({
+export function OverviewDetails({
   overview: o,
   data,
   base,
