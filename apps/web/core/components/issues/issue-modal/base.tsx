@@ -44,6 +44,7 @@ export const CreateUpdateIssueModalBase: React.FC<IssuesModalProps> = observer((
     fetchIssueDetails = true,
     moveToIssue = false,
     modalTitle,
+    requireScheduledStart,
     primaryButtonText,
     isProjectSelectionDisabled = false,
   } = props;
@@ -451,6 +452,7 @@ export const CreateUpdateIssueModalBase: React.FC<IssuesModalProps> = observer((
     isDraft: isDraft,
     moveToIssue: moveToIssue,
     modalTitle: modalTitle,
+    requireScheduledStart,
     primaryButtonText: primaryButtonText,
     isDuplicateModalOpen: isDuplicateModalOpen,
     handleDuplicateIssueModal: handleDuplicateIssueModal,

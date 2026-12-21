@@ -91,8 +91,8 @@ class IssueManager(SoftDeletionManager):
         # A coaching card's parent identifies its source event, not a task hierarchy.
         return self.filter(parent__isnull=False, **filters).exclude(category=COACHING_CARD_CATEGORY)
 
-    def including_archived_projects(self):
-        return (
+    def including_archived_projects(self, *, include_archived_issues=False):
+        queryset = (
             super()
             .get_queryset()
             .filter(
@@ -103,9 +103,9 @@ class IssueManager(SoftDeletionManager):
             )
             .filter(deleted_at__isnull=True)
             .filter(state__is_triage=False)
-            .exclude(archived_at__isnull=False)
             .exclude(is_draft=True)
         )
+        return queryset if include_archived_issues else queryset.filter(archived_at__isnull=True)
 
 
 class Issue(ProjectBaseModel):
