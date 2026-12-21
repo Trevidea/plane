@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pytest
 from django.utils import timezone
 
-from plane.db.models import Issue, Project, ProjectMember, State
+from plane.db.models import Issue, IssueAssignee, Project, ProjectMember, RosterPlayer, State, User
 
 
 @pytest.mark.contract
@@ -70,3 +70,77 @@ def test_team_activity_task_stays_local_with_date_and_time(session_client, works
 
     invalid = session_client.post(url, {"name": "Card", "work_item_type": "coaching_card"}, format="json")
     assert invalid.status_code == 400
+
+
+@pytest.mark.contract
+@pytest.mark.django_db
+def test_task_properties_are_scoped_to_program(session_client, workspace, create_user):
+    project = Project.objects.create(name="Home", identifier="HOME", workspace=workspace)
+    other = Project.objects.create(name="Away", identifier="AWAY", workspace=workspace)
+    ProjectMember.objects.create(project=project, member=create_user, role=20)
+    coach = User.objects.create(username="staff", email="staff@example.com")
+    ProjectMember.objects.create(project=project, member=coach, role=15)
+    guest = User.objects.create(username="guest", email="guest@example.com")
+    ProjectMember.objects.create(project=project, member=guest, role=5)
+    outsider = User.objects.create(username="away", email="away@example.com")
+    ProjectMember.objects.create(project=other, member=outsider, role=20)
+    state = State.objects.create(name="Todo", color="#000000", group="unstarted", default=True, project=project)
+    player = RosterPlayer.objects.create(project=project, player_name="Chris")
+    other_player = RosterPlayer.objects.create(project=other, player_name="Alex")
+    inactive = RosterPlayer.objects.create(project=project, player_name="Former", status="inactive")
+    start = timezone.localdate() + timedelta(days=3)
+    task = Issue.objects.create(project=project, name="Prepare kit", start_date=start, state=state)
+    url = f"/api/workspaces/{workspace.slug}/projects/{project.id}/issues/{task.pk}/"
+    values = {
+        "roster_player_id": str(player.pk),
+        "assignee_ids": [str(coach.pk), str(create_user.pk)],
+        "target_date": (start + timedelta(days=1)).isoformat(),
+        "priority": "high",
+    }
+    saved = session_client.patch(url, values, format="json")
+    assert saved.status_code == 204, saved.data
+    for invalid in [
+        {"roster_player_id": str(other_player.pk)},
+        {"roster_player_id": str(inactive.pk)},
+        {"assignee_ids": [str(outsider.pk)]},
+        {"assignee_ids": [str(coach.pk), str(guest.pk)]},
+        {"target_date": (start - timedelta(days=1)).isoformat()},
+        {"start_date": (start + timedelta(days=2)).isoformat()},
+    ]:
+        assert session_client.patch(url, invalid, format="json").status_code == 400
+    with patch("plane.app.views.issue.base.recent_visited_task.delay"):
+        details = session_client.get(url).json()
+    assert sorted(details.pop("assignee_ids")) == sorted(values.pop("assignee_ids"))
+    assert {key: details[key] for key in values} == values
+    injured = RosterPlayer.objects.create(project=project, player_name="Pat", status="injured")
+    same_day = {"roster_player_id": str(injured.pk), "target_date": start.isoformat()}
+    assert session_client.patch(url, same_day, format="json").status_code == 204
+    task.refresh_from_db()
+    assert task.roster_player_id == injured.pk and task.target_date == start
+    cleared = session_client.patch(
+        url, {"roster_player_id": None, "target_date": None, "assignee_ids": [], "priority": "none"}, format="json"
+    )
+    assert cleared.status_code == 204
+    task.refresh_from_db()
+    assert task.target_date is None and task.roster_player_id is None and task.priority == "none"
+    assert not IssueAssignee.objects.filter(issue=task).exists()
+
+
+@pytest.mark.contract
+@pytest.mark.django_db
+def test_task_creation_respects_assignment_picker(session_client, workspace, create_user):
+    project = Project.objects.create(name="Home", identifier="HOME", workspace=workspace, default_assignee=create_user)
+    ProjectMember.objects.create(project=project, member=create_user, role=20)
+    State.objects.create(name="Todo", color="#000000", group="unstarted", default=True, project=project)
+    player = RosterPlayer.objects.create(project=project, player_name="Chris")
+    url = f"/api/workspaces/{workspace.slug}/projects/{project.id}/issues/"
+    for coaches, roster in [([], None), ([], player.id), ([create_user.id], player.id), ([create_user.id], None)]:
+        response = session_client.post(
+            url,
+            {"name": "Prepare kit", "work_item_type": "task", "assignee_ids": coaches, "roster_player_id": roster},
+            format="json",
+        )
+        assert response.status_code == 201, response.data
+        task = Issue.objects.get(pk=response.data["id"])
+        assert task.roster_player_id == roster
+        assert list(IssueAssignee.objects.filter(issue=task).values_list("assignee_id", flat=True)) == coaches

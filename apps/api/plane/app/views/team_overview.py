@@ -98,8 +98,7 @@ def overview_cards(issues):
 def scheduled_events(project):
     events = (
         Issue.issue_objects.including_archived_projects(include_archived_issues=True)
-        .filter(project=project, workspace=project.workspace)
-        .exclude(category=COACHING_CARD_CATEGORY)
+        .filter(project=project, workspace=project.workspace, work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
         .exclude(type__is_epic=True)
         .annotate(event_date=Coalesce("start_date", "target_date"), local_start=TruncTime("start_time"))
         .filter(event_date__isnull=False)

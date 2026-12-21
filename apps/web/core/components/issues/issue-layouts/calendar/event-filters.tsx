@@ -11,19 +11,22 @@ import { IssueService } from "@/services/issue/issue.service";
 import { FiltersDropdown } from "../filters/header/helpers/dropdown";
 import { FilterHeader } from "../filters/header/helpers/filter-header";
 import { FilterOption } from "../filters/header/helpers/filter-option";
+import { ACTIVITY_TYPES } from "./activity-types";
 
 const issueService = new IssueService();
 const sections = [
+  { key: "activity_types", label: "Activity Type", allLabel: "All activities" },
   { key: "types", label: "Event Type", allLabel: "All event types" },
   { key: "statuses", label: "Status", allLabel: "All statuses" },
   { key: "coaches", label: "Coach Assigned", allLabel: "All coaches" },
   { key: "opponents", label: "Opponent", allLabel: "All opponents" },
 ] as const;
+const activityLabels = new Map(Object.entries(ACTIVITY_TYPES).map(([id, item]) => [id, item.plural]));
 const statuses = ["Scheduled", "Live", "Completed", "Cancelled"];
 
 type OptionKey = (typeof sections)[number]["key"];
 type TEventFilters = Record<OptionKey, string[]> & { date_from?: string; date_to?: string };
-const EMPTY_EVENT_FILTERS: TEventFilters = { types: [], statuses: [], coaches: [], opponents: [] };
+const EMPTY_EVENT_FILTERS: TEventFilters = { activity_types: [], types: [], statuses: [], coaches: [], opponents: [] };
 
 function filterCount(filters: TEventFilters) {
   const rangeCount = filters.date_from || filters.date_to ? 1 : 0;
@@ -41,6 +44,10 @@ export function EventFiltersProvider({ children }: { children: ReactNode }) {
   const [value, onChange] = useState<TEventFilters>(EMPTY_EVENT_FILTERS);
   const filters = useMemo(() => ({ value, onChange }), [value]);
   return <EventFiltersContext.Provider value={filters}>{children}</EventFiltersContext.Provider>;
+}
+
+export function useIsTeamActivity() {
+  return useContext(EventFiltersContext) !== null;
 }
 
 export function useCalendarEventFilters() {
@@ -122,10 +129,20 @@ function EventFilterPanel({ value, onChange }: Props) {
     { revalidateOnFocus: false }
   );
   const coaches = new Map(data?.coaches?.map(({ id, name }) => [id, name]));
-  const options = { types: data?.types ?? [], statuses, coaches: coaches.keys(), opponents: data?.opponents ?? [] };
+  const options = {
+    activity_types: activityLabels.keys(),
+    types: data?.types ?? [],
+    statuses,
+    coaches: coaches.keys(),
+    opponents: data?.opponents ?? [],
+  };
   const query = search.trim().toLowerCase();
 
   const toggle = (key: OptionKey, option: string) => {
+    if (key === "activity_types") {
+      onChange({ ...value, activity_types: [option] });
+      return;
+    }
     const selected = value[key];
     onChange({
       ...value,
@@ -162,8 +179,9 @@ function EventFilterPanel({ value, onChange }: Props) {
         )}
         {sections.map(({ key, label, allLabel }) => {
           const selected = value[key];
+          const labels = key === "activity_types" ? activityLabels : key === "coaches" ? coaches : undefined;
           const items = Array.from(new Set([...options[key], ...selected]))
-            .map((id) => ({ id, name: key === "coaches" ? (coaches.get(id) ?? "Unavailable coach") : id }))
+            .map((id) => ({ id, name: labels?.get(id) ?? (key === "coaches" ? "Unavailable coach" : id) }))
             .filter(({ name }) => name.toLowerCase().includes(query));
           return (
             <FilterSection key={key} label={label}>

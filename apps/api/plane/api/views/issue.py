@@ -36,6 +36,7 @@ from drf_spectacular.utils import (
 )
 
 # Module imports
+from plane.utils.calendar_filters import calendar_activities, filter_calendar_events
 from plane.api.serializers import (
     IssueAttachmentSerializer,
     IssueActivitySerializer,
@@ -469,8 +470,11 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         # Include scheduled events even before gateway sync completes.
         layout = request.GET.get("layout")
         if layout == "calendar":
-            issue_queryset = issue_queryset.filter(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
-            total_issue_queryset = total_issue_queryset.filter(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
+            issue_queryset = issue_queryset.filter(calendar_activities())
+            total_issue_queryset = total_issue_queryset.filter(calendar_activities())
+            if filters := request.GET.get("calendar_filters"):
+                issue_queryset = filter_calendar_events(issue_queryset, filters)
+                total_issue_queryset = total_issue_queryset.filter(pk__in=issue_queryset.order_by().values("pk"))
         elif layout:
             issue_queryset = issue_queryset.exclude(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
             total_issue_queryset = total_issue_queryset.exclude(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)

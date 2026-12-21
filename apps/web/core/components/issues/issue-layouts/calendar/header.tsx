@@ -16,7 +16,9 @@ import type { ICycleIssuesFilter } from "@/store/issue/cycle";
 import type { IModuleIssuesFilter } from "@/store/issue/module";
 import type { IProjectIssuesFilter } from "@/store/issue/project";
 import type { IProjectViewIssuesFilter } from "@/store/issue/project-views";
+import { ACTIVITY_TYPES } from "./activity-types";
 import { CalendarMonthsDropdown } from "./dropdowns";
+import { useIsTeamActivity } from "./event-filters";
 
 interface ICalendarHeader {
   issuesFilterStore:
@@ -37,6 +39,7 @@ export const CalendarHeader: React.FC<ICalendarHeader> = observer((props) => {
   const { issuesFilterStore, updateFilters, setSelectedDate } = props;
 
   const { t } = useTranslation();
+  const isTeamActivity = useIsTeamActivity();
   const { projectId } = useParams();
   const issueCalendarView = useCalendarView();
 
@@ -123,6 +126,16 @@ export const CalendarHeader: React.FC<ICalendarHeader> = observer((props) => {
         </Button>
         <CalendarMonthsDropdown issuesFilterStore={issuesFilterStore} />
       </div>
+      {isTeamActivity && (
+        <div className="order-last flex w-full items-center gap-4 text-xs text-custom-text-200 md:order-none md:ml-4 md:w-auto">
+          {Object.values(ACTIVITY_TYPES).map(({ label, icon: Icon, color }) => (
+            <span key={label} className="inline-flex items-center gap-1.5">
+              <Icon className={cn("size-3.5", color)} aria-hidden="true" />
+              {label}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="ml-auto flex shrink-0 items-center gap-2">
         <Button
           unstyled

@@ -37,9 +37,11 @@ from plane.db.models import (
     IssueVersion,
     IssueDescriptionVersion,
     ProjectMember,
+    RosterPlayer,
     Project,
     EstimatePoint,
 )
+from plane.db.models.roster import RosterPlayerStatus
 from plane.utils.content_validator import (
     validate_html_content,
     validate_binary_data,
@@ -109,6 +111,7 @@ class IssueCreateSerializer(BaseSerializer):
         write_only=True,
         required=False,
     )
+    roster_player_id = serializers.UUIDField(required=False, allow_null=True)
     work_item_type = WorkItemTypeField()
     opposition_team = serializers.JSONField(required=False, allow_null=True)
     project_id = serializers.UUIDField(source="project.id", read_only=True)
@@ -151,6 +154,19 @@ class IssueCreateSerializer(BaseSerializer):
             attrs["sport"] = project_sport
 
         kind = validate_work_item_type(attrs, self.instance)
+        if "roster_player_id" in attrs:
+            if kind != Issue.WorkItemType.TASK:
+                attrs.pop("roster_player_id")
+            elif (
+                attrs["roster_player_id"]
+                and not RosterPlayer.objects.filter(
+                    pk=attrs["roster_player_id"],
+                    project_id=self.context["project_id"],
+                    status__in=[RosterPlayerStatus.ACTIVE, RosterPlayerStatus.INJURED],
+                ).exists()
+            ):
+                raise serializers.ValidationError({"roster_player_id": "Select a current player from this program."})
+
         if kind == Issue.WorkItemType.SCHEDULED_EVENT:
             if season_error := get_issue_season_date_error(attrs, self.instance, project_season):
                 raise serializers.ValidationError(season_error)
@@ -164,11 +180,16 @@ class IssueCreateSerializer(BaseSerializer):
                 {"start_time": "Event date and time cannot be earlier than the current time."}
             )
 
-        if (
-            attrs.get("start_date", None) is not None
-            and attrs.get("target_date", None) is not None
-            and attrs.get("start_date", None) > attrs.get("target_date", None)
-        ):
+        if kind == Issue.WorkItemType.TASK:
+            target_date = attrs.get("target_date", getattr(self.instance, "target_date", None))
+            if (
+                ("start_date" in attrs or "target_date" in attrs)
+                and start_date
+                and target_date
+                and start_date > target_date
+            ):
+                raise serializers.ValidationError({"target_date": "Due date cannot be before the start date."})
+        elif attrs.get("start_date") and attrs.get("target_date") and attrs["start_date"] > attrs["target_date"]:
             raise serializers.ValidationError("Start date cannot exceed target date")
 
         # Validate description content for security
@@ -193,12 +214,15 @@ class IssueCreateSerializer(BaseSerializer):
 
         # Validate assignees are from project
         if attrs.get("assignee_ids", []):
-            attrs["assignee_ids"] = ProjectMember.objects.filter(
+            eligible_ids = ProjectMember.objects.filter(
                 project_id=self.context["project_id"],
                 role__gte=15,
                 is_active=True,
                 member_id__in=attrs["assignee_ids"],
             ).values_list("member_id", flat=True)
+            if kind == Issue.WorkItemType.TASK and {user.pk for user in attrs["assignee_ids"]} != set(eligible_ids):
+                raise serializers.ValidationError({"assignee_ids": "Select active admins or members of this program."})
+            attrs["assignee_ids"] = eligible_ids
 
         # Validate labels are from project
         if attrs.get("label_ids"):
@@ -274,8 +298,8 @@ class IssueCreateSerializer(BaseSerializer):
                 )
             except IntegrityError:
                 pass
-        else:
-            # Then assign it to default assignee, if it is a valid assignee
+        elif self.initial_data.get("work_item_type") != Issue.WorkItemType.TASK:
+            # Explicit tasks start unassigned unless a coach was selected.
             if (
                 default_assignee_id is not None
                 and ProjectMember.objects.filter(

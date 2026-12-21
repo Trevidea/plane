@@ -62,7 +62,7 @@ from plane.db.models import (
     ProjectMember,
     UserRecentVisit,
 )
-from plane.utils.calendar_filters import calendar_filter_options, filter_calendar_events
+from plane.utils.calendar_filters import calendar_activities, calendar_filter_options, filter_calendar_events
 from plane.utils.filters import ComplexFilterBackend, IssueFilterSet
 from plane.utils.coaching_card import COACHING_CARD_CATEGORY
 from plane.utils.issue_datetime import get_issue_season_date_error
@@ -311,7 +311,7 @@ class IssueViewSet(BaseViewSet):
         # with work items that the client will subsequently discard.
         layout = request.GET.get("layout")
         if layout == "calendar":
-            issue_queryset = issue_queryset.filter(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
+            issue_queryset = issue_queryset.filter(calendar_activities())
             if request.GET.get("calendar_filter_options") == "1":
                 return Response(calendar_filter_options(issue_queryset))
             if request.GET.get("calendar_filters"):
