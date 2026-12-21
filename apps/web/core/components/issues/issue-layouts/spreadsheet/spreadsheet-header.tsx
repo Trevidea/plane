@@ -2,14 +2,17 @@ import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
 // constants
 import { SPREADSHEET_SELECT_GROUP } from "@plane/constants";
+import { EIssuesStoreType } from "@plane/types";
 // ui
 import type { IIssueDisplayFilterOptions, IIssueDisplayProperties } from "@plane/types";
 // components
 import { Row } from "@plane/ui";
 import { cn } from "@plane/utils";
 import { MultipleSelectGroupAction } from "@/components/core/multiple-select";
+import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 // hooks
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
+import { CoachingCardHeaders } from "./coaching-card-columns";
 import { SpreadsheetHeaderColumn } from "./spreadsheet-header-column";
 
 interface Props {
@@ -35,6 +38,7 @@ export const SpreadsheetHeader = observer((props: Props) => {
     isEpic = false,
   } = props;
   // router
+  const cardSheet = useIssueStoreType() === EIssuesStoreType.PROJECT;
   const { projectId } = useParams();
   // derived values
   const isGroupSelectionEmpty = selectionHelpers.isGroupSelected(SPREADSHEET_SELECT_GROUP) === "empty";
@@ -63,10 +67,13 @@ export const SpreadsheetHeader = observer((props: Props) => {
                 />
               </div>
             )}
-            <span className="flex h-full w-full flex-grow items-center py-2.5">{`${isEpic ? "Epics" : "Work items"}`}</span>
+            <span className="flex h-full w-full flex-grow items-center py-2.5">
+              {cardSheet ? "Coaching cards" : isEpic ? "Epics" : "Work items"}
+            </span>
           </Row>
         </th>
 
+        {cardSheet && <CoachingCardHeaders />}
         {spreadsheetColumnsList.map((property) => (
           <SpreadsheetHeaderColumn
             key={property}

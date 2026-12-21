@@ -20,12 +20,13 @@ import {
 import { useTranslation } from "@plane/i18n";
 import { Button } from "@plane/propel/button";
 import { Tooltip } from "@plane/propel/tooltip";
-import { EIssuesStoreType } from "@plane/types";
+import { EIssueLayoutTypes, EIssuesStoreType } from "@plane/types";
 import { Breadcrumbs, Header } from "@plane/ui";
 // components
 import { CountChip } from "@/components/common/count-chip";
 import { HeaderFilters } from "@/components/issues/filters";
 import { EventFilters } from "@/components/issues/issue-layouts/calendar/event-filters";
+import { LayoutSelection } from "@/components/issues/issue-layouts/filters/header/layout-selection";
 import { CreateUpdateIssueModal } from "@/components/issues/issue-modal/modal";
 // helpers
 // hooks
@@ -45,6 +46,7 @@ export const IssuesHeader = observer(({ teamActivity = false }: { teamActivity?:
   // store hooks
   const {
     issues: { getGroupIssueCount },
+    issuesFilter,
   } = useIssues(EIssuesStoreType.PROJECT);
   // i18n
   const { t } = useTranslation();
@@ -114,7 +116,14 @@ export const IssuesHeader = observer(({ teamActivity = false }: { teamActivity?:
       </Header.LeftItem>
       <Header.RightItem className={teamActivity ? "shrink-0 items-center" : undefined}>
         {teamActivity ? (
-          <EventFilters />
+          <>
+            <LayoutSelection
+              layouts={[EIssueLayoutTypes.CALENDAR, EIssueLayoutTypes.GANTT]}
+              selectedLayout={issuesFilter.isActivityTimeline ? EIssueLayoutTypes.GANTT : EIssueLayoutTypes.CALENDAR}
+              onChange={(layout) => issuesFilter.setTeamActivityProject(projectId, layout === EIssueLayoutTypes.GANTT)}
+            />
+            <EventFilters />
+          </>
         ) : (
           <div className="hidden gap-3 md:flex">
             <HeaderFilters

@@ -1081,6 +1081,101 @@ class TestCoachingCardLifecycle:
         assert not CardStageHistory.objects.filter(issue=card).exists()
 
     @pytest.mark.django_db
+    def test_multiple_roster_recipients_see_card_in_mobile_feed(self, session_client, workspace, create_user):
+        project = Project.objects.create(name="Football", identifier="FOOT", workspace=workspace, sport="Football")
+        ProjectMember.objects.create(project=project, member=create_user, role=20)
+        stages = [
+            State.objects.create(name=name, color="#333", group="started", sequence=index * 1000, project=project)
+            for index, name in enumerate(["Identified", "Assigned", "Player Reviewed"])
+        ]
+        players = [_linked_player(project, name, "Guard") for name in ("Sam", "Chris", "Jordan")]
+        for player in players:
+            WorkspaceMember.objects.create(workspace=workspace, member=player.user, role=5, is_active=True)
+        card = Issue.objects.create(
+            name="Review film",
+            project=project,
+            state=stages[0],
+            category="Coaching Card",
+            work_item_type="coaching_card",
+            coaching_card_data={"kind": "coaching_card", "recipient_ids": []},
+        )
+        root = f"/api/workspaces/{workspace.slug}/projects/{project.id}/coaching-cards"
+        for selected in (players[:2], players[1:2]):
+            response = session_client.patch(
+                f"{root}/{card.id}/", {"player_ids": [str(player.id) for player in selected]}, format="json"
+            )
+            assert response.status_code == 200, response.data
+            for player in players:
+                client = APIClient()
+                client.force_authenticate(user=player.user)
+                mine = client.get(f"{root}/mine/")
+                assert mine.status_code == 200, mine.data
+                expected = [str(card.id)] if player in selected else []
+                assert [entry["id"] for entry in mine.json()["results"]] == expected
+
+    @pytest.mark.django_db
+    def test_share_only_in_to_review_preserves_progress(self, session_client, workspace, create_user):
+        project = Project.objects.create(name="Football", identifier="FOOT", workspace=workspace, sport="Football")
+        ProjectMember.objects.create(project=project, member=create_user, role=20)
+        stages = [
+            State.objects.create(project=project, **fields) for fields in default_project_state_definitions(project)
+        ]
+        stage = stages[1]
+        assert stage.name == "To Review"
+        players = [_linked_player(project, name, "Guard") for name in ("Sam", "Chris", "Jordan")]
+        for player in players:
+            WorkspaceMember.objects.create(workspace=workspace, member=player.user, role=5, is_active=True)
+        first = str(players[0].id)
+        review = {"viewed_by": {first: timezone.now().isoformat()}}
+        card = Issue.objects.create(
+            name="Review film",
+            project=project,
+            state=stage,
+            category="Coaching Card",
+            work_item_type="coaching_card",
+            roster_player=players[0],
+            coaching_card_data={"kind": "coaching_card", "review": review, "player": {"id": first, "name": "Sam"}},
+        )
+        root = f"/api/workspaces/{workspace.slug}/projects/{project.id}/coaching-cards"
+        url = f"{root}/{card.id}/"
+        for locked_stage in stages:
+            if locked_stage == stage:
+                continue
+            Issue.objects.filter(pk=card.pk).update(state=locked_stage)
+            response = session_client.patch(url, {"add_player_ids": [str(players[1].id)]}, format="json")
+            assert response.status_code == 400, (locked_stage.name, response.data)
+            card.refresh_from_db()
+            assert card.roster_player_id == players[0].id
+            assert not card.coaching_card_data.get("recipient_ids")
+        Issue.objects.filter(pk=card.pk).update(state=stage)
+        unlinked = RosterPlayer.objects.create(project=project, player_name="Pat")
+        other = Project.objects.create(name="Other", identifier="OTHER", workspace=workspace)
+        foreign = _linked_player(other, "Taylor", "Guard")
+        missing_membership = _linked_player(project, "Alex", "Guard")
+        for player in (unlinked, foreign, missing_membership):
+            assert (
+                session_client.patch(
+                    url, {"add_player_ids": [str(players[1].id), str(player.id)]}, format="json"
+                ).status_code
+                == 400
+            )
+        card.refresh_from_db()
+        assert card.roster_player_id == players[0].id
+        ids = [str(player.id) for player in players]
+        for _ in range(2):
+            response = session_client.patch(url, {"add_player_ids": ids[1:]}, format="json")
+            assert response.status_code == 200, response.data
+        card.refresh_from_db()
+        assert card.state_id == stage.id and card.roster_player_id is None
+        assert card.coaching_card_data["review"] == review
+        assert card.coaching_card_data["recipient_ids"] == ids
+        assert [entry["id"] for entry in card.coaching_card_data["recipients"]] == ids
+        for player in players:
+            client = APIClient()
+            client.force_authenticate(user=player.user)
+            assert [entry["id"] for entry in client.get(f"{root}/mine/").json()["results"]] == [str(card.id)]
+
+    @pytest.mark.django_db
     def test_linked_player_review_advances_shared_card(self, session_client, workspace, create_user):
         project = Project.objects.create(name="Football", identifier="FOOT", workspace=workspace, sport="Football")
         ProjectMember.objects.create(project=project, member=create_user, role=20, is_active=True)

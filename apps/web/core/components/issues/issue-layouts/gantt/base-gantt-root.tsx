@@ -22,6 +22,7 @@ import { useTimeLineChart } from "@/hooks/use-timeline-chart";
 // plane web hooks
 import { useBulkOperationStatus } from "@/plane-web/hooks/use-bulk-operation-status";
 
+import { useCalendarEventFilters, useIsTeamActivity } from "../calendar/event-filters";
 import { IssueLayoutHOC } from "../issue-layout-HOC";
 import { GanttQuickAddIssueButton, QuickAddIssueRoot } from "../quick-add";
 import { IssueGanttBlock } from "./blocks";
@@ -52,6 +53,8 @@ export const BaseGanttRoot: React.FC<IBaseGanttRoot> = observer((props: IBaseGan
   // store hooks
   const { allowPermissions } = useUserPermissions();
 
+  const isTeamActivity = useIsTeamActivity();
+  const calendarFilters = useCalendarEventFilters();
   const appliedDisplayFilters = issuesFilter.issueFilters?.displayFilters;
   // plane web hooks
   const isBulkOperationsEnabled = useBulkOperationStatus();
@@ -60,8 +63,8 @@ export const BaseGanttRoot: React.FC<IBaseGanttRoot> = observer((props: IBaseGan
   targetDate.setDate(targetDate.getDate() + 1);
 
   useEffect(() => {
-    fetchIssues("init-loader", { canGroup: false, perPageCount: 100 }, viewId);
-  }, [fetchIssues, storeType, viewId]);
+    fetchIssues("init-loader", { canGroup: false, perPageCount: 100, calendarFilters }, viewId);
+  }, [fetchIssues, storeType, viewId, calendarFilters]);
 
   useEffect(() => {
     initGantt();
@@ -105,7 +108,7 @@ export const BaseGanttRoot: React.FC<IBaseGanttRoot> = observer((props: IBaseGan
   );
 
   const quickAdd =
-    enableIssueCreation && isAllowed && !isCompletedCycle ? (
+    !isTeamActivity && enableIssueCreation && isAllowed && !isCompletedCycle ? (
       <QuickAddIssueRoot
         layout={EIssueLayoutTypes.GANTT}
         QuickAddButton={GanttQuickAddIssueButton}
@@ -125,7 +128,9 @@ export const BaseGanttRoot: React.FC<IBaseGanttRoot> = observer((props: IBaseGan
         <div className="h-full w-full">
           <GanttChartRoot
             border={false}
-            title={isEpic ? t("epic.label", { count: 2 }) : t("issue.label", { count: 2 })}
+            title={
+              isTeamActivity ? "Team Activity" : isEpic ? t("epic.label", { count: 2 }) : t("issue.label", { count: 2 })
+            }
             loaderTitle={isEpic ? t("epic.label", { count: 2 }) : t("issue.label", { count: 2 })}
             blockIds={issuesIds}
             blockUpdateHandler={updateIssueBlockStructure}
@@ -142,7 +147,7 @@ export const BaseGanttRoot: React.FC<IBaseGanttRoot> = observer((props: IBaseGan
             canLoadMoreBlocks={nextPageResults}
             updateBlockDates={updateBlockDates}
             showAllBlocks
-            enableDependency
+            enableDependency={!isTeamActivity}
             isEpic={isEpic}
           />
         </div>

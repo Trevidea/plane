@@ -320,7 +320,10 @@ class IssueViewSet(BaseViewSet):
             issue_queryset = issue_queryset.exclude(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
 
         if request.GET.get("coaching_cards", "").lower() in {"1", "true"}:
-            issue_queryset = issue_queryset.filter(category=COACHING_CARD_CATEGORY)
+            if layout in {"list", "spreadsheet"}:
+                issue_queryset = issue_queryset.filter(work_item_type=Issue.WorkItemType.COACHING_CARD)
+            else:
+                issue_queryset = issue_queryset.filter(category=COACHING_CARD_CATEGORY)
             for query_key, field_name in (
                 ("sport", "sport"),
                 ("program", "program"),

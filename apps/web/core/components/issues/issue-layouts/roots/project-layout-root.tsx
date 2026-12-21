@@ -106,7 +106,9 @@ export const ProjectLayoutRoot = observer(({ teamActivity = false }: { teamActiv
                   <Spinner className="w-4 h-4" />
                 </div>
               )}
-              <ProjectIssueLayout activeLayout={activeLayout} />
+              <ProjectIssueLayout
+                activeLayout={teamActivity && issuesFilter.isActivityTimeline ? EIssueLayoutTypes.GANTT : activeLayout}
+              />
             </div>
             {/* peek overview */}
             <IssuePeekOverview />

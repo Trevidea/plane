@@ -80,6 +80,12 @@ class TestIssueLayoutFiltering:
                 },
             )
             list_response = session_client.get(url, {"layout": "list", "cursor": "100:0:0"})
+            coaching_list_response = session_client.get(
+                url, {"layout": "list", "coaching_cards": "true", "group_by": "state_id", "cursor": "100:0:0"}
+            )
+            spreadsheet_response = session_client.get(
+                url, {"layout": "spreadsheet", "coaching_cards": "true", "cursor": "100:0:0"}
+            )
             coaching_board_response = session_client.get(
                 url,
                 {
@@ -132,6 +138,21 @@ class TestIssueLayoutFiltering:
             assert activities("scheduled_event").data["total_count"] == 2
             assert activities("coaching_card").status_code == 400
             gateway.assert_not_called()
+
+        assert coaching_list_response.status_code == status.HTTP_200_OK
+        assert coaching_list_response.data["total_count"] == 1
+        assert [
+            (str(item["id"]), item["work_item_type"])
+            for group in coaching_list_response.data["results"].values()
+            for item in group["results"]
+        ] == [(str(coaching_card.id), "coaching_card")]
+
+        assert spreadsheet_response.status_code == status.HTTP_200_OK
+        assert spreadsheet_response.data["total_count"] == 1
+        assert [
+            (str(row["id"]), row["work_item_type"], row["coaching_card_data"])
+            for row in spreadsheet_response.data["results"]
+        ] == [(str(coaching_card.id), "coaching_card", {"kind": "coaching_card"})]
 
         assert coaching_board_response.status_code == status.HTTP_200_OK
         coaching_card_results = [
