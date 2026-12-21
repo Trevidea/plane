@@ -105,7 +105,13 @@ def scheduled_events(project):
         .filter(event_date__isnull=False)
         .order_by("event_date", F("local_start").asc(nulls_first=True), "id")
         .values(
-            "id", "name", "category", "event_date", "start_time", "local_start", "archived_at",
+            "id",
+            "name",
+            "category",
+            "event_date",
+            "start_time",
+            "local_start",
+            "archived_at",
             state_group=F("state__group"),
         )
     )

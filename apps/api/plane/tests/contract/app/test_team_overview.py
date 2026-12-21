@@ -123,9 +123,7 @@ def test_initial_stage_is_not_yet_assigned(session_client, program):
 
 def test_overview_lists_all_scheduled_events_in_chronological_groups(session_client, program):
     project, url = program
-    active = State.objects.create(
-        project=project, name="Scheduled", color="#123456", group="unstarted", default=True
-    )
+    active = State.objects.create(project=project, name="Scheduled", color="#123456", group="unstarted", default=True)
     cancelled = State.objects.create(project=project, name="Cancelled", color="#123456", group="cancelled")
     now = datetime(2026, 12, 18, 14, tzinfo=UTC)
     today = now.date()
@@ -155,9 +153,7 @@ def test_overview_lists_all_scheduled_events_in_chronological_groups(session_cli
         Issue.objects.create(
             project=project, state=active, name=f"Event in {offset} days", start_date=today + timedelta(days=offset)
         )
-    Issue.objects.create(
-        project=project, state=active, name="Draft event", start_date=tomorrow, is_draft=True
-    )
+    Issue.objects.create(project=project, state=active, name="Draft event", start_date=tomorrow, is_draft=True)
     Issue.objects.create(project=project, state=active, name="Deleted event", start_date=tomorrow, deleted_at=now)
     Issue.objects.create(project=project, state=active, name="Unscheduled work item")
     Issue.objects.create(
