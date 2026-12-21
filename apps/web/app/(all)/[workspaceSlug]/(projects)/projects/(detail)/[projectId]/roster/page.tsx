@@ -5,5 +5,5 @@ import { RosterPage } from "@/plane-web/features/roster";
 
 export default function ProjectRosterPage() {
   const query = useSearchParams();
-  return <RosterPage openJoinRequests={query.get("view") === "join-requests"} />;
+  return <RosterPage initialPlayerId={query.get("player")} openJoinRequests={query.get("view") === "join-requests"} />;
 }

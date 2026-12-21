@@ -67,12 +67,12 @@ export const ProjectAuthWrapper: FC<IProjectAuthWrapper> = observer((props) => {
   const resolvedPath = useResolvedAssetPath({ basePath: "/empty-state/onboarding/projects" });
 
   // derived values
-  const isRosterPage = /\/projects\/[^/]+\/roster(?:\/|$)/.test(pathname);
-  // Roster and Groups only need issue metadata when a global action opens over them.
+  const isTeamPage = /\/projects\/[^/]+\/(?:roster|team-overview)(?:\/|$)/.test(pathname);
+  // Roster and Team Overview only need issue metadata when a global action opens over them.
   const loadIssueMetadata =
     workspaceSlug &&
     projectId &&
-    (!isRosterPage ||
+    (!isTeamPage ||
       commandPalette.isAnyModalOpen ||
       commandPalette.isCommandPaletteOpen ||
       issueDetail.isPeekOpen ||

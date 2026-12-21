@@ -13,7 +13,9 @@ import { RosterTable } from "./roster-list";
 import { AddPlayerModal, DeleteAccountModal, DeletePlayerModal, ImportRosterModal } from "./roster-modals";
 import { RosterPlayerDetails } from "./roster-player-details";
 
-const ProgramRosterPage = observer(({ openJoinRequests = false }: { openJoinRequests?: boolean }) => {
+type RosterPageProps = { openJoinRequests?: boolean; initialPlayerId?: string | null };
+
+const ProgramRosterPage = observer(({ openJoinRequests = false, initialPlayerId = null }: RosterPageProps) => {
   const {
     allPlayers,
     players,
@@ -38,7 +40,7 @@ const ProgramRosterPage = observer(({ openJoinRequests = false }: { openJoinRequ
   }, [openJoinRequests, canManage, setRosterTab]);
   const closeDetails = useCallback(() => setDetailId(null), []);
   const detailPlayer = allPlayers.find((player) => player.id === detailId);
-  useEffect(() => setDetailId(null), [rosterTab]);
+  useEffect(() => setDetailId(rosterTab === "all" ? initialPlayerId : null), [rosterTab, initialPlayerId]);
   const showEmptyState = !isLoading && allPlayers.length === 0;
   const showEventLog = rosterTab === "events" && canManage;
 

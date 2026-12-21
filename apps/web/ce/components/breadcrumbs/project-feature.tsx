@@ -14,6 +14,7 @@ import { useProject } from "@/hooks/store/use-project";
 import { useAppRouter } from "@/hooks/use-app-router";
 // local imports
 import { getProjectFeatureNavigation } from "../projects/navigation/helper";
+import { teamOverviewNavigation, useTeamOverviewAccess } from "../projects/navigation/team-overview";
 
 type TProjectFeatureBreadcrumbProps = {
   workspaceSlug: string;
@@ -32,9 +33,12 @@ export const ProjectFeatureBreadcrumb = observer((props: TProjectFeatureBreadcru
   // derived values
   const project = getPartialProjectById(projectId);
 
+  const showOverview = useTeamOverviewAccess(workspaceSlug, projectId);
   if (!project) return null;
 
   const navigationItems = getProjectFeatureNavigation(workspaceSlug, projectId, project);
+
+  if (showOverview) navigationItems.splice(1, 0, teamOverviewNavigation(workspaceSlug, projectId));
 
   // if additional navigation items are provided, add them to the navigation items
   const allNavigationItems = [...(additionalNavigationItems || []), ...navigationItems];
