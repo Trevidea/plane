@@ -24,8 +24,14 @@ class EnrollmentReportThrottle(UserRateThrottle):
     rate = "20/min"
 
 
+class EnrollmentReportAuthentication(SessionAuthentication):
+    def enforce_csrf(self, request):
+        # DRF's POST accessor parses JSON, consuming the stream before the report's bounded read.
+        super().enforce_csrf(request._request)
+
+
 class EnrollmentReportEndpoint(BaseAPIView):
-    authentication_classes = [SessionAuthentication]
+    authentication_classes = [EnrollmentReportAuthentication]
     user_role_access = True
     throttle_classes = [EnrollmentReportThrottle]
 
