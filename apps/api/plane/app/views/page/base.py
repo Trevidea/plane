@@ -32,9 +32,11 @@ from plane.app.serializers import (
     PageDetailSerializer,
     PageBinaryUpdateSerializer,
 )
+from plane.app.serializers.page import PageListSerializer
 from plane.db.models import (
     Page,
     PageLog,
+    PlaybookEntry,
     UserFavorite,
     ProjectMember,
     ProjectPage,
@@ -51,6 +53,7 @@ from plane.bgtasks.recent_visited_task import recent_visited_task
 from plane.bgtasks.copy_s3_object import copy_s3_objects_of_description_and_assets
 from plane.app.permissions import ProjectPagePermission
 from plane.utils.user_role_access import has_user_role, user_readonly_projects
+from plane.utils.playbook import can_author_playbook_drafts, is_playbook_program_admin
 
 
 def unarchive_archive_page_and_descendants(page_id, archived_at):
@@ -77,8 +80,15 @@ class PageViewSet(BaseViewSet):
     permission_classes = [ProjectPagePermission]
     search_fields = ["name"]
 
-    def get_queryset(self):
+    def get_queryset(self, *, include_plays=False):
         readonly = has_user_role(self.request, self)
+        visibility = Q(playbook_entry__isnull=True) & (Q(owned_by=self.request.user) | Q(access=Page.PUBLIC_ACCESS))
+        queryset = super().get_queryset()
+        if include_plays:
+            # Only the Pages list can opt in. Generic page actions must still exclude play records.
+            project_id = self.kwargs["project_id"]
+            visibility |= Q(playbook_entry__project_id=project_id, archived_at__isnull=True)
+            queryset = queryset.annotate(is_play=Exists(PlaybookEntry.objects.filter(page_id=OuterRef("pk"))))
         membership_filter = Q(
             projects__project_projectmember__member=self.request.user,
             projects__project_projectmember__is_active=True,
@@ -97,13 +107,10 @@ class PageViewSet(BaseViewSet):
             workspace__slug=self.kwargs.get("slug"),
         )
         return self.filter_queryset(
-            super()
-            .get_queryset()
-            .filter(workspace__slug=self.kwargs.get("slug"))
-            .filter(playbook_entry__isnull=True)
+            queryset.filter(workspace__slug=self.kwargs.get("slug"))
             .filter(membership_filter)
             .filter(parent__isnull=True)
-            .filter(Q(owned_by=self.request.user) | Q(access=0))
+            .filter(visibility)
             .prefetch_related("projects")
             .select_related("workspace")
             .select_related("owned_by")
@@ -278,8 +285,15 @@ class PageViewSet(BaseViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def list(self, request, slug, project_id):
-        queryset = self.get_queryset()
-        project = Project.objects.get(pk=project_id)
+        project = Project.objects.select_related("workspace").get(pk=project_id)
+        mixed_list = request.query_params.get("include_plays") == "true"
+        include_plays = (
+            mixed_list
+            and project.workspace.slug == slug
+            and project.workspace.deleted_at is None
+            and can_author_playbook_drafts(request.user, project)
+        )
+        queryset = self.get_queryset(include_plays=include_plays)
         if (
             ProjectMember.objects.filter(
                 workspace__slug=slug,
@@ -292,8 +306,21 @@ class PageViewSet(BaseViewSet):
             and not project.guest_view_all_features
         ):
             queryset = queryset.filter(owned_by=request.user)
-        pages = PageSerializer(queryset, many=True).data
-        return Response(pages, status=status.HTTP_200_OK)
+        if include_plays:
+            serializer = PageListSerializer(
+                queryset,
+                many=True,
+                context={
+                    "viewer_id": request.user.pk,
+                    "can_edit_all_plays": is_playbook_program_admin(request.user, project),
+                },
+            )
+        else:
+            serializer = PageSerializer(queryset, many=True)
+        response = Response(serializer.data, status=status.HTTP_200_OK)
+        if mixed_list:
+            response["Cache-Control"] = "private, no-store"
+        return response
 
     def archive(self, request, slug, project_id, page_id):
         page = Page.objects.get(pk=page_id, workspace__slug=slug, projects__id=project_id)

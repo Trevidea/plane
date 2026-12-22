@@ -28,10 +28,13 @@ type Props = {
   children: React.ReactNode;
   pageType: TPageNavigationTabs;
   storeType: EPageStoreType;
+  playsOnly: boolean;
+  hasPlays: boolean;
+  hasMatchingPlays: boolean;
 };
 
 export const PagesListMainContent: React.FC<Props> = observer((props) => {
-  const { children, pageType, storeType } = props;
+  const { children, pageType, storeType, playsOnly, hasPlays, hasMatchingPlays } = props;
   // plane hooks
   const { t } = useTranslation();
   // store hooks
@@ -107,8 +110,14 @@ export const PagesListMainContent: React.FC<Props> = observer((props) => {
   };
 
   if (loader === "init-loader") return <PageLoader />;
+  if (playsOnly && !hasMatchingPlays)
+    return (
+      <p role="status" className="px-page-x py-4 text-sm">
+        {hasPlays ? "No matching plays." : "No saved plays."}
+      </p>
+    );
   // if no pages exist in the active page type
-  if (!isAnyPageAvailable || pageIds?.length === 0) {
+  if (!playsOnly && !hasPlays && (!isAnyPageAvailable || pageIds?.length === 0)) {
     if (!isAnyPageAvailable) {
       return (
         <DetailedEmptyState
@@ -168,16 +177,20 @@ export const PagesListMainContent: React.FC<Props> = observer((props) => {
       );
   }
   // if no pages match the filter criteria
-  if (filteredPageIds?.length === 0)
+  if (!hasMatchingPlays && filteredPageIds?.length === 0)
     return (
       <div className="h-full w-full grid place-items-center">
         <div className="text-center">
           <Image
             src={filters.searchQuery.length > 0 ? resolvedNameFilterImage : resolvedFiltersImage}
             className="h-36 sm:h-48 w-36 sm:w-48 mx-auto"
-            alt="No matching modules"
+            width={192}
+            height={192}
+            alt=""
           />
-          <h5 className="text-xl font-medium mt-7 mb-1">No matching pages</h5>
+          <h5 className="text-xl font-medium mt-7 mb-1">
+            {hasPlays ? "No matching pages or plays" : "No matching pages"}
+          </h5>
           <p className="text-custom-text-400 text-base">
             {filters.searchQuery.length > 0
               ? "Remove the search criteria to see all pages"

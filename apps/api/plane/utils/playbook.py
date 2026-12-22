@@ -32,14 +32,15 @@ def can_author_playbook_drafts(user, project):
     )
 
 
+def is_playbook_program_admin(user, project):
+    return project.project_projectmember.filter(
+        member=user, is_active=True, deleted_at__isnull=True, role=ROLE.ADMIN.value
+    ).exists()
+
+
 def can_edit_saved_play(user, entry):
     # The caller must first establish the explicit Coach assignment.
-    return (
-        entry.page.owned_by_id == user.pk
-        or entry.project.project_projectmember.filter(
-            member=user, is_active=True, deleted_at__isnull=True, role=ROLE.ADMIN.value
-        ).exists()
-    )
+    return entry.page.owned_by_id == user.pk or is_playbook_program_admin(user, entry.project)
 
 
 def playbook_form_config(sport):

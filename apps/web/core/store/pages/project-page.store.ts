@@ -12,6 +12,7 @@ import { filterPagesByPageType, getPageName, orderPages, shouldFilterPage } from
 import type { RootStore } from "@/plane-web/store/root.store";
 // services
 import { ProjectPageService } from "@/services/page";
+import type { ProjectPageListItem } from "@/services/page";
 // store
 import type { CoreRootStore } from "../root.store";
 import type { TProjectPage } from "./project-page";
@@ -48,8 +49,9 @@ export interface IProjectPageStore {
   fetchPagesList: (
     workspaceSlug: string,
     projectId: string,
-    pageType?: TPageNavigationTabs
-  ) => Promise<TPage[] | undefined>;
+    pageType?: TPageNavigationTabs,
+    includePlays?: boolean
+  ) => Promise<ProjectPageListItem[] | undefined>;
   fetchPageDetails: (
     workspaceSlug: string,
     projectId: string,
@@ -200,7 +202,12 @@ export class ProjectPageStore implements IProjectPageStore {
   /**
    * @description fetch all the pages
    */
-  fetchPagesList = async (workspaceSlug: string, projectId: string, pageType?: TPageNavigationTabs) => {
+  fetchPagesList = async (
+    workspaceSlug: string,
+    projectId: string,
+    pageType?: TPageNavigationTabs,
+    includePlays = false
+  ) => {
     try {
       if (!workspaceSlug || !projectId) return undefined;
 
@@ -210,10 +217,10 @@ export class ProjectPageStore implements IProjectPageStore {
         this.error = undefined;
       });
 
-      const pages = await this.service.fetchAll(workspaceSlug, projectId);
+      const pages = await this.service.fetchAll(workspaceSlug, projectId, includePlays);
       runInAction(() => {
         for (const page of pages) {
-          if (page?.id) {
+          if (page?.id && !page.is_play) {
             const existingPage = this.getPageById(page.id);
             if (existingPage) {
               // If page already exists, update all fields except name

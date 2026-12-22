@@ -122,6 +122,17 @@ class PageSerializer(BaseSerializer):
         return super().update(instance, validated_data)
 
 
+class PageListSerializer(PageSerializer):
+    is_play = serializers.BooleanField(read_only=True)
+    can_edit_play = serializers.SerializerMethodField()
+
+    class Meta(PageSerializer.Meta):
+        fields = PageSerializer.Meta.fields + ["is_play", "can_edit_play"]
+
+    def get_can_edit_play(self, page):
+        return page.is_play and (page.owned_by_id == self.context["viewer_id"] or self.context["can_edit_all_plays"])
+
+
 class PageDetailSerializer(PageSerializer):
     description_html = serializers.CharField()
 

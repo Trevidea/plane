@@ -11,6 +11,7 @@ import { Avatar, Button, Loader } from "@plane/ui";
 import { cn } from "@plane/utils";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProjectState } from "@/hooks/store/use-project-state";
+import { playbookDetailPath } from "@/plane-web/features/playbook/routes";
 import { IssueService } from "@/services/issue/issue.service";
 import type { TIssueOperations } from "../../issue-detail";
 import { CoachingCardClips } from "../../issue-detail/coaching-card-clips";
@@ -156,7 +157,7 @@ export const CoachingCardPeekContent = observer(
       <div className="space-y-6 py-4">
         {isPlay && (
           <Link
-            href={`/${workspaceSlug}/projects/${projectId}/playbook?copy=${issue.id}`}
+            href={playbookDetailPath({ workspaceSlug, projectId }, "copy", issue.id)}
             className="text-sm font-medium text-custom-primary-100 hover:underline"
           >
             Open published play

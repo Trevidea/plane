@@ -1,15 +1,34 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useSWRConfig } from "swr";
 import { v4 as uuidv4 } from "uuid";
-import { ArrowLeft, ArrowRight, Check, Save } from "lucide-react";
-import type {
-  PlayDraft,
-  PlayDraftContent,
-  PlaySequenceStep,
-  PlaybookConfig,
-  ProgramAddress,
-  SavedPlay,
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ClipboardCheck,
+  Film,
+  Image,
+  ListOrdered,
+  Lock,
+  Save,
+  Tag,
+  Trash2,
+  Users,
+} from "lucide-react";
+import type { PlayDraft, PlaybookConfig, ProgramAddress, SavedPlay } from "@/services/playbook.service";
+import {
+  diagramUrl,
+  playbookDraftKey,
+  playbookError,
+  playbookService,
+  playbookStatus,
 } from "@/services/playbook.service";
-import { diagramUrl, playbookError, playbookService, playbookStatus } from "@/services/playbook.service";
+import styles from "./draft-controls.module.css";
+import { DraftReview } from "./draft-summary";
+import type { DraftContent } from "./draft-summary";
 import {
   AddButton,
   AssignmentFields,
@@ -23,11 +42,19 @@ import {
 } from "./fields";
 import { DiagramField, FilmField } from "./media-fields";
 
-const steps = ["Basics", "Diagram", "Who does what", "Steps and counters", "Coaching points", "Film", "Review"];
+const steps = [
+  { title: "Basics", icon: Tag },
+  { title: "Diagram", icon: Image },
+  { title: "Who does what", icon: Users },
+  { title: "Steps and counters", icon: ListOrdered },
+  { title: "Coaching points", icon: BookOpen },
+  { title: "Film", icon: Film },
+  { title: "Review", icon: ClipboardCheck },
+];
 
-type FormContent = Omit<PlayDraftContent, "sequence"> & { sequence?: PlaySequenceStep[] };
+const workspaceColumns = "@[46rem]/play-draft:grid-cols-[12rem_minmax(0,68rem)]";
 
-function hydrate(draft: PlayDraft, config: PlaybookConfig): FormContent {
+function hydrate(draft: PlayDraft, config: PlaybookConfig): DraftContent {
   const assignments = draft.content.assignments || [];
   return {
     ...draft.content,
@@ -63,10 +90,21 @@ export function DraftForm({
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const [discard, setDiscard] = useState(false);
+  const scroll = useRef<HTMLDivElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const stepHeadingId = useId();
   const dirty = JSON.stringify(content) !== acknowledged.current;
   const { workspaceSlug, projectId } = address;
+  const { mutate } = useSWRConfig();
 
-  const update = (patch: Partial<FormContent>) => {
+  const cacheSavedDraft = useCallback(
+    (draft: PlayDraft) => {
+      void mutate(playbookDraftKey({ workspaceSlug, projectId }, draft.id), draft, { revalidate: false });
+    },
+    [mutate, workspaceSlug, projectId]
+  );
+
+  const update = (patch: Partial<DraftContent>) => {
     const value = { ...latest.current, ...patch };
     latest.current = value;
     setContent(value);
@@ -91,6 +129,7 @@ export function DraftForm({
       acknowledged.current = serialized;
       server.current = response;
       setSaved(response);
+      cacheSavedDraft(response);
       setError("");
       return response;
     } catch (reason) {
@@ -101,7 +140,7 @@ export function DraftForm({
       if (pending.current === request) pending.current = null;
       setSaving(false);
     }
-  }, [workspaceSlug, projectId, initial.id]);
+  }, [workspaceSlug, projectId, initial.id, cacheSavedDraft]);
 
   useEffect(() => {
     if (!dirty || busy || conflict || error) return;
@@ -143,6 +182,7 @@ export function DraftForm({
         : await playbookService.removeDiagram(address, draft.id, draft.revision, stepId);
       server.current = result;
       setSaved(result);
+      cacheSavedDraft(result);
       setError("");
     });
   const reload = () =>
@@ -154,6 +194,7 @@ export function DraftForm({
       latest.current = next;
       setContent(next);
       setSaved(result);
+      cacheSavedDraft(result);
       setConflict(false);
       setError("");
     });
@@ -175,272 +216,386 @@ export function DraftForm({
         assignments.every((row) => row.not_in_play || row.job?.trim())
     ),
   ];
+  const completed = [
+    ...readiness,
+    Boolean(
+      content.sequence?.some((row) => row.text.trim()) ||
+        content.counters?.some((row) => row.if_they?.trim() && row.we?.trim())
+    ),
+    Boolean(content.coaching_points?.some((point) => point.trim()) || content.use_when?.some((when) => when.trim())),
+    Boolean(content.film?.length),
+  ];
+  const requiredCount = readiness.filter(Boolean).length;
+  const currentStep = steps[step];
+  const StepIcon = currentStep.icon;
+  const isReview = step === steps.length - 1;
+  const draftDiagram = saved.has_diagram ? diagramUrl(address, saved.id, "drafts", saved.revision) : undefined;
+  const stepDiagram = (id: string) =>
+    saved.illustrated_steps.includes(id) ? diagramUrl(address, saved.id, "drafts", saved.revision, id) : undefined;
+  const moveToStep = (index: number) => {
+    if (index === step) return;
+    setStep(index);
+    scroll.current?.scrollTo({ top: 0 });
+    stepHeading.current?.focus({ preventScroll: true });
+  };
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-auto">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-custom-border-200 px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2">
-          <button
-            type="button"
-            title="Back to Playbook"
-            aria-label="Back to Playbook"
-            className={buttonClass}
-            disabled={busy || conflict}
-            onClick={() => void withSave(async () => onExit()).catch(() => undefined)}
-          >
-            <ArrowLeft size={16} />
-          </button>
-          <div className="min-w-0">
-            <h1 className="break-words font-semibold">{basics.name?.trim() || "New play"}</h1>
-            <p className="text-xs text-custom-text-300">{config.sport || "Playbook"} · Private draft</p>
+    <div
+      className={`${styles.form} @container/play-draft flex h-full min-h-0 min-w-0 flex-col bg-custom-background-100 text-custom-text-100`}
+    >
+      <header className="shrink-0 border-b border-custom-border-200">
+        <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 @[46rem]/play-draft:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              title="Back to Pages"
+              aria-label="Back to Pages"
+              className={`${buttonClass} size-9 shrink-0 px-0`}
+              disabled={busy || conflict}
+              onClick={() => void withSave(async () => onExit()).catch(() => undefined)}
+            >
+              <ArrowLeft size={16} />
+            </button>
+            <div className="min-w-0">
+              <h1 className="break-words text-base font-semibold leading-tight">New play</h1>
+              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-custom-text-200">
+                <Lock size={11} className="shrink-0" aria-hidden="true" />
+                Private draft
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <span role="status" className="flex items-center gap-1.5 text-xs text-custom-text-200">
+              <span
+                aria-hidden="true"
+                className={`size-1.5 shrink-0 rounded-full ${saving || dirty || conflict || error ? "bg-amber-500" : "bg-emerald-500"}`}
+              />
+              {saving ? "Saving…" : conflict ? "Out of date" : dirty ? "Unsaved changes" : "Draft saved"}
+            </span>
+            <button
+              type="button"
+              className={`${buttonClass} px-2`}
+              title="Save draft"
+              aria-label="Save draft"
+              disabled={busy || saving || conflict || (!dirty && !error)}
+              onClick={() => void save().catch(() => undefined)}
+            >
+              <Save size={15} />
+              <span className="hidden @[34rem]/play-draft:inline">Save draft</span>
+            </button>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span role="status" className="text-xs text-custom-text-300">
-            {saving ? "Saving…" : conflict ? "Out of date" : dirty ? "Unsaved changes" : "Draft saved"}
-          </span>
-          <button
-            type="button"
-            className={buttonClass}
-            disabled={busy || saving || conflict || (!dirty && !error)}
-            onClick={() => void save().catch(() => undefined)}
-          >
-            <Save size={15} />
-            Save draft
-          </button>
-        </div>
       </header>
-      <div className="mx-auto grid w-full max-w-6xl gap-5 px-4 py-5 sm:px-6 md:grid-cols-[12rem_minmax(0,1fr)]">
-        <nav aria-label="Play form steps">
-          <ol className="grid gap-1">
-            {steps.map((title, index) => (
-              <li key={title}>
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-current={step === index ? "step" : undefined}
-                  className={`flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-sm hover:bg-custom-background-90 ${step === index ? "bg-custom-background-90 font-semibold text-custom-primary-100" : ""}`}
-                  onClick={() => setStep(index)}
-                >
-                  <span className="w-5 shrink-0 text-center tabular-nums">{index + 1}</span>
-                  <span className="flex-1">{title}</span>
-                  {readiness[index] && <Check size={14} aria-label="Complete" />}
-                </button>
-              </li>
-            ))}
-          </ol>
-        </nav>
-        <main className="min-w-0 max-w-3xl border-custom-border-200 md:border-l md:pl-5">
-          <h2 className="mb-4 text-lg font-semibold">{steps[step]}</h2>
-          {error && (
-            <div role="alert" className="mb-3 flex flex-wrap items-center gap-2 text-sm text-red-600 dark:text-red-400">
-              {error}
-              {conflict && (
-                <button
-                  type="button"
-                  className={buttonClass}
-                  disabled={busy}
-                  onClick={() => {
-                    if (window.confirm("Reload the saved draft and discard these unsaved changes?"))
-                      void reload().catch(() => undefined);
-                  }}
-                >
-                  Reload saved draft
-                </button>
-              )}
-            </div>
-          )}
-          <fieldset disabled={busy || discard} className="grid min-w-0 gap-4">
-            {step === 0 && (
-              <BasicsFields value={basics} config={config} onChange={(value) => update({ basics: value })} />
-            )}
-            {step === 1 && (
-              <>
-                <DiagramField
-                  savedUrl={saved.has_diagram ? diagramUrl(address, saved.id, "drafts", saved.revision) : undefined}
-                  onUpload={saveDiagram}
-                  onRemove={() => saveDiagram()}
-                />
-                <TextField
-                  label="Caption (optional)"
-                  value={content.diagram_caption}
-                  maxLength={400}
-                  onChange={(diagram_caption) => update({ diagram_caption })}
-                />
-              </>
-            )}
-            {step === 2 && (
-              <AssignmentFields rows={assignments} config={config} onChange={(rows) => update({ assignments: rows })} />
-            )}
-            {step === 3 && (
-              <>
-                <section className="grid gap-3" aria-label="Sequence steps">
-                  {content.sequence?.map((item, index) => (
-                    <div key={item.id} className="grid gap-2 border-b border-custom-border-200 pb-3">
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-                        <TextField
-                          label={`Sequence step ${index + 1}`}
-                          value={item.text}
-                          maxLength={500}
-                          area
-                          onChange={(text) =>
-                            update({
-                              sequence: content.sequence?.map((row) => (row.id === item.id ? { ...row, text } : row)),
-                            })
-                          }
-                        />
-                        <RemoveButton
-                          label={`Remove sequence step ${index + 1}`}
-                          onClick={() => update({ sequence: content.sequence?.filter((row) => row.id !== item.id) })}
-                        />
-                      </div>
-                      <details>
-                        <summary className="cursor-pointer text-sm">Step diagram (optional)</summary>
-                        <DiagramField
-                          savedUrl={
-                            saved.illustrated_steps.includes(item.id)
-                              ? diagramUrl(address, saved.id, "drafts", saved.revision, item.id)
-                              : undefined
-                          }
-                          onUpload={(image) => saveDiagram(image, item.id)}
-                          onRemove={() => saveDiagram(undefined, item.id)}
-                        />
-                      </details>
-                    </div>
-                  ))}
-                  <div>
-                    <AddButton
-                      disabled={(content.sequence?.length || 0) >= 24}
-                      label="Add sequence step"
-                      onClick={() => update({ sequence: [...(content.sequence || []), { id: uuidv4(), text: "" }] })}
-                    />
-                  </div>
-                </section>
-                <Counters rows={content.counters || []} onChange={(counters) => update({ counters })} />
-              </>
-            )}
-            {step === 4 && (
-              <>
-                <TextRows
-                  label="Coaching point"
-                  rows={content.coaching_points || []}
-                  maxLength={400}
-                  onChange={(coaching_points) => update({ coaching_points })}
-                />
-                <TextRows
-                  label="Use it when"
-                  rows={content.use_when || []}
-                  maxLength={400}
-                  onChange={(use_when) => update({ use_when })}
-                />
-              </>
-            )}
-            {step === 5 && (
-              <FilmField address={address} selected={content.film || []} onChange={(film) => update({ film })} />
-            )}
-            {step === 6 && (
-              <dl className="divide-y divide-custom-border-200 border-y border-custom-border-200 text-sm">
-                {steps.slice(0, -1).map((title, index) => {
-                  const selected = [
-                    ...readiness,
-                    Boolean(
-                      content.sequence?.some((row) => row.text.trim()) ||
-                        content.counters?.some((r) => r.if_they && r.we)
-                    ),
-                    Boolean(content.coaching_points?.some(Boolean) || content.use_when?.some(Boolean)),
-                    Boolean(content.film?.length),
-                  ][index];
-                  return (
-                    <div key={title} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                      <dt className="font-medium">{title}</dt>
-                      <dd className="flex items-center gap-3">
-                        <span>{selected ? "Complete" : index < 3 ? "Required" : "Skipped"}</span>
-                        <button
-                          type="button"
-                          aria-label={`Edit ${title}`}
-                          className={buttonClass}
-                          onClick={() => setStep(index)}
-                        >
-                          Edit
-                        </button>
-                      </dd>
-                    </div>
-                  );
-                })}
-              </dl>
-            )}
-          </fieldset>
-          <footer className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-custom-border-200 pt-4">
-            {discard ? (
-              <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Confirm discard">
-                Discard this draft?
-                <button type="button" className={buttonClass} disabled={busy} onClick={() => setDiscard(false)}>
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className={buttonClass}
-                  disabled={busy}
-                  onClick={() =>
-                    void perform(async () => {
-                      await playbookService.discardDraft(address, initial.id);
-                      onExit();
-                    }).catch(() => undefined)
-                  }
-                >
-                  Discard draft
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="text-sm text-red-600 hover:underline dark:text-red-400"
-                disabled={busy || saving}
-                onClick={() => setDiscard(true)}
+      <div ref={scroll} className="min-h-0 flex-1 overflow-auto">
+        <div className={`grid w-full items-start px-4 @[46rem]/play-draft:px-6 ${workspaceColumns}`}>
+          <div className="border-b border-custom-border-200 py-3 @[46rem]/play-draft:hidden">
+            <label className="relative flex items-center gap-3 text-xs font-medium text-custom-text-200">
+              <span className="shrink-0">
+                Step {step + 1} of {steps.length}
+              </span>
+              <select
+                aria-label="Play form step"
+                value={step}
+                disabled={busy || discard}
+                onChange={(event) => moveToStep(Number(event.target.value))}
+                className="playbook-input min-h-9 min-w-0 flex-1 appearance-none rounded-md border border-custom-border-200 bg-custom-background-100 pl-3 pr-8 text-sm font-medium text-custom-text-100"
               >
-                Discard draft
-              </button>
-            )}
-            {!discard && (
-              <div className="ml-auto flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={buttonClass}
-                  disabled={step === 0 || busy}
-                  onClick={() => setStep(step - 1)}
+                {steps.map(({ title }, index) => (
+                  <option key={title} value={index}>
+                    {title}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} aria-hidden="true" className="pointer-events-none absolute right-3" />
+            </label>
+          </div>
+          <nav
+            aria-label="Play form steps"
+            className="sticky top-0 hidden min-w-0 bg-custom-background-100 py-6 pr-4 @[46rem]/play-draft:block"
+          >
+            <div className="mb-4 grid gap-2 px-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold">Play setup</p>
+                <span className="text-xs tabular-nums text-custom-text-200">{requiredCount}/3 required</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Required sections complete"
+                aria-valuenow={requiredCount}
+                aria-valuemin={0}
+                aria-valuemax={3}
+                className="grid grid-cols-3 gap-1"
+              >
+                {readiness.map((complete, index) => (
+                  <span
+                    key={index}
+                    aria-hidden="true"
+                    className={`h-1 rounded-full ${complete ? "bg-custom-primary-100" : "bg-custom-background-90"}`}
+                  />
+                ))}
+              </div>
+            </div>
+            <ol className="grid gap-1">
+              {steps.map(({ title }, index) => (
+                <li
+                  key={title}
+                  className={index === 3 || index === 6 ? "mt-2 border-t border-custom-border-200 pt-2" : ""}
                 >
-                  Back
-                </button>
-                {step < 6 ? (
-                  <button type="button" className={primaryClass} disabled={busy} onClick={() => setStep(step + 1)}>
-                    Next
-                    <ArrowRight size={15} />
+                  <button
+                    type="button"
+                    disabled={busy || discard}
+                    aria-label={`${index + 1} ${title}`}
+                    aria-current={step === index ? "step" : undefined}
+                    className={`group flex min-h-10 w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-custom-background-90 ${step === index ? "bg-custom-primary-100/10 font-semibold text-custom-primary-100" : "text-custom-text-200"}`}
+                    onClick={() => moveToStep(index)}
+                  >
+                    <span
+                      className={`grid size-6 shrink-0 place-items-center rounded text-xs tabular-nums ${step === index ? "bg-custom-primary-100 text-white" : completed[index] ? "text-custom-primary-100" : "bg-custom-background-90 text-custom-text-200"}`}
+                    >
+                      {completed[index] ? <Check size={13} aria-hidden="true" /> : index + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 break-words leading-snug">{title}</span>
                   </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className={buttonClass}
-                      disabled={!readiness.every(Boolean) || busy || conflict}
-                      onClick={() => void create(false).catch(() => undefined)}
-                    >
-                      Create page
-                    </button>
-                    <button
-                      type="button"
-                      className={primaryClass}
-                      disabled={!readiness.every(Boolean) || busy || conflict}
-                      onClick={() => void create(true).catch(() => undefined)}
-                    >
-                      Create and assign
-                    </button>
-                  </>
+                </li>
+              ))}
+            </ol>
+          </nav>
+          <section
+            aria-labelledby={stepHeadingId}
+            className="min-w-0 border-custom-border-200 pb-7 pt-5 @[46rem]/play-draft:min-h-full @[46rem]/play-draft:border-l @[46rem]/play-draft:px-6 @[46rem]/play-draft:pt-6"
+          >
+            <div className="mb-5 flex items-center gap-3 border-b border-custom-border-200 pb-4">
+              <span className="grid size-10 shrink-0 place-items-center rounded-md bg-custom-primary-100/10 text-custom-primary-100">
+                <StepIcon size={19} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="mb-0.5 text-xs font-medium text-custom-text-200">
+                  {isReview ? "Final step" : step < 3 ? "Required" : "Optional"}
+                </p>
+                <h2
+                  ref={stepHeading}
+                  id={stepHeadingId}
+                  tabIndex={-1}
+                  className="break-words text-xl font-semibold focus:outline-none"
+                >
+                  {currentStep.title}
+                </h2>
+              </div>
+            </div>
+            {error && (
+              <div
+                role="alert"
+                className="mb-3 flex flex-wrap items-center gap-2 text-sm text-red-600 dark:text-red-400"
+              >
+                {error}
+                {conflict && (
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    disabled={busy}
+                    onClick={() => {
+                      if (window.confirm("Reload the saved draft and discard these unsaved changes?"))
+                        void reload().catch(() => undefined);
+                    }}
+                  >
+                    Reload saved draft
+                  </button>
                 )}
               </div>
             )}
-          </footer>
-        </main>
+            <fieldset disabled={busy || discard} className="grid min-w-0 gap-4">
+              {step === 0 && (
+                <BasicsFields value={basics} config={config} onChange={(value) => update({ basics: value })} />
+              )}
+              {step === 1 && (
+                <>
+                  <DiagramField savedUrl={draftDiagram} onUpload={saveDiagram} onRemove={() => saveDiagram()} />
+                  <TextField
+                    label="Caption (optional)"
+                    value={content.diagram_caption}
+                    maxLength={400}
+                    onChange={(diagram_caption) => update({ diagram_caption })}
+                  />
+                </>
+              )}
+              {step === 2 && (
+                <AssignmentFields
+                  rows={assignments}
+                  config={config}
+                  onChange={(rows) => update({ assignments: rows })}
+                />
+              )}
+              {step === 3 && (
+                <>
+                  <section className="grid gap-3" aria-label="Sequence steps">
+                    <h3 className="text-sm font-semibold">Sequence</h3>
+                    {content.sequence?.map((item, index) => (
+                      <div key={item.id} className="grid gap-2 border-b border-custom-border-200 pb-3">
+                        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+                          <TextField
+                            label={`Sequence step ${index + 1}`}
+                            value={item.text}
+                            maxLength={500}
+                            area
+                            onChange={(text) =>
+                              update({
+                                sequence: content.sequence?.map((row) => (row.id === item.id ? { ...row, text } : row)),
+                              })
+                            }
+                          />
+                          <RemoveButton
+                            label={`Remove sequence step ${index + 1}`}
+                            onClick={() => update({ sequence: content.sequence?.filter((row) => row.id !== item.id) })}
+                          />
+                        </div>
+                        <details className="group">
+                          <summary
+                            className={`${buttonClass} w-fit cursor-pointer list-none [&::-webkit-details-marker]:hidden`}
+                          >
+                            <ChevronRight size={14} aria-hidden="true" className="group-open:rotate-90" />
+                            Step diagram (optional)
+                          </summary>
+                          <div className="mt-2">
+                            <DiagramField
+                              savedUrl={stepDiagram(item.id)}
+                              compact
+                              onUpload={(image) => saveDiagram(image, item.id)}
+                              onRemove={() => saveDiagram(undefined, item.id)}
+                            />
+                          </div>
+                        </details>
+                      </div>
+                    ))}
+                    <div>
+                      <AddButton
+                        disabled={(content.sequence?.length || 0) >= 24}
+                        label="Add sequence step"
+                        onClick={() => update({ sequence: [...(content.sequence || []), { id: uuidv4(), text: "" }] })}
+                      />
+                    </div>
+                  </section>
+                  <Counters rows={content.counters || []} onChange={(counters) => update({ counters })} />
+                </>
+              )}
+              {step === 4 && (
+                <>
+                  <TextRows
+                    label="Coaching point"
+                    addLabel="Add coaching point"
+                    rows={content.coaching_points || []}
+                    maxLength={400}
+                    onChange={(coaching_points) => update({ coaching_points })}
+                  />
+                  <TextRows
+                    label="Use it when"
+                    addLabel="Add situation"
+                    rows={content.use_when || []}
+                    maxLength={400}
+                    onChange={(use_when) => update({ use_when })}
+                  />
+                </>
+              )}
+              {step === 5 && (
+                <FilmField address={address} selected={content.film || []} onChange={(film) => update({ film })} />
+              )}
+              {isReview && (
+                <DraftReview
+                  content={content}
+                  config={config}
+                  unit={chosenUnit?.label || basics.unit}
+                  diagramUrl={draftDiagram}
+                  stepDiagram={stepDiagram}
+                  completed={completed}
+                  onEdit={moveToStep}
+                />
+              )}
+            </fieldset>
+          </section>
+        </div>
       </div>
+      <footer className="shrink-0 border-t border-custom-border-200 bg-custom-background-100">
+        <div
+          className={`flex min-h-16 flex-wrap items-center justify-between gap-2 px-4 py-2 @[46rem]/play-draft:grid @[46rem]/play-draft:justify-start @[46rem]/play-draft:gap-0 @[46rem]/play-draft:px-6 ${workspaceColumns}`}
+        >
+          {discard ? (
+            <div
+              className="flex flex-wrap items-center gap-2 text-sm @[46rem]/play-draft:col-span-2"
+              role="group"
+              aria-label="Confirm discard"
+            >
+              <span className="font-medium">Discard this draft?</span>
+              <button type="button" className={buttonClass} disabled={busy} onClick={() => setDiscard(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={`${buttonClass} playbook-remove`}
+                disabled={busy}
+                onClick={() =>
+                  void perform(async () => {
+                    await playbookService.discardDraft(address, initial.id);
+                    onExit();
+                  }).catch(() => undefined)
+                }
+              >
+                Discard draft
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              aria-label="Discard draft"
+              title="Discard draft"
+              className={`${buttonClass} justify-self-start`}
+              disabled={busy || saving}
+              onClick={() => setDiscard(true)}
+            >
+              <Trash2 size={16} aria-hidden="true" />
+              <span className="hidden @[34rem]/play-draft:inline">Discard draft</span>
+            </button>
+          )}
+          {!discard && (
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 @[46rem]/play-draft:col-start-2 @[46rem]/play-draft:row-start-1 @[46rem]/play-draft:ml-0 @[46rem]/play-draft:px-6">
+              <button
+                type="button"
+                className={buttonClass}
+                aria-label="Back"
+                title="Back"
+                disabled={step === 0 || busy}
+                onClick={() => moveToStep(step - 1)}
+              >
+                <ArrowLeft size={15} aria-hidden="true" />
+                <span className="hidden @[34rem]/play-draft:inline">Back</span>
+              </button>
+              {!isReview ? (
+                <button type="button" className={primaryClass} disabled={busy} onClick={() => moveToStep(step + 1)}>
+                  Next
+                  <ArrowRight size={15} />
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    disabled={!readiness.every(Boolean) || busy || conflict}
+                    onClick={() => void create(false).catch(() => undefined)}
+                  >
+                    Create page
+                  </button>
+                  <button
+                    type="button"
+                    className={primaryClass}
+                    disabled={!readiness.every(Boolean) || busy || conflict}
+                    onClick={() => void create(true).catch(() => undefined)}
+                  >
+                    Create and assign
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </footer>
     </div>
   );
 }

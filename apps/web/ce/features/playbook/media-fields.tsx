@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import useSWR from "swr";
-import { Camera, Crop, ImagePlus, Plus, Search, X } from "lucide-react";
+import { Camera, Crop, ImagePlus, Plus, Search, Upload, X } from "lucide-react";
 import { MediaLibraryService } from "@/services/media-library.service";
 import type { PlayFilm, ProgramAddress } from "@/services/playbook.service";
 import { RemoveButton, buttonClass, inputClass, primaryClass } from "./fields";
@@ -14,10 +14,12 @@ export function DiagramField({
   savedUrl,
   onUpload,
   onRemove,
+  compact = false,
 }: {
   savedUrl?: string;
   onUpload: (image: Blob) => Promise<void>;
   onRemove: () => Promise<void>;
+  compact?: boolean;
 }) {
   const fileId = useId();
   const photoId = useId();
@@ -26,6 +28,7 @@ export function DiagramField({
   const [crop, setCrop] = useState(zeroCrop);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
   useEffect(
     () => () => {
       if (preview) URL.revokeObjectURL(preview);
@@ -131,19 +134,50 @@ export function DiagramField({
           </div>
         </>
       ) : (
-        <>
+        <div
+          role="group"
+          aria-label="Diagram upload"
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes("Files")) return;
+            event.preventDefault();
+            const disabled = Boolean(event.currentTarget.closest("fieldset:disabled"));
+            event.dataTransfer.dropEffect = disabled ? "none" : "copy";
+            if (!disabled) setDragging(true);
+          }}
+          onDragLeave={(event) => {
+            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+              setDragging(false);
+            }
+          }}
+          onDrop={(event) => {
+            if (!event.dataTransfer.types.includes("Files")) return;
+            event.preventDefault();
+            setDragging(false);
+            if (!event.currentTarget.closest("fieldset:disabled")) choose(event.dataTransfer.files[0]);
+          }}
+          className={`grid min-w-0 gap-4 rounded-md ${dragging ? "bg-custom-primary-100/10" : "bg-custom-background-90"} ${compact ? "p-3" : "p-4"}`}
+        >
           {savedUrl && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={savedUrl}
-              className="max-h-80 w-auto max-w-full justify-self-start rounded border border-custom-border-200 object-contain"
+              className={`w-full rounded bg-custom-background-100 object-contain ${compact ? "max-h-48" : "max-h-96"}`}
               alt="Saved play diagram"
             />
           )}
-          <div className="flex flex-wrap gap-2">
+          {!savedUrl && (
+            <div className={`mx-auto grid place-items-center gap-2 text-center ${compact ? "pt-1" : "pt-5"}`}>
+              <span className="grid size-10 place-items-center rounded-md bg-custom-background-100 text-custom-primary-100">
+                <Upload size={19} aria-hidden="true" />
+              </span>
+              <p className="text-sm font-semibold">{dragging ? "Drop image here" : "Upload a diagram"}</p>
+              <p className="text-xs text-custom-text-300">JPEG, PNG or WebP · Up to 6 MB</p>
+            </div>
+          )}
+          <div className={`flex flex-wrap gap-2 ${savedUrl ? "" : "justify-center pb-2"}`}>
             <label
               htmlFor={fileId}
-              className={`${buttonClass} cursor-pointer focus-within:ring-2 focus-within:ring-custom-primary-100`}
+              className={`${savedUrl ? buttonClass : primaryClass} cursor-pointer focus-within:ring-2 focus-within:ring-custom-primary-100`}
             >
               <ImagePlus size={15} />
               {savedUrl ? "Replace diagram" : "Choose image"}
@@ -187,7 +221,7 @@ export function DiagramField({
               />
             )}
           </div>
-        </>
+        </div>
       )}
       {error && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">

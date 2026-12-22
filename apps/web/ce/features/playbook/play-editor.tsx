@@ -24,15 +24,18 @@ export function PlayEditor({
   initial,
   href,
   startAssignment,
+  focusName,
   clearAssignment,
 }: {
   address: ProgramAddress;
   initial: SavedPlay;
   href: string;
   startAssignment: boolean;
+  focusName: boolean;
   clearAssignment: () => void;
 }) {
   const editor = useRef<EditorRefApi>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
   const savedBody = useRef<string | null>(null);
   const [play, setPlay] = useState(initial);
   const [name, setName] = useState(initial.name);
@@ -42,6 +45,9 @@ export function PlayEditor({
   const [assigning, setAssigning] = useState(startAssignment);
   const dirty = dirtyBody || name !== play.name;
   const imageUrl = diagramUrl(address, play.id, "plays");
+  useEffect(() => {
+    if (focusName && play.can_edit) nameInput.current?.focus();
+  }, [focusName, play.can_edit]);
   const fileHandler = useMemo<TFileHandler>(() => {
     const diagram = new URL(imageUrl, typeof window === "undefined" ? "http://localhost" : window.location.origin);
     const getDiagramSource = (path: string) => {
@@ -107,7 +113,7 @@ export function PlayEditor({
           }}
         >
           <ArrowLeft size={16} />
-          Playbook
+          Pages
         </a>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={buttonClass} disabled={dirty || saving} onClick={() => setAssigning(true)}>
@@ -144,7 +150,7 @@ export function PlayEditor({
         )}
         {play.can_edit && (
           <fieldset disabled={saving}>
-            <TextField label="Play name" value={name} maxLength={255} onChange={setName} />
+            <TextField label="Play name" value={name} maxLength={255} onChange={setName} inputRef={nameInput} />
           </fieldset>
         )}
         <div className="border-t border-custom-border-200 pt-3">

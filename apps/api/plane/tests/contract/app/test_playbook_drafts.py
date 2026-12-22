@@ -27,6 +27,7 @@ from plane.db.models import (
     PlaybookPublishedImage,
     Project,
     ProjectMember,
+    ProjectPage,
     RosterGroup,
     RosterPlayer,
     State,
@@ -315,6 +316,61 @@ def test_saved_play_coach_read_edit_and_diagram_permissions(session_client, play
     TeamSeasonStaff.objects.filter(membership=member).update(assignment="operator")
     assert session_client.get(detail).status_code == 403
     assert session_client.get(f"{detail}diagram/").status_code == 403
+
+
+def test_pages_list_can_include_plays_only_for_assigned_coaches(
+    session_client, playbook, workspace, complete_draft, create_user
+):
+    project, playbook_url, _ = playbook
+    route, draft = complete_draft
+    saved = session_client.post(f"{route}create-page/", {"expected_revision": draft["revision"]}, format="json")
+    assert saved.status_code == 201
+    play_id = saved.json()["id"]
+    private_draft = session_client.post(f"{playbook_url}drafts/", {}, format="json").json()["id"]
+    notes = Page.objects.create(
+        workspace=workspace, owned_by=create_user, access=Page.PUBLIC_ACCESS, name="Practice notes"
+    )
+    ProjectPage.objects.create(workspace=workspace, project=project, page=notes)
+    pages_url = f"/api/workspaces/{workspace.slug}/projects/{project.id}/pages/"
+
+    colleague = User.objects.create(email="pages-list-coach@example.com", username="pages-list-coach")
+    WorkspaceMember.objects.create(workspace=workspace, member=colleague, role=20)
+    member = enroll(project, colleague, role=20)
+    session_client.force_authenticate(user=colleague)
+    mixed = session_client.get(pages_url, {"include_plays": "true"})
+    assert mixed.status_code == 200, mixed.data
+    assert mixed["Cache-Control"] == "private, no-store"
+    by_id = {row["id"]: row for row in mixed.json()}
+    assert {key: row["is_play"] for key, row in by_id.items()} == {str(notes.id): False, play_id: True}
+    assert by_id[play_id]["access"] == Page.PRIVATE_ACCESS
+    assert by_id[play_id]["can_edit_play"] is True
+    assert by_id[str(notes.id)]["can_edit_play"] is False
+    assert "description_html" not in by_id[play_id]
+    assert private_draft not in by_id
+    assert session_client.get(f"{pages_url}{play_id}/", {"include_plays": "true"}).status_code == 403
+
+    ProjectMember.objects.filter(pk=member.pk).update(role=15)
+    member_rows = session_client.get(pages_url, {"include_plays": "true"}).json()
+    assert next(row for row in member_rows if row["id"] == play_id)["can_edit_play"] is False
+    session_client.force_authenticate(user=create_user)
+    author_rows = session_client.get(pages_url, {"include_plays": "true"}).json()
+    assert next(row for row in author_rows if row["id"] == play_id)["can_edit_play"] is True
+    session_client.force_authenticate(user=colleague)
+
+    other, _ = make_program(workspace, "JV", "Basketball")
+    enroll(other, colleague)
+    assert (
+        session_client.get(
+            f"/api/workspaces/{workspace.slug}/projects/{other.id}/pages/", {"include_plays": "true"}
+        ).json()
+        == []
+    )
+
+    Page.objects.filter(pk=play_id).update(archived_at=timezone.now())
+    assert [item["id"] for item in session_client.get(pages_url, {"include_plays": "true"}).json()] == [str(notes.id)]
+    Page.objects.filter(pk=play_id).update(archived_at=None)
+    TeamSeasonStaff.objects.filter(membership=member).update(assignment="operator")
+    assert [item["id"] for item in session_client.get(pages_url, {"include_plays": "true"}).json()] == [str(notes.id)]
 
 
 def test_diagram_upload_rejects_non_image_and_uses_revision(session_client, playbook):

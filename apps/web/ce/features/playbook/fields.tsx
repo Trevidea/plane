@@ -1,18 +1,23 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { PlayAssignment, PlayBasics, PlayCounter, PlaybookConfig } from "@/services/playbook.service";
 
 export const inputClass =
-  "block w-full min-w-0 rounded border border-custom-border-200 bg-custom-background-100 px-3 py-2 text-sm outline-none focus:border-custom-primary-100 focus-visible:ring-1 focus-visible:ring-custom-primary-100";
+  "playbook-input block w-full min-w-0 rounded border border-custom-border-200 bg-custom-background-100 px-3 py-2 text-sm outline-none focus:border-custom-primary-100 focus-visible:ring-1 focus-visible:ring-custom-primary-100";
 export const buttonClass =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded border border-custom-border-200 px-3 py-1.5 text-sm font-medium hover:bg-custom-background-90 disabled:cursor-not-allowed disabled:opacity-50";
+  "playbook-button inline-flex min-h-9 items-center justify-center gap-1.5 rounded border border-custom-border-200 px-3 py-1.5 text-sm font-medium hover:bg-custom-background-90 disabled:cursor-not-allowed disabled:opacity-50";
 export const primaryClass =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded bg-custom-primary-100 px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
+  "playbook-primary inline-flex min-h-9 items-center justify-center gap-1.5 rounded bg-custom-primary-100 px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
+  const optionalSuffix = " (optional)";
+  const optional = label.endsWith(optionalSuffix);
   return (
     <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-      {label}
+      <span>
+        {optional ? label.slice(0, -optionalSuffix.length) : label}
+        {optional && <span className="font-normal text-custom-text-200">{optionalSuffix}</span>}
+      </span>
       {children}
     </label>
   );
@@ -24,12 +29,14 @@ export function TextField({
   onChange,
   maxLength = 80,
   area = false,
+  inputRef,
 }: {
   label: string;
   value?: string;
   onChange: (value: string) => void;
   maxLength?: number;
   area?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
 }) {
   return (
     <Field label={label}>
@@ -43,6 +50,7 @@ export function TextField({
         />
       ) : (
         <input
+          ref={inputRef}
           className={inputClass}
           value={value || ""}
           maxLength={maxLength}
@@ -55,7 +63,13 @@ export function TextField({
 
 export function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" className={buttonClass} aria-label={label} title={label} onClick={onClick}>
+    <button
+      type="button"
+      className={`${buttonClass} playbook-remove`}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
       <Trash2 size={15} />
     </button>
   );
@@ -63,7 +77,7 @@ export function RemoveButton({ label, onClick }: { label: string; onClick: () =>
 
 export function AddButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <button type="button" className={buttonClass} disabled={disabled} onClick={onClick}>
+    <button type="button" className={primaryClass} disabled={disabled} onClick={onClick}>
       <Plus size={15} />
       {label}
     </button>
@@ -241,11 +255,13 @@ export function AssignmentFields({
 
 export function TextRows({
   label,
+  addLabel,
   rows,
   maxLength,
   onChange,
 }: {
   label: string;
+  addLabel: string;
   rows: string[];
   maxLength: number;
   onChange: (rows: string[]) => void;
@@ -270,7 +286,7 @@ export function TextRows({
         </div>
       ))}
       <div>
-        <AddButton disabled={rows.length >= 24} label="Add row" onClick={() => onChange([...rows, ""])} />
+        <AddButton disabled={rows.length >= 24} label={addLabel} onClick={() => onChange([...rows, ""])} />
       </div>
     </fieldset>
   );

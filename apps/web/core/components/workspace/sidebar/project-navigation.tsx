@@ -5,8 +5,7 @@ import React, { useCallback, useMemo } from "react";
 import { observer } from "mobx-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import useSWR from "swr";
-import { BookOpen, Users2Icon, VideoIcon } from "lucide-react";
+import { Users2Icon, VideoIcon } from "lucide-react";
 import { EUserPermissionsLevel, EUserPermissions } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import { CycleIcon, IntakeIcon, ModuleIcon, PageIcon, ViewsIcon, WorkItemsIcon } from "@plane/propel/icons";
@@ -19,7 +18,7 @@ import { useAppTheme } from "@/hooks/store/use-app-theme";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
-import { playbookConfigKey, playbookService } from "@/services/playbook.service";
+import { usePlaybookConfig } from "@/plane-web/features/playbook/use-playbook-config";
 
 export type TNavigationItem = {
   name: string;
@@ -57,20 +56,19 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
     : undefined;
   const workItem = workItemId ? getIssueById(workItemId) : undefined;
   const project = getPartialProjectById(projectId);
-  const playbookAddress = { workspaceSlug, projectId };
-  const mayUsePlaybook =
-    project &&
+  const mayUsePlaybookWithoutPages =
+    project?.page_view === false &&
     allowPermissions(
       [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
       EUserPermissionsLevel.PROJECT,
       workspaceSlug,
       projectId
     );
-  const { data: playbookConfig, error: playbookError } = useSWR(
-    mayUsePlaybook ? playbookConfigKey(playbookAddress) : null,
-    () => playbookService.config(playbookAddress),
-    { shouldRetryOnError: false }
+  const { data: playbookConfig, error: playbookError } = usePlaybookConfig(
+    { workspaceSlug, projectId },
+    mayUsePlaybookWithoutPages
   );
+  const showPages = Boolean(project?.page_view || (playbookConfig && !playbookError));
   // handlers
   const handleProjectClick = () => {
     if (window.innerWidth < 768) {
@@ -129,7 +127,7 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
         href: `/${workspaceSlug}/projects/${projectId}/pages`,
         icon: PageIcon,
         access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST, EUserPermissions.USER],
-        shouldRender: project.page_view,
+        shouldRender: showPages,
         sortOrder: 5,
       },
       {
@@ -140,16 +138,6 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
         icon: IntakeIcon,
         access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST],
         shouldRender: project.inbox_view,
-        sortOrder: 6,
-      },
-      {
-        i18n_key: "Playbook",
-        key: "playbook",
-        name: "Playbook",
-        href: `/${workspaceSlug}/projects/${projectId}/playbook`,
-        icon: BookOpen,
-        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
-        shouldRender: Boolean(playbookConfig && !playbookError),
         sortOrder: 6,
       },
       {
@@ -173,7 +161,7 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
         sortOrder: 8,
       },
     ],
-    [project, playbookConfig, playbookError]
+    [project, showPages]
   );
 
   // memoized navigation items and adding additional navigation items

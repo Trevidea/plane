@@ -75,6 +75,12 @@ export const playbookConfigKey = ({ workspaceSlug, projectId }: ProgramAddress) 
   workspaceSlug,
   projectId,
 ];
+export const playbookDraftKey = ({ workspaceSlug, projectId }: ProgramAddress, draftId: string) => [
+  "playbook-draft",
+  workspaceSlug,
+  projectId,
+  draftId,
+];
 
 function path({ workspaceSlug, projectId }: ProgramAddress, route: string) {
   return `/api/workspaces/${encodeURIComponent(workspaceSlug)}/projects/${projectId}/playbook/${route}/`;

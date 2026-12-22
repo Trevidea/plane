@@ -22,6 +22,8 @@ import { captureError, captureSuccess } from "@/helpers/event-tracker.helper";
 import { useProject } from "@/hooks/store/use-project";
 // plane web
 import { CommonProjectBreadcrumbs } from "@/plane-web/components/breadcrumbs/common";
+import { NewPlayButton } from "@/plane-web/features/playbook/page-library";
+import { usePlaybookConfig } from "@/plane-web/features/playbook/use-playbook-config";
 // plane web hooks
 import { EPageStoreType, usePageStore } from "@/plane-web/hooks/store";
 
@@ -30,12 +32,16 @@ export const PagesListHeader = observer(() => {
   const [isCreatingPage, setIsCreatingPage] = useState(false);
   // router
   const router = useRouter();
-  const { workspaceSlug } = useParams();
+  const { workspaceSlug, projectId } = useParams<{ workspaceSlug: string; projectId: string }>();
   const searchParams = useSearchParams();
   const pageType = searchParams.get("type");
   // store hooks
   const { currentProjectDetails, loader } = useProject();
   const { canCurrentUserCreatePage, createPage } = usePageStore(EPageStoreType.PROJECT);
+  const address = { workspaceSlug, projectId };
+  const config = usePlaybookConfig(address, canCurrentUserCreatePage);
+  const canCreatePlay = Boolean(config.data && !config.error);
+  const canCreatePage = canCurrentUserCreatePage && currentProjectDetails?.page_view !== false;
   // handle page create
   const handleCreatePage = async () => {
     setIsCreatingPage(true);
@@ -84,20 +90,21 @@ export const PagesListHeader = observer(() => {
           />
         </Breadcrumbs>
       </Header.LeftItem>
-      {canCurrentUserCreatePage ? (
-        <Header.RightItem>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleCreatePage}
-            loading={isCreatingPage}
-            data-ph-element={PROJECT_TRACKER_ELEMENTS.CREATE_HEADER_BUTTON}
-          >
-            {isCreatingPage ? "Adding" : "Add page"}
-          </Button>
+      {(canCreatePage || canCreatePlay) && (
+        <Header.RightItem className="shrink-0 gap-2">
+          {canCreatePage && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleCreatePage}
+              loading={isCreatingPage}
+              data-ph-element={PROJECT_TRACKER_ELEMENTS.CREATE_HEADER_BUTTON}
+            >
+              {isCreatingPage ? "Adding" : "Add page"}
+            </Button>
+          )}
+          {canCreatePlay && <NewPlayButton address={address} />}
         </Header.RightItem>
-      ) : (
-        <></>
       )}
     </Header>
   );
