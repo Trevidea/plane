@@ -9,6 +9,7 @@ from .issue import urlpatterns as issue_urls
 from .module import urlpatterns as module_urls
 from .notification import urlpatterns as notification_urls
 from .page import urlpatterns as page_urls
+from .playbook import urlpatterns as playbook_urls
 from .player import urlpatterns as player_urls
 from .project import urlpatterns as project_urls
 from .roster import urlpatterns as roster_urls
@@ -35,6 +36,7 @@ urlpatterns = [
     *module_urls,
     *notification_urls,
     *page_urls,
+    *playbook_urls,
     *project_urls,
     *roster_urls,
     *team_admin_urls,

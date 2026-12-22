@@ -6,6 +6,8 @@ import type { TDocumentPayload, TPage } from "@plane/types";
 import { APIService } from "@/services/api.service";
 import { FileUploadService } from "@/services/file-upload.service";
 
+export type ProjectPageListItem = TPage & { is_play?: boolean; can_edit_play?: boolean };
+
 export class ProjectPageService extends APIService {
   private fileUploadService: FileUploadService;
 
@@ -15,8 +17,10 @@ export class ProjectPageService extends APIService {
     this.fileUploadService = new FileUploadService();
   }
 
-  async fetchAll(workspaceSlug: string, projectId: string): Promise<TPage[]> {
-    return this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/pages/`)
+  async fetchAll(workspaceSlug: string, projectId: string, includePlays = false): Promise<ProjectPageListItem[]> {
+    return this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/pages/`, {
+      params: includePlays ? { include_plays: true } : undefined,
+    })
       .then((response) => response?.data)
       .catch((error) => {
         throw error?.response?.data;

@@ -3,7 +3,7 @@
 import { Fragment, useState } from "react";
 import { ChevronDown, ChevronRight, FileClock, Inbox } from "lucide-react";
 import { cn } from "@plane/utils";
-import { formatDate, formatMilliseconds, label, submissionLabel } from "./model";
+import { analysisEvidence, formatDate, formatMilliseconds, label, submissionLabel } from "./model";
 import { ReportExportButton } from "./report-export-button";
 import type { DiagnosticsIncident, DiagnosticsRun } from "./types";
 
@@ -12,7 +12,9 @@ export function StateBadge({ value }: { value: string }) {
     ? "bg-emerald-500/10 text-emerald-700 [[data-theme^=dark]_&]:text-emerald-400"
     : ["failed", "blocked"].includes(value)
       ? "bg-red-500/10 text-red-700 [[data-theme^=dark]_&]:text-red-400"
-      : ["queued", "running", "retry", "deferred", "waiting-analysis", "sending"].includes(value)
+      : ["queued", "running", "retry", "deferred", "delayed", "incomplete", "waiting-analysis", "sending"].includes(
+            value
+          )
         ? "bg-amber-500/10 text-amber-700 [[data-theme^=dark]_&]:text-amber-400"
         : "bg-custom-background-80 text-custom-text-200";
   return (
@@ -24,6 +26,10 @@ export function StateBadge({ value }: { value: string }) {
 
 export function AnalysisHistory({ runs, exportUrl }: { runs: DiagnosticsRun[]; exportUrl?: (id: string) => string }) {
   const [expanded, setExpanded] = useState<string | null>(null);
+  const canExport = (run: DiagnosticsRun) => run.status === "completed" && run.report_available;
+  const showExport = !!exportUrl && runs.some(canExport);
+  const columns = ["", "Analysis · UTC", "Status", "Evidence", "Operations", "P95 confirmation", "Error events"];
+  if (showExport) columns.push("Export");
   if (!runs.length)
     return (
       <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 text-sm text-custom-text-300">
@@ -37,16 +43,7 @@ export function AnalysisHistory({ runs, exportUrl }: { runs: DiagnosticsRun[]; e
         <caption className="sr-only">Retained diagnostics analyses</caption>
         <thead className="border-b border-custom-border-200 text-xs text-custom-text-300">
           <tr>
-            {[
-              "",
-              "Analysis · UTC",
-              "Status",
-              "Evidence",
-              "Operations",
-              "P95 confirmation",
-              "Error events",
-              "Export",
-            ].map((name) => (
+            {columns.map((name) => (
               <th key={name} scope="col" className="px-3 py-3 font-medium">
                 {name}
               </th>
@@ -76,30 +73,32 @@ export function AnalysisHistory({ runs, exportUrl }: { runs: DiagnosticsRun[]; e
                   </span>
                 </th>
                 <td className="px-3 py-4">
-                  <StateBadge value={run.status} />
+                  <StateBadge
+                    value={run.status === "completed" && run.collection === "incomplete" ? "incomplete" : run.status}
+                  />
                 </td>
-                <td className="px-3 py-4 capitalize">{label(run.statistics?.coverage)}</td>
+                <td className="px-3 py-4">{analysisEvidence(run)}</td>
                 <td className="px-3 py-4 tabular-nums">{run.statistics?.summary.operations ?? "Not recorded"}</td>
                 <td className="whitespace-nowrap px-3 py-4 tabular-nums">
                   {formatMilliseconds(run.statistics?.summary.latency_ms.p95)}
                 </td>
                 <td className="px-3 py-4 tabular-nums">{run.statistics?.summary.error_events ?? "Not recorded"}</td>
-                <td className="px-3 py-4">
-                  {exportUrl && run.status === "completed" && run.report_available ? (
-                    <ReportExportButton id={run.id} url={exportUrl(run.id)} />
-                  ) : null}
-                </td>
+                {showExport ? (
+                  <td className="px-3 py-4">
+                    {canExport(run) ? <ReportExportButton id={run.id} url={exportUrl(run.id)} /> : null}
+                  </td>
+                ) : null}
               </tr>
               {expanded === run.id ? (
                 <tr id={`analysis-${run.id}`} className="border-b border-custom-border-200">
-                  <td colSpan={8} className="bg-custom-background-90 px-5 py-4">
+                  <td colSpan={columns.length} className="bg-custom-background-90 px-5 py-4">
                     <p className="font-medium">
                       {run.customer_summary?.headline || "No customer summary is available."}
                     </p>
                     <p className="mt-2 text-xs text-custom-text-300">
                       {formatDate(run.window.from)} – {formatDate(run.window.to)} UTC
                     </p>
-                    {run.reason_code ? (
+                    {run.reason_code && run.reason_code !== "NONE" ? (
                       <p className="mt-2 text-xs text-custom-text-200">Result: {label(run.reason_code)}</p>
                     ) : null}
                     {run.customer_summary?.actions.length ? (

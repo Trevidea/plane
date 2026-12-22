@@ -7,6 +7,7 @@ export type DiagnosticsRun = {
   updated_at: string;
   window: { from: string; to: string };
   report_available: boolean;
+  collection?: "incomplete" | "unverified" | "no-measurements" | "recorded";
   customer_summary: {
     headline: string;
     status: string;
@@ -79,7 +80,7 @@ export type DiagnosticsOverview = {
     };
     analysis: { state: string; pending: number | null; failed_recent: number | null; reason: string };
     delivery: { state: string; pending: number | null; blocked: number | null; reason: string };
-  };
+  } | null;
   automation: {
     enabled: boolean;
     status: string;

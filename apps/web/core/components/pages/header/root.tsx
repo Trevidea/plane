@@ -21,14 +21,16 @@ import { PageSearchInput } from "../list/search-input";
 import { PageTabNavigation } from "../list/tab-navigation";
 
 type Props = {
-  pageType: TPageNavigationTabs;
+  pageType: TPageNavigationTabs | "play-drafts";
   projectId: string;
   storeType: EPageStoreType;
   workspaceSlug: string;
+  canUsePlaybook: boolean;
+  playsOnly: boolean;
 };
 
 export const PagesListHeaderRoot: React.FC<Props> = observer((props) => {
-  const { pageType, projectId, storeType, workspaceSlug } = props;
+  const { pageType, projectId, storeType, workspaceSlug, canUsePlaybook, playsOnly } = props;
   const { t } = useTranslation();
   // store hooks
   const { filters, updateFilters, clearAllFilters } = usePageStore(storeType);
@@ -52,41 +54,50 @@ export const PagesListHeaderRoot: React.FC<Props> = observer((props) => {
   );
 
   const isFiltersApplied = calculateTotalFilters(filters?.filters ?? {}) !== 0;
+  const showTools = pageType !== "play-drafts";
 
   return (
     <>
-      <Header variant={EHeaderVariant.SECONDARY}>
+      <Header variant={EHeaderVariant.SECONDARY} className="shrink-0 flex-wrap items-center gap-x-3">
         <Header.LeftItem>
-          <PageTabNavigation workspaceSlug={workspaceSlug} projectId={projectId} pageType={pageType} />
+          <PageTabNavigation
+            workspaceSlug={workspaceSlug}
+            projectId={projectId}
+            pageType={pageType}
+            canUsePlaybook={canUsePlaybook}
+            playsOnly={playsOnly}
+          />
         </Header.LeftItem>
-        <Header.RightItem className="items-center">
-          <PageSearchInput
-            searchQuery={filters.searchQuery}
-            updateSearchQuery={(val) => updateFilters("searchQuery", val)}
-          />
-          <PageOrderByDropdown
-            sortBy={filters.sortBy}
-            sortKey={filters.sortKey}
-            onChange={(val) => {
-              if (val.key) updateFilters("sortKey", val.key);
-              if (val.order) updateFilters("sortBy", val.order);
-            }}
-          />
-          <FiltersDropdown
-            icon={<ListFilter className="h-3 w-3" />}
-            title={t("common.filters")}
-            placement="bottom-end"
-            isFiltersApplied={isFiltersApplied}
-          >
-            <PageFiltersSelection
-              filters={filters}
-              handleFiltersUpdate={updateFilters}
-              memberIds={workspaceMemberIds ?? undefined}
+        {showTools && (
+          <Header.RightItem className="ml-auto max-w-full flex-wrap items-center py-2">
+            <PageSearchInput
+              searchQuery={filters.searchQuery}
+              updateSearchQuery={(val) => updateFilters("searchQuery", val)}
             />
-          </FiltersDropdown>
-        </Header.RightItem>
+            <PageOrderByDropdown
+              sortBy={filters.sortBy}
+              sortKey={filters.sortKey}
+              onChange={(val) => {
+                if (val.key) updateFilters("sortKey", val.key);
+                if (val.order) updateFilters("sortBy", val.order);
+              }}
+            />
+            <FiltersDropdown
+              icon={<ListFilter className="h-3 w-3" />}
+              title={t("common.filters")}
+              placement="bottom-end"
+              isFiltersApplied={isFiltersApplied}
+            >
+              <PageFiltersSelection
+                filters={filters}
+                handleFiltersUpdate={updateFilters}
+                memberIds={workspaceMemberIds ?? undefined}
+              />
+            </FiltersDropdown>
+          </Header.RightItem>
+        )}
       </Header>
-      {calculateTotalFilters(filters?.filters ?? {}) !== 0 && (
+      {showTools && isFiltersApplied && (
         <Header variant={EHeaderVariant.TERNARY}>
           <PageAppliedFiltersList
             appliedFilters={filters.filters ?? {}}

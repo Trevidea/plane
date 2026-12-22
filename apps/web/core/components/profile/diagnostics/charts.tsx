@@ -202,11 +202,19 @@ export function HistoryCharts({ runs }: { runs: DiagnosticsRun[] }) {
   const points = historyPoints(runs);
   const hasLatency = points.some((point) => point.p50 != null || point.p95 != null);
   const hasCounts = points.some((point) => point.operations != null || point.errors != null);
+  const hasBars = points.some((point) => (point.operations ?? 0) > 0 || (point.errors ?? 0) > 0);
+  const hasCoverageGaps = runs.some((run) => run.collection === "incomplete" || run.collection === "unverified");
+  const noActivity = runs.some((run) => run.collection === "no-measurements");
   return (
     <section
       className="grid min-w-0 grid-cols-1 gap-8 border-b border-custom-border-200 py-6 lg:grid-cols-2"
       aria-label="Historical analysis charts"
     >
+      {hasCoverageGaps ? (
+        <p className="text-xs text-custom-text-300 lg:col-span-2">
+          Some analyses have incomplete or unverified data. Missing values do not mean zero activity.
+        </p>
+      ) : null}
       <div className="min-w-0">
         <h2 className="text-sm font-semibold">Recorded confirmation latency</h2>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-custom-text-300">
@@ -290,12 +298,14 @@ export function HistoryCharts({ runs }: { runs: DiagnosticsRun[] }) {
           className="mt-4 h-[220px] w-full min-w-0"
           role="img"
           aria-label={
-            hasCounts
+            hasBars
               ? "Recorded operation and error-event counts per completed analysis"
-              : "No recorded operation counts in retained analyses"
+              : hasCounts
+                ? "No counted operations or error events in retained analyses"
+                : "No recorded operation counts in retained analyses"
           }
         >
-          {hasCounts ? (
+          {hasBars ? (
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={points} margin={{ top: 10, right: 10, bottom: 0, left: 0 }} accessibilityLayer>
                 <CartesianGrid vertical={false} stroke="rgb(var(--color-border-100))" strokeDasharray="3 3" />
@@ -321,7 +331,13 @@ export function HistoryCharts({ runs }: { runs: DiagnosticsRun[] }) {
               </BarChart>
             </ResponsiveContainer>
           ) : (
-            <EmptyChart>No recorded analysis statistics</EmptyChart>
+            <EmptyChart>
+              {hasCounts
+                ? "No counted operations or error events in retained analyses"
+                : noActivity && !hasCoverageGaps
+                  ? "No monitored activity recorded"
+                  : "No recorded analysis statistics"}
+            </EmptyChart>
           )}
         </div>
       </div>

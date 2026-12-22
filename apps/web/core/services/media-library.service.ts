@@ -405,7 +405,7 @@ export class MediaLibraryService extends APIService {
     workspaceSlug: string,
     projectId: string,
     packageId: string,
-    params?: TMediaLibraryArtifactsQuery,
+    params?: TMediaLibraryArtifactsQuery | URLSearchParams,
     config?: AxiosRequestConfig
   ): Promise<TMediaArtifactsResponse> {
     return this.get(

@@ -18,6 +18,7 @@ import { useAppTheme } from "@/hooks/store/use-app-theme";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
+import { usePlaybookConfig } from "@/plane-web/features/playbook/use-playbook-config";
 import { getTeamActivityNavigation } from "@/plane-web/components/projects/navigation/helper";
 import {
   teamOverviewNavigation,
@@ -61,6 +62,19 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
     : undefined;
   const workItem = workItemId ? getIssueById(workItemId) : undefined;
   const project = getPartialProjectById(projectId);
+  const mayUsePlaybookWithoutPages =
+    project?.page_view === false &&
+    allowPermissions(
+      [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
+      EUserPermissionsLevel.PROJECT,
+      workspaceSlug,
+      projectId
+    );
+  const { data: playbookConfig, error: playbookError } = usePlaybookConfig(
+    { workspaceSlug, projectId },
+    mayUsePlaybookWithoutPages
+  );
+  const showPages = Boolean(project?.page_view || (playbookConfig && !playbookError));
   // handlers
   const handleProjectClick = () => {
     if (window.innerWidth < 768) {
@@ -120,7 +134,7 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
         href: `/${workspaceSlug}/projects/${projectId}/pages`,
         icon: PageIcon,
         access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER, EUserPermissions.GUEST, EUserPermissions.USER],
-        shouldRender: project.page_view,
+        shouldRender: showPages,
         sortOrder: 5,
       },
       {
@@ -154,7 +168,7 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
         sortOrder: 8,
       },
     ],
-    [project]
+    [project, showPages]
   );
 
   // memoized navigation items and adding additional navigation items

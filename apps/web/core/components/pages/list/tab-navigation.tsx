@@ -8,11 +8,13 @@ import { cn } from "@plane/utils";
 type TPageTabNavigation = {
   workspaceSlug: string;
   projectId: string;
-  pageType: TPageNavigationTabs;
+  pageType: TPageNavigationTabs | "play-drafts";
+  canUsePlaybook: boolean;
+  playsOnly: boolean;
 };
 
 // pages tab options
-const pageTabs: { key: TPageNavigationTabs; label: string }[] = [
+const pageTabs: { key: TPageTabNavigation["pageType"]; label: string }[] = [
   {
     key: "public",
     label: "Public",
@@ -28,19 +30,19 @@ const pageTabs: { key: TPageNavigationTabs; label: string }[] = [
 ];
 
 export const PageTabNavigation: FC<TPageTabNavigation> = (props) => {
-  const { workspaceSlug, projectId, pageType } = props;
-
-  const handleTabClick = (e: React.MouseEvent<HTMLAnchorElement>, tabKey: TPageNavigationTabs) => {
-    if (tabKey === pageType) e.preventDefault();
-  };
+  const { workspaceSlug, projectId, pageType, canUsePlaybook, playsOnly } = props;
+  const tabs = playsOnly
+    ? [{ key: "public", label: "Plays" }]
+    : pageTabs.map((tab) => (canUsePlaybook && tab.key === "public" ? { ...tab, label: "Library" } : tab));
+  if (canUsePlaybook) tabs.push({ key: "play-drafts", label: "My drafts" });
 
   return (
-    <div className="relative flex items-center">
-      {pageTabs.map((tab) => (
+    <nav aria-label="Pages views" className="relative flex items-center">
+      {tabs.map((tab) => (
         <Link
           key={tab.key}
           href={`/${workspaceSlug}/projects/${projectId}/pages?type=${tab.key}`}
-          onClick={(e) => handleTabClick(e, tab.key)}
+          aria-current={tab.key === pageType ? "page" : undefined}
         >
           <span
             className={cn(`block p-3 py-4 text-sm font-medium transition-all`, {
@@ -56,6 +58,6 @@ export const PageTabNavigation: FC<TPageTabNavigation> = (props) => {
           />
         </Link>
       ))}
-    </div>
+    </nav>
   );
 };

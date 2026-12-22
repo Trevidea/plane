@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { observer } from "mobx-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import { Check, UsersRound } from "lucide-react";
@@ -10,6 +11,7 @@ import { Avatar, Button, Loader } from "@plane/ui";
 import { cn } from "@plane/utils";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProjectState } from "@/hooks/store/use-project-state";
+import { playbookDetailPath } from "@/plane-web/features/playbook/routes";
 import { IssueService } from "@/services/issue/issue.service";
 import type { TIssueOperations } from "../../issue-detail";
 import { CoachingCardClips } from "../../issue-detail/coaching-card-clips";
@@ -74,7 +76,8 @@ export const CoachingCardPeekContent = observer(
       { revalidateOnFocus: false }
     );
     const config = alignCardStageConfig(fetchedConfig, getProjectStates(projectId));
-    const canEditRecipients = !issue.archived_at && canEditCoachingCardRecipients(config, issue.state_id);
+    const isPlay = issue.coaching_card_data?.card_type === "Play";
+    const canEditRecipients = !isPlay && !issue.archived_at && canEditCoachingCardRecipients(config, issue.state_id);
     const refresh = useCallback(
       async (regroup = false) => {
         await fetchIssue(workspaceSlug, projectId, issue.id);
@@ -143,9 +146,23 @@ export const CoachingCardPeekContent = observer(
         ? `${first.jersey_number ? `#${first.jersey_number.replace(/^#/, "")} — ` : ""}${first.name}`
         : "Unassigned");
     const progress = cardStageProgress(config?.stages ?? [], issue.state_id);
-    const { available, next } = getCardStageActions(config, issue.state_id);
+    const actions = getCardStageActions(config, issue.state_id);
+    const currentRole = getCardStageRole(config?.stages.find((stage) => stage.id === issue.state_id));
+    const nextRole = currentRole === "reviewed" ? "practice" : currentRole === "practice" ? "verified" : undefined;
+    const next = isPlay
+      ? config?.stages.find((stage) => nextRole && getCardStageRole(stage) === nextRole)
+      : actions.next;
+    const available = isPlay ? [] : actions.available;
     const overview = (
       <div className="space-y-6 py-4">
+        {isPlay && (
+          <Link
+            href={playbookDetailPath({ workspaceSlug, projectId }, "copy", issue.id)}
+            className="text-sm font-medium text-custom-primary-100 hover:underline"
+          >
+            Open published play
+          </Link>
+        )}
         <section aria-label="Workflow progress" className="space-y-3">
           <h3 className="text-base font-semibold text-custom-text-100">Workflow</h3>
           {configLoading && (
@@ -224,7 +241,7 @@ export const CoachingCardPeekContent = observer(
           issue={issue}
           workspaceSlug={workspaceSlug}
           projectId={projectId}
-          disabled={disabled}
+          disabled={disabled || isPlay}
           issueOperations={issueOperations}
           onSave={save}
           editorRef={editorRef}
@@ -232,7 +249,7 @@ export const CoachingCardPeekContent = observer(
         <CoachingCardProperties
           issue={issue}
           projectId={projectId}
-          disabled={disabled || saving}
+          disabled={disabled || saving || isPlay}
           config={config}
           onSave={save}
           onAssign={() => setAssigning(true)}
@@ -277,7 +294,7 @@ export const CoachingCardPeekContent = observer(
           projectId={projectId}
           issueId={issue.id}
           value={issue.name}
-          disabled={disabled}
+          disabled={disabled || isPlay}
           isSubmitting={isSubmitting}
           setIsSubmitting={setIsSubmitting}
           issueOperations={titleOperations}
@@ -319,7 +336,7 @@ export const CoachingCardPeekContent = observer(
             <div className="py-4">
               <CoachingCardClips
                 viewOnly
-                allowAdding
+                allowAdding={!isPlay}
                 issue={issue}
                 workspaceSlug={workspaceSlug}
                 projectId={projectId}

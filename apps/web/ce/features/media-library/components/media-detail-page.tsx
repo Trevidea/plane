@@ -1,6 +1,5 @@
 "use client";
 
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DOMPurify from "dompurify";
 import Link from "next/link";
@@ -20,6 +19,7 @@ import {
 } from "@/components/annotation";
 import { LogoSpinner } from "@/components/common/logo-spinner";
 import { SgEventDetailPage } from "@/components/issues/issue-detail/sg-event-detail-page";
+import { beginWorkflow, observeVideoReadiness } from "@/helpers/workflow-diagnostics";
 import { useMember } from "@/hooks/store/use-member";
 import { useAppRouter } from "@/hooks/use-app-router";
 import { useUserReadOnly } from "@/hooks/use-user-readonly";
@@ -199,7 +199,8 @@ const MediaDetailPage = () => {
   const searchParams = useSearchParams();
   const fromParam = searchParams.get("from") ?? "";
   const annotationParam = (searchParams.get("annotation") ?? searchParams.get("annotate") ?? "").toLowerCase();
-  const shouldOpenVideoAnnotationWorkspaceFromQuery = !isReadOnlyUser && ["1", "true", "open", "video"].includes(annotationParam);
+  const shouldOpenVideoAnnotationWorkspaceFromQuery =
+    !isReadOnlyUser && ["1", "true", "open", "video"].includes(annotationParam);
   const annotationSessionParam = searchParams.get("annotationSession") ?? "";
   const annotationStreamParam = searchParams.get("stream") ?? "";
   const annotationStreamIdParam = searchParams.get("streamId") ?? "";
@@ -1080,6 +1081,29 @@ const MediaDetailPage = () => {
     player.src(source);
     player.poster(item?.thumbnail ?? "");
   }, [item?.thumbnail, effectiveVideoSrc, isCustomPlaylistAnnotation, resolvedVideoFormat]);
+
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!player || !effectiveVideoSrc || !isVideo || isReadOnlyUser) return;
+    const video = player.el()?.querySelector("video") ?? videoRef.current;
+    if (!video) return;
+    const readiness = observeVideoReadiness(video, true, () => beginWorkflow(workspaceSlug, projectId, "playback"));
+    player.on("error", readiness.fail);
+    return () => {
+      if (!player.isDisposed()) player.off("error", readiness.fail);
+      readiness.dispose();
+    };
+  }, [
+    item?.thumbnail,
+    effectiveVideoSrc,
+    isCustomPlaylistAnnotation,
+    isHls,
+    isReadOnlyUser,
+    isVideo,
+    projectId,
+    resolvedVideoFormat,
+    workspaceSlug,
+  ]);
 
   useEffect(() => {
     const player = playerRef.current;

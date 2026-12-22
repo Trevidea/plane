@@ -1,0 +1,445 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const { PLAYBOOK_URL, PLAYBOOK_EMAIL, PLAYBOOK_PASSWORD, PLAYBOOK_SCREENSHOT, PLAYBOOK_TEST_PLAYER } = process.env;
+const testPublishing = process.env.PLAYBOOK_TEST_PUBLISH === "1";
+const testFilm = process.env.PLAYBOOK_TEST_FILM;
+const draftScreenshots = process.env.PLAYBOOK_DRAFT_SCREENSHOT_PREFIX;
+assert(PLAYBOOK_URL && PLAYBOOK_EMAIL && PLAYBOOK_PASSWORD, "Use an isolated Playbook preview and assigned coach.");
+assert(!testPublishing || PLAYBOOK_TEST_PLAYER, "Publishing requires a synthetic test player.");
+const base = new URL(PLAYBOOK_URL);
+const pagesUrl = new URL(base.pathname.replace(/\/playbook\/?$/, "/pages/"), base);
+assert(!testFilm || (testPublishing && base.hostname === "127.0.0.1"), "Use a loopback preview for synthetic film.");
+const revisedTitle = "Horns Flare revised browser check";
+const api = `/api/workspaces${base.pathname}`;
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE, headless: true });
+let page;
+
+async function checkControlContrast(page) {
+  const input = page.getByLabel("Play name", { exact: true });
+  const colors = (locator) =>
+    locator.evaluate((element) => {
+      const { backgroundColor, borderTopWidth, color } = getComputedStyle(element);
+      return { backgroundColor, borderTopWidth, color };
+    });
+  const field = await colors(input);
+  const primary = await colors(page.getByRole("button", { name: "Next", exact: true }));
+  const secondary = await colors(page.getByRole("button", { name: "Back to Pages" }));
+  const theme = await page.getByRole("heading", { name: "New play", exact: true }).evaluate((element) => {
+    const styles = getComputedStyle(element.closest("header").parentElement);
+    return {
+      surface: styles.backgroundColor,
+      subtle: `rgb(${styles.getPropertyValue("--color-background-90").trim()})`,
+      primary: `rgb(${styles.getPropertyValue("--color-primary-100").trim()})`,
+    };
+  });
+  assert.equal(field.backgroundColor, theme.subtle);
+  assert.equal(secondary.backgroundColor, theme.surface);
+  assert.equal(primary.backgroundColor, theme.primary);
+  for (const control of [field, primary, secondary]) assert.equal(control.borderTopWidth, "0px");
+  const ratios = await page.evaluate(
+    ({ field, primary, secondary, surface }) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d");
+      const luminance = (color) => {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3), (channel) => {
+          const s = channel / 255;
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const contrast = (one, two) => {
+        const a = luminance(one);
+        const b = luminance(two);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      };
+      return [
+        contrast(field.backgroundColor, surface),
+        contrast(field.backgroundColor, secondary.backgroundColor),
+        ...[field, primary, secondary].map(({ color, backgroundColor }) => contrast(color, backgroundColor)),
+      ];
+    },
+    { field, primary, secondary, surface: theme.surface }
+  );
+  const [fieldSurface, buttonSurface, ...textContrast] = ratios;
+  assert(fieldSurface >= 1.05 && fieldSurface <= 1.17 && buttonSurface >= 1.05, `Control fills: ${ratios.join(", ")}`);
+  assert(
+    textContrast.every((ratio) => ratio >= 4.5),
+    `Control labels: ${textContrast.join(", ")}`
+  );
+  assert.notEqual(secondary.backgroundColor, primary.backgroundColor);
+  await input.focus();
+  assert.equal(await input.evaluate((element) => getComputedStyle(element).outlineStyle), "solid");
+  await input.blur();
+}
+
+try {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const csrf = await context.request.get(new URL("/auth/get-csrf-token/", base).href);
+  assert.equal(csrf.status(), 200);
+  const { csrf_token } = await csrf.json();
+  const signIn = await context.request.post(new URL("/auth/sign-in/", base).href, {
+    form: { email: PLAYBOOK_EMAIL, password: PLAYBOOK_PASSWORD, csrfmiddlewaretoken: csrf_token },
+    headers: { Origin: base.origin },
+    maxRedirects: 0,
+  });
+  assert.equal(signIn.status(), 302);
+  const config = await context.request.get(new URL(`${api}config/`, base).href);
+  assert.equal(config.status(), 200, await config.text());
+  assert.equal((await config.json()).preset, "basketball", "Use a Basketball Program for this fixture.");
+
+  page = await context.newPage();
+  await page.goto(PLAYBOOK_URL, { waitUntil: "domcontentloaded", timeout: 90_000 });
+  await page.waitForURL((url) => url.pathname === pagesUrl.pathname, { timeout: 90_000 });
+  const newPlay = page.getByRole("button", { name: "New play", exact: true });
+  const addPage = newPlay.locator("..").getByRole("button", { name: "Add page", exact: true });
+  await newPlay.waitFor({ timeout: 90_000 });
+  await page.getByRole("link", { name: "Library", exact: true }).waitFor();
+  assert(await addPage.isVisible());
+  assert.equal(await page.getByRole("link", { name: "Playbook", exact: true }).count(), 0);
+
+  await addPage.click();
+  await page.waitForURL((url) => /^\/[^/]+\/projects\/[^/]+\/pages\/[\da-f-]{36}\/?$/.test(url.pathname));
+  const ordinaryPagePath = new URL(page.url()).pathname.replace(/\/$/, "");
+  const ordinaryPage = page.getByRole("region", { name: "Pages list" }).locator(`a[href^="${ordinaryPagePath}"]`);
+  await page.goto(pagesUrl.href, { waitUntil: "domcontentloaded" });
+  await ordinaryPage.waitFor();
+  if (draftScreenshots) {
+    await page.setViewportSize({ width: 2560, height: 1440 });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.locator('html[data-theme="dark"]').waitFor({ state: "attached" });
+    await page.screenshot({ path: `${draftScreenshots}-library-dark.png` });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+  await newPlay.click();
+  await page.getByLabel("Play name").fill("Horns Flare browser check");
+  await page.getByRole("combobox", { name: "Unit", exact: true }).selectOption("offense");
+  await page.getByRole("combobox", { name: "Category", exact: true }).selectOption("Sets");
+  await page.getByText("Draft saved", { exact: true }).waitFor();
+  const sidePreview = page.getByRole("complementary", { name: /play preview|diagram preview/i });
+  assert.equal(await sidePreview.count(), 0);
+  assert.equal(
+    await page.getByRole("progressbar", { name: "Required sections complete" }).getAttribute("aria-valuenow"),
+    "1"
+  );
+  await page.getByRole("heading", { name: "Basics", exact: true }).focus();
+  await checkControlContrast(page);
+  if (draftScreenshots) await page.screenshot({ path: `${draftScreenshots}-desktop.png` });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.locator('html[data-theme="dark"]').waitFor({ state: "attached", timeout: 5000 });
+  await checkControlContrast(page);
+  if (draftScreenshots) await page.screenshot({ path: `${draftScreenshots}-controls-dark.png` });
+  await page.emulateMedia({ colorScheme: "light" });
+
+  const draftId = new URL(page.url()).searchParams.get("draft");
+  await page.getByRole("button", { name: "Back to Pages" }).click();
+  await page.getByRole("link", { name: "My drafts", exact: true }).click();
+  const draftList = page.getByRole("region", { name: "Draft plays list" });
+  await draftList.locator(`a[href$="?draft=${draftId}"]`).filter({ hasText: "Horns Flare browser check" }).click();
+  assert.equal(await page.getByLabel("Play name").inputValue(), "Horns Flare browser check");
+
+  await page.reload();
+  await page.getByLabel("Play name").waitFor();
+  assert.equal(await page.getByLabel("Play name").inputValue(), "Horns Flare browser check");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  const diagram = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 240;
+    canvas.height = 144;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 240, 144);
+    ctx.strokeStyle = "#253746";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(12, 12, 216, 120);
+    ctx.strokeRect(88, 12, 64, 60);
+    ctx.beginPath();
+    ctx.arc(120, 72, 32, 0, Math.PI);
+    ctx.stroke();
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const dataTransfer = await page.evaluateHandle((base64) => {
+    const payload = new DataTransfer();
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    payload.items.add(new File([bytes], "court.png", { type: "image/png" }));
+    return payload;
+  }, diagram);
+  const upload = page.getByRole("group", { name: "Diagram upload" });
+  await upload.dispatchEvent("dragover", { dataTransfer });
+  await upload.getByText("Drop image here").waitFor();
+  await upload.dispatchEvent("drop", { dataTransfer });
+  await dataTransfer.dispose();
+  await page.getByAltText("Diagram to crop").waitFor();
+  await page.getByRole("button", { name: "Use diagram" }).click();
+  const diagramEditor = page.getByRole("region", { name: "Diagram", exact: true });
+  const savedDiagramImage = diagramEditor.getByAltText("Saved play diagram");
+  await savedDiagramImage.waitFor();
+  await savedDiagramImage.evaluate((image) => image.decode());
+  const desktopEditor = await diagramEditor.boundingBox();
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  const rail = await page.getByRole("navigation", { name: "Play form steps" }).boundingBox();
+  const editor = await diagramEditor.boundingBox();
+  const caption = await diagramEditor.getByLabel("Caption (optional)", { exact: true }).boundingBox();
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  const footerLeft = await next.evaluate((button) => button.closest("footer").getBoundingClientRect().left);
+  const nextBox = await next.boundingBox();
+  assert(rail.x - footerLeft <= 32, "The step rail should start at the workspace edge.");
+  assert(editor.width <= 1089 && editor.width >= desktopEditor.width, "The form should grow up to its readable width.");
+  assert.equal(await sidePreview.count(), 0);
+  assert(Math.abs(caption.x + caption.width - nextBox.x - nextBox.width) < 2, "Actions must align with the form.");
+  assert(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+    "The expanded layout must not overflow horizontally."
+  );
+  if (draftScreenshots) await page.screenshot({ path: `${draftScreenshots}-wide.png` });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const stepPicker = page.getByRole("combobox", { name: "Play form step" });
+  await stepPicker.selectOption("6");
+  assert(await page.getByRole("button", { name: "Create page", exact: true }).isDisabled());
+  await page.getByRole("button", { name: "Edit Basics", exact: true }).click();
+  assert.equal(await page.getByLabel("Play name").inputValue(), "Horns Flare browser check");
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (draftScreenshots) await page.screenshot({ path: `${draftScreenshots}-mobile.png` });
+  await stepPicker.selectOption("1");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByLabel("Job for 5").fill("Catch at the elbow");
+  const positions = page.getByRole("checkbox", { name: "Not in this play" });
+  for (let index = 0; index < 4; index += 1) await positions.nth(index).check();
+  await page.getByRole("button", { name: "4 Steps and counters" }).click();
+  const addStep = page.getByRole("button", { name: "Add sequence step" });
+  const background = (locator) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+  assert.equal(await background(addStep), await background(next));
+  await addStep.click();
+  await page.getByLabel("Sequence step 1", { exact: true }).fill("Enter from the wing");
+  await page.getByText("Step diagram (optional)", { exact: true }).click();
+  await page.getByLabel("Choose image").setInputFiles({
+    name: "entry.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(diagram, "base64"),
+  });
+  await page.getByRole("button", { name: "Use diagram" }).click();
+  await page.getByAltText("Saved play diagram").waitFor();
+  await page.getByRole("button", { name: "5 Coaching points" }).click();
+  await page.getByRole("button", { name: "Add coaching point", exact: true }).click();
+  await page.getByLabel("Coaching point 1", { exact: true }).fill("Time the cut with the pass.");
+  await page.getByRole("button", { name: "Add situation", exact: true }).click();
+  await page.getByLabel("Use it when 1", { exact: true }).fill("After a timeout.");
+  await page.getByRole("button", { name: "7 Review" }).click();
+  await page.getByText("Enter from the wing", { exact: true }).waitFor();
+  await page.getByText("Catch at the elbow", { exact: true }).waitFor();
+  await page.getByText("Time the cut with the pass.", { exact: true }).waitFor();
+  await page
+    .getByRole("region", { name: "Review", exact: true })
+    .getByAltText("Play diagram", { exact: true })
+    .waitFor();
+  assert.equal(await sidePreview.count(), 0);
+  if (draftScreenshots) {
+    await page.screenshot({ path: `${draftScreenshots}-review.png` });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.locator('html[data-theme="dark"]').waitFor({ state: "attached", timeout: 5000 });
+    await page.waitForFunction(() => {
+      const title = Array.from(document.querySelectorAll("h2")).find((heading) => heading.textContent === "Review");
+      const rgb = title && getComputedStyle(title).color.match(/\d+/g)?.slice(0, 3).map(Number);
+      return Boolean(rgb?.every((channel) => channel >= 170));
+    });
+    await page.screenshot({ path: `${draftScreenshots}-dark.png` });
+    await page.emulateMedia({ colorScheme: "light" });
+  }
+  await page.getByRole("button", { name: "Create and assign", exact: true }).click();
+  await page.waitForURL(/\?play=/, { timeout: 15_000 });
+  const composer = page.getByRole("dialog", { name: "Create Card" });
+  const composerTitle = composer.getByRole("heading", { name: "Create Card" });
+  await composerTitle.waitFor();
+  assert.equal(await composer.getByLabel("Title").inputValue(), "Horns Flare browser check");
+  await composer.getByAltText("Attached play diagram").waitFor();
+  if (testFilm) {
+    await composer.getByRole("button", { name: "Browse Media Library" }).click();
+    await composer.getByLabel("Search Media Library clips").fill(testFilm);
+    const option = composer
+      .getByRole("listitem")
+      .filter({ hasText: testFilm })
+      .filter({
+        has: page.getByRole("button", { name: "Add", exact: true }),
+      });
+    await option.getByRole("button", { name: "Add", exact: true }).click();
+    const candidate = composer
+      .getByRole("list", { name: "Available film" })
+      .getByRole("listitem")
+      .filter({ hasText: testFilm });
+    const approve = candidate.getByRole("button", { name: "Approve sharing" });
+    const include = candidate.getByRole("button", { name: "Include", exact: true });
+    await approve.or(include).waitFor();
+    if (await approve.isVisible()) {
+      await approve.click();
+      await candidate.getByLabel("Approval reference").fill("Synthetic browser test video");
+      await candidate.getByRole("checkbox", { name: /I confirm this version/ }).check();
+      await candidate.getByRole("button", { name: "Record approval" }).click();
+    } else {
+      await include.click();
+    }
+    await composer.getByRole("list", { name: "Included film" }).getByText(testFilm, { exact: true }).waitFor();
+  }
+  if (PLAYBOOK_TEST_PLAYER) {
+    await composer.getByRole("button", { name: "Show roster players" }).click();
+    await composer.getByLabel("Search roster players").fill(PLAYBOOK_TEST_PLAYER);
+    await composer.getByRole("checkbox", { name: new RegExp(PLAYBOOK_TEST_PLAYER) }).check();
+    await composer.getByRole("button", { name: "Hide roster players" }).click();
+    await composer.getByRole("button", { name: "Preview recipients" }).click();
+    await composer.getByText(`1 card for ${PLAYBOOK_TEST_PLAYER}`, { exact: true }).waitFor();
+  }
+  const savedNote = "Private assignment draft kept after closing the dialog.";
+  await composer.getByLabel("Coaching note (optional)").fill(savedNote);
+  await composer.getByLabel("Due date (optional)").fill("2027-01-09");
+  await composer.getByRole("button", { name: "Save draft", exact: true }).click();
+  await composer.getByText("Draft saved", { exact: true }).waitFor();
+  await composer.getByRole("button", { name: "Cancel" }).click();
+  await composerTitle.waitFor({ state: "hidden" });
+  await page.getByRole("heading", { name: "Horns Flare browser check", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Assign play" }).click();
+  await composerTitle.waitFor();
+  assert.equal(await composer.getByLabel("Coaching note (optional)").inputValue(), savedNote);
+  assert.equal(await composer.getByLabel("Due date (optional)").inputValue(), "2027-01-09");
+  if (testFilm) {
+    await composer.getByRole("list", { name: "Included film" }).getByText(testFilm, { exact: true }).waitFor();
+  }
+  let publishedCard;
+  if (testPublishing) {
+    await composer.getByRole("button", { name: "Preview recipients" }).click();
+    const result = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/publish/"));
+    await composer.getByRole("button", { name: "Publish 1 card" }).click();
+    const response = await result;
+    assert.equal(response.status(), 201, await response.text());
+    const body = await response.json();
+    assert.equal(body.created_count, 1);
+    publishedCard = body.card_ids[0];
+    const playId = new URL(page.url()).searchParams.get("play");
+    const removedDraft = await context.request.get(new URL(`${api}plays/${playId}/assignment-draft/`, base).href);
+    assert.deepEqual(await removedDraft.json(), { id: null, revision: 0, content: null });
+  } else {
+    await composer.getByRole("button", { name: "Cancel" }).click();
+  }
+  await composerTitle.waitFor({ state: "hidden" });
+  await page.getByText("Catch at the elbow", { exact: true }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.insertText(" and pivot");
+
+  await page.getByLabel("Play name").fill(revisedTitle);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("heading", { name: revisedTitle, exact: true }).waitFor();
+  await page.reload();
+  await page.getByRole("heading", { name: revisedTitle, exact: true }).waitFor();
+  await page.getByText("Catch at the elbow and pivot", { exact: true }).waitFor();
+  const savedDiagram = page.locator('img[src*="/diagram/"]').first();
+  await savedDiagram.waitFor();
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll('img[src*="/diagram/"]')).some((image) => image.naturalWidth > 0)
+  );
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll('img[src*="/diagram/?step="]')).some((image) => image.naturalWidth > 0)
+  );
+  assert(await page.getByRole("button", { name: "Save changes" }).isDisabled());
+  const revisedPlayId = new URL(page.url()).searchParams.get("play");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("header").getByRole("link", { name: "Pages", exact: true }).click();
+  const savedList = page.getByRole("region", { name: "Pages list" });
+  const savedPlay = savedList.locator(`a[href$="?play=${revisedPlayId}"]`);
+  await savedPlay.waitFor();
+  assert.match(await savedPlay.innerText(), new RegExp(revisedTitle));
+  assert(await savedPlay.getByText("Play", { exact: true }).isVisible());
+  assert(await ordinaryPage.isVisible());
+  await page.getByRole("button", { name: "Search pages", exact: true }).click();
+  const searchBox = page.getByRole("searchbox", { name: "Search pages" });
+  assert(await searchBox.evaluate((element) => document.activeElement === element));
+  await searchBox.fill("zz-no-such-play-zz");
+  await page.getByText("No matching pages or plays", { exact: true }).waitFor();
+  await searchBox.fill(revisedTitle);
+  await savedPlay.waitFor();
+  assert.equal(await ordinaryPage.count(), 0);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (draftScreenshots) await page.screenshot({ path: `${draftScreenshots}-library-mobile.png` });
+  await page.getByRole("button", { name: "Clear search", exact: true }).click();
+  const searchButton = page.getByRole("button", { name: "Search pages", exact: true });
+  await searchButton.waitFor();
+  await ordinaryPage.waitFor();
+
+  const playActions = savedPlay.locator("../..").getByRole("button", { name: `Actions for ${revisedTitle}` });
+  await playActions.click();
+  const copyLink = page.getByRole("menuitem", { name: "Copy link", exact: true });
+  const editPlay = page.getByRole("menuitem", { name: "Edit", exact: true });
+  const assignPlay = page.getByRole("menuitem", { name: "Assign play", exact: true });
+  await copyLink.waitFor();
+  assert(await editPlay.isVisible());
+  assert(await assignPlay.isVisible());
+  assert.equal(await page.getByRole("menuitem", { name: /make (public|private)/i }).count(), 0);
+  if (draftScreenshots) await page.screenshot({ path: `${draftScreenshots}-row-actions.png` });
+  const canonicalPlayUrl = new URL(await savedPlay.getAttribute("href"), base).href;
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base.origin });
+  await copyLink.click();
+  await page.getByText("Play link copied to clipboard.", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), canonicalPlayUrl);
+
+  await playActions.click();
+  await assignPlay.click();
+  await composerTitle.waitFor();
+  await composer.getByRole("button", { name: "Cancel" }).click();
+  await page.waitForURL((url) => url.searchParams.get("play") === revisedPlayId && !url.searchParams.has("action"));
+  await composerTitle.waitFor({ state: "hidden" });
+  await page.locator("header").getByRole("link", { name: "Pages", exact: true }).click();
+  await playActions.click();
+  await editPlay.click();
+  await page.waitForURL((url) => url.searchParams.get("action") === "edit");
+  await page.getByRole("heading", { name: revisedTitle, exact: true }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.closest("label")?.textContent.trim() === "Play name");
+  await page.goto(new URL(`?play=${revisedPlayId}`, base).href);
+  await page.waitForURL((url) => url.pathname.includes("/pages/playbook"));
+  await page.getByRole("heading", { name: revisedTitle, exact: true }).waitFor();
+  if (PLAYBOOK_SCREENSHOT) await page.screenshot({ path: PLAYBOOK_SCREENSHOT });
+  if (publishedCard) {
+    await page.goto(new URL(`?copy=${publishedCard}`, base).href);
+    await page.getByRole("heading", { name: "Horns Flare browser check", exact: true }).waitFor();
+    await page.getByText("Catch at the elbow", { exact: true }).waitFor();
+    await page.waitForFunction(() => {
+      const images = Array.from(document.querySelectorAll('img[src*="/copy/images/"]'));
+      return images.length === 2 && images.every((image) => image.naturalWidth > 0);
+    });
+    assert(
+      await page
+        .locator(".table-wrapper")
+        .evaluateAll(
+          (tables) => tables.length > 0 && tables.every((table) => table.scrollWidth <= table.clientWidth + 1)
+        )
+    );
+    if (testFilm) {
+      const video = page.locator("video").filter({ visible: true });
+      await video.waitFor();
+      assert.equal(await video.getAttribute("aria-label"), testFilm);
+      await video.evaluate(async (element) => {
+        element.muted = true;
+        await element.play();
+      });
+      await page.waitForFunction(() => {
+        const element = document.querySelector("video");
+        return element?.videoWidth > 0 && element.currentTime > 0.15;
+      });
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    }
+    if (PLAYBOOK_SCREENSHOT) await page.screenshot({ path: PLAYBOOK_SCREENSHOT });
+  }
+  console.log(
+    "PASS: Pages library, play row actions, clipboard, legacy links, private drafts, assignments, editing and mobile browsing."
+  );
+  if (testFilm) console.log("PASS: approved clip selection, draft persistence and published MP4 playback.");
+} catch (error) {
+  if (page && PLAYBOOK_SCREENSHOT) await page.screenshot({ path: PLAYBOOK_SCREENSHOT });
+  throw error;
+} finally {
+  await browser.close();
+}

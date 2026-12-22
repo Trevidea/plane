@@ -198,3 +198,26 @@ test("playback completes only at an actual frame, not metadata", () => {
   monitor.dispose();
   release();
 });
+
+test("a scoped media player reports load failures only to its own workspace and program", () => {
+  const value = setup();
+  const release = activateWorkflowDiagnostics(value.observer);
+  try {
+    const video = Object.assign(new EventTarget(), { paused: true, readyState: 0 });
+    const other = observeVideoReadiness(video, true, () => beginWorkflow("other", "program", "playback"));
+    other.fail();
+    other.dispose();
+    assert.deepEqual(value.events, []);
+
+    const own = observeVideoReadiness(video, true, () => beginWorkflow("workspace", "program", "playback"));
+    own.fail();
+    video.dispatchEvent(new Event("error"));
+    own.dispose();
+    assert.deepEqual(
+      value.events.map((event) => event.event_name),
+      ["playback.failed"]
+    );
+  } finally {
+    release();
+  }
+});

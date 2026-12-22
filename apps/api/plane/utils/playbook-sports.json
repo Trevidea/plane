@@ -1,0 +1,17 @@
+{
+  "basketball": {
+    "units": [
+      { "id": "offense", "label": "Offense", "categories": ["Sets", "Motion", "Quick hitters", "Zone offense"] },
+      { "id": "defense", "label": "Defense", "categories": [] },
+      { "id": "special-situations", "label": "Special situations", "categories": [] }
+    ],
+    "positions": [
+      { "id": "1", "label": "1 - Point guard" },
+      { "id": "2", "label": "2 - Shooting guard" },
+      { "id": "3", "label": "3 - Small forward" },
+      { "id": "4", "label": "4 - Power forward" },
+      { "id": "5", "label": "5 - Center" }
+    ],
+    "labels": ["After a timeout", "Vs. man", "Need a three", "Vs. zone", "Last shot"]
+  }
+}

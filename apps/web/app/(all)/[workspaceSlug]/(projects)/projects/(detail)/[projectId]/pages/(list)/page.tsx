@@ -10,7 +10,7 @@ import { EUserProjectRoles } from "@plane/types";
 // components
 import { PageHead } from "@/components/core/page-title";
 import { DetailedEmptyState } from "@/components/empty-state/detailed-empty-state-root";
-import { PagesListRoot } from "@/components/pages/list/root";
+import { PageLoader } from "@/components/pages/loaders/page-loader";
 import { PagesListView } from "@/components/pages/pages-list-view";
 // hooks
 import { useProject } from "@/hooks/store/use-project";
@@ -18,19 +18,24 @@ import { useUserPermissions } from "@/hooks/store/user";
 import { useAppRouter } from "@/hooks/use-app-router";
 import { useResolvedAssetPath } from "@/hooks/use-resolved-asset-path";
 // plane web hooks
-import { EPageStoreType } from "@/plane-web/hooks/store";
+import { usePlaybookConfig } from "@/plane-web/features/playbook/use-playbook-config";
+import { EPageStoreType, usePageStore } from "@/plane-web/hooks/store";
 
 const ProjectPagesPage = observer(() => {
   // router
   const router = useAppRouter();
   const searchParams = useSearchParams();
   const type = searchParams.get("type");
-  const { workspaceSlug, projectId } = useParams();
+  const { workspaceSlug, projectId } = useParams<{ workspaceSlug: string; projectId: string }>();
   // plane hooks
   const { t } = useTranslation();
   // store hooks
   const { getProjectById, currentProjectDetails } = useProject();
   const { allowPermissions } = useUserPermissions();
+  const { canCurrentUserCreatePage } = usePageStore(EPageStoreType.PROJECT);
+  const config = usePlaybookConfig({ workspaceSlug, projectId }, canCurrentUserCreatePage);
+  const canUsePlaybook = Boolean(config.data && !config.error);
+  const pagesDisabled = currentProjectDetails?.page_view === false;
   // derived values
   const project = projectId ? getProjectById(projectId.toString()) : undefined;
   const pageTitle = project?.name ? `${project?.name} - Pages` : undefined;
@@ -46,8 +51,8 @@ const ProjectPagesPage = observer(() => {
 
   if (!workspaceSlug || !projectId) return <></>;
 
-  // No access to cycle
-  if (currentProjectDetails?.page_view === false)
+  if (pagesDisabled && config.isLoading) return <PageLoader />;
+  if (pagesDisabled && !canUsePlaybook)
     return (
       <div className="flex items-center justify-center h-full w-full">
         <DetailedEmptyState
@@ -68,13 +73,14 @@ const ProjectPagesPage = observer(() => {
     <>
       <PageHead title={pageTitle} />
       <PagesListView
-        pageType={currentPageType()}
-        projectId={projectId.toString()}
+        pageType={pagesDisabled ? "public" : currentPageType()}
+        projectId={projectId}
         storeType={EPageStoreType.PROJECT}
-        workspaceSlug={workspaceSlug.toString()}
-      >
-        <PagesListRoot pageType={currentPageType()} storeType={EPageStoreType.PROJECT} />
-      </PagesListView>
+        workspaceSlug={workspaceSlug}
+        canUsePlaybook={canUsePlaybook}
+        playsOnly={pagesDisabled}
+        showPlayDrafts={canUsePlaybook && type === "play-drafts"}
+      />
     </>
   );
 });

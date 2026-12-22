@@ -304,7 +304,11 @@ export function beginCurrentWorkflow(action: WorkflowAction) {
   return active?.observer.start(action) || null;
 }
 
-export function observeVideoReadiness(video: HTMLVideoElement, autoPlay: boolean) {
+export function observeVideoReadiness(
+  video: HTMLVideoElement,
+  autoPlay: boolean,
+  startOperation: () => WorkflowOperation | null = () => beginCurrentWorkflow("playback")
+) {
   let operation: WorkflowOperation | null = null,
     frame: number | null = null,
     settled = false;
@@ -325,7 +329,7 @@ export function observeVideoReadiness(video: HTMLVideoElement, autoPlay: boolean
     }
   };
   const start = () => {
-    if (!operation && !settled) operation = beginCurrentWorkflow("playback");
+    if (!operation && !settled) operation = startOperation();
     ready();
   };
   const fail = () => {
