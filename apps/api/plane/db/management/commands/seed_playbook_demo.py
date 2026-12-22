@@ -132,7 +132,7 @@ class Command(BaseCommand):
             raise CommandError("Use an existing local Program and a coach assigned to it.")
         if playbook_form_config(project.sport)["preset"] != "basketball":
             raise CommandError("Use a Basketball Program for these examples.")
-        for name, unit, category, signal, sequence, jobs, positions, moves in (PLAYS[:3] if leave_fourth else PLAYS):
+        for name, unit, category, signal, sequence, jobs, positions, moves in PLAYS[:3] if leave_fourth else PLAYS:
             if PlaybookEntry.objects.filter(project=project, page__name=name).exists():
                 self.stdout.write(f"Skipped existing: {name}")
                 continue

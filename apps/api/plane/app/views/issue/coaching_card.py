@@ -1075,9 +1075,12 @@ class CoachingCardReviewCompleteEndpoint(BaseAPIView):
         recipient_ids = data.get("recipient_ids") or ([str(card.roster_player_id)] if card.roster_player_id else [])
         if player is None or str(player.id) not in recipient_ids:
             return Response({"detail": "Coaching card not found."}, status=status.HTTP_404_NOT_FOUND)
-        if data.get("card_type") == PLAY_CARD_TYPE and not PlaybookPublishedCard.objects.filter(
-            issue=card, recipient=player, recipient_user=request.user
-        ).exists():
+        if (
+            data.get("card_type") == PLAY_CARD_TYPE
+            and not PlaybookPublishedCard.objects.filter(
+                issue=card, recipient=player, recipient_user=request.user
+            ).exists()
+        ):
             return Response({"detail": "Coaching card not found."}, status=status.HTTP_404_NOT_FOUND)
 
         if restricted_user:
