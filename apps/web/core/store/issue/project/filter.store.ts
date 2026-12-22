@@ -14,7 +14,7 @@ import type {
   TWorkItemFilterExpression,
   TSupportedFilterForUpdate,
 } from "@plane/types";
-import { EIssuesStoreType } from "@plane/types";
+import { EIssueLayoutTypes, EIssuesStoreType } from "@plane/types";
 import { handleIssueQueryParamsByLayout } from "@plane/utils";
 import { IssueFiltersService } from "@/services/issue_filter.service";
 import type { IBaseIssueFilterStore } from "../helpers/issue-filter-helper.store";
@@ -35,6 +35,7 @@ export interface IProjectIssuesFilter extends IBaseIssueFilterStore {
     subGroupId: string | undefined
   ) => Partial<Record<TIssueParams, string | boolean>>;
   getIssueFilters(projectId: string): IIssueFilters | undefined;
+  setTeamActivityProject: (projectId: string | undefined, timeline?: boolean) => void;
   // action
   fetchFilters: (workspaceSlug: string, projectId: string) => Promise<void>;
   updateFilterExpression: (
@@ -53,6 +54,8 @@ export interface IProjectIssuesFilter extends IBaseIssueFilterStore {
 export class ProjectIssuesFilter extends IssueFilterHelperStore implements IProjectIssuesFilter {
   // observables
   filters: { [projectId: string]: IIssueFilters } = {};
+  teamActivityProjectId: string | undefined = undefined;
+  isActivityTimeline = false;
   // root store
   rootIssueStore: IIssueRootStore;
   // services
@@ -63,11 +66,14 @@ export class ProjectIssuesFilter extends IssueFilterHelperStore implements IProj
     makeObservable(this, {
       // observables
       filters: observable,
+      teamActivityProjectId: observable,
+      isActivityTimeline: observable,
       // computed
       issueFilters: computed,
       appliedFilters: computed,
       // actions
       fetchFilters: action,
+      setTeamActivityProject: action,
       updateFilterExpression: action,
       updateFilters: action,
     });
@@ -91,11 +97,27 @@ export class ProjectIssuesFilter extends IssueFilterHelperStore implements IProj
     return this.getAppliedFilters(projectId);
   }
 
-  getIssueFilters(projectId: string) {
-    const displayFilters = this.filters[projectId] || undefined;
-    if (isEmpty(displayFilters)) return undefined;
+  setTeamActivityProject = (projectId: string | undefined, timeline = false) => {
+    this.teamActivityProjectId = projectId;
+    this.isActivityTimeline = timeline;
+    // The timeline uses flat pages, while the calendar groups activities by date.
+    this.rootIssueStore.projectIssues.clear();
+    this.rootIssueStore.projectIssues.clear(true, true);
+  };
 
-    return this.computedIssueFilters(displayFilters);
+  getIssueFilters(projectId: string) {
+    const filters = this.filters[projectId];
+    if (isEmpty(filters)) return undefined;
+
+    // Both Team Activity views use the calendar API and visibility rules.
+    // Keep the saved Work Items layout independent.
+    const result = this.computedIssueFilters(filters);
+    if (this.teamActivityProjectId === projectId) {
+      result.displayFilters = { ...result.displayFilters, layout: EIssueLayoutTypes.CALENDAR };
+    } else if (result.displayFilters?.layout === EIssueLayoutTypes.LIST) {
+      result.displayProperties = { ...result.displayProperties, start_date: false, start_time: false };
+    }
+    return result;
   }
 
   getAppliedFilters(projectId: string) {
@@ -111,6 +133,9 @@ export class ProjectIssuesFilter extends IssueFilterHelperStore implements IProj
       filteredParams
     );
 
+    const layout = userFilters.displayFilters?.layout;
+    if (layout === EIssueLayoutTypes.LIST || layout === EIssueLayoutTypes.SPREADSHEET)
+      filteredRouteParams.coaching_cards = true;
     return filteredRouteParams;
   }
 
@@ -124,6 +149,9 @@ export class ProjectIssuesFilter extends IssueFilterHelperStore implements IProj
     ) => {
       const filterParams = this.getAppliedFilters(projectId);
       const paginationParams = this.getPaginationParams(filterParams, options, cursor, groupId, subGroupId);
+      if (options.calendarFilters && this.teamActivityProjectId === projectId) {
+        paginationParams.calendar_filters = options.calendarFilters;
+      }
       return paginationParams;
     }
   );
@@ -133,6 +161,10 @@ export class ProjectIssuesFilter extends IssueFilterHelperStore implements IProj
 
     const richFilters = _filters?.rich_filters;
     const displayFilters = this.computedDisplayFilters(_filters?.display_filters);
+    // Older Work Items preferences may point to a Team Activity layout.
+    if (displayFilters.layout === EIssueLayoutTypes.CALENDAR || displayFilters.layout === EIssueLayoutTypes.GANTT) {
+      displayFilters.layout = EIssueLayoutTypes.LIST;
+    }
     const displayProperties = this.computedDisplayProperties(_filters?.display_properties);
 
     // fetching the kanban toggle helpers in the local storage

@@ -1,4 +1,8 @@
+import type { TIssue } from "@plane/types";
+
 type TIssueWithServiceGatewayEvent = {
+  start_date?: string | null;
+  work_item_type?: TIssue["work_item_type"];
   sg_event_id?: string | number | null;
 };
 
@@ -8,5 +12,9 @@ export const hasServiceGatewayEvent = (issue: TIssueWithServiceGatewayEvent): bo
 export const isIssueVisibleInLayout = (issue: TIssueWithServiceGatewayEvent, layout: string | undefined): boolean => {
   if (!layout) return true;
 
-  return hasServiceGatewayEvent(issue) === (layout === "calendar");
+  if (issue.work_item_type === "task") return layout !== "calendar" || !!issue.start_date;
+
+  // Older cached issues may only have the gateway ID.
+  const isEvent = issue.work_item_type ? issue.work_item_type === "scheduled_event" : hasServiceGatewayEvent(issue);
+  return isEvent === (layout === "calendar");
 };

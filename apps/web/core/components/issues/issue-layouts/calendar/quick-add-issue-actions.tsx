@@ -10,7 +10,7 @@ import { PlusIcon } from "lucide-react";
 import { useTranslation } from "@plane/i18n";
 import { setPromiseToast } from "@plane/propel/toast";
 import type { ISearchIssueResponse, TIssue } from "@plane/types";
-import { EIssueLayoutTypes } from "@plane/types";
+import { EIssueLayoutTypes, EIssuesStoreType } from "@plane/types";
 import { CustomMenu } from "@plane/ui";
 import { cn } from "@plane/utils";
 // components
@@ -43,6 +43,8 @@ export const CalendarQuickAddIssueActions: FC<TCalendarQuickAddIssueActions> = o
   const storeType = useIssueStoreType();
   const isOpen = createModalData !== null;
   // derived values
+  const isTeamActivity = !isEpic && storeType === EIssuesStoreType.PROJECT;
+  const addLabel = isTeamActivity ? "Add scheduled event" : isEpic ? t("epic.add.label") : t("issue.add.label");
   const ExistingIssuesListModalPayload = addIssuesToView
     ? moduleId
       ? { module: moduleId.toString(), start_date: "none" }
@@ -79,32 +81,38 @@ export const CalendarQuickAddIssueActions: FC<TCalendarQuickAddIssueActions> = o
 
   if (!projectId) return null;
 
+  const addButtonContent = (
+    <span className="flex w-full items-center gap-x-[6px] rounded-md px-2 py-1.5 text-custom-text-350 hover:text-custom-text-300">
+      <PlusIcon className="h-3.5 w-3.5 stroke-2 flex-shrink-0" />
+      <span className="min-w-0 whitespace-normal text-left text-sm font-medium">{addLabel}</span>
+    </span>
+  );
+
   const quickAddMenu = (
     <div
       className={cn("md:opacity-0 rounded md:border-[0.5px] border-custom-border-200 md:group-hover:opacity-100", {
         block: isMenuOpen,
       })}
     >
-      <CustomMenu
-        placement="bottom-start"
-        menuButtonOnClick={() => setIsMenuOpen(true)}
-        onMenuClose={() => setIsMenuOpen(false)}
-        className="w-full"
-        customButtonClassName="w-full"
-        customButton={
-          <div className="flex w-full items-center gap-x-[6px] rounded-md px-2 py-1.5 text-custom-text-350 hover:text-custom-text-300">
-            <PlusIcon className="h-3.5 w-3.5 stroke-2 flex-shrink-0" />
-            <span className="text-sm font-medium flex-shrink-0">
-              {isEpic ? t("epic.add.label") : t("issue.add.label")}
-            </span>
-          </div>
-        }
-      >
-        <CustomMenu.MenuItem onClick={handleNewIssue}>
-          {isEpic ? t("epic.add.label") : t("issue.add.label")}
-        </CustomMenu.MenuItem>
-        {!isEpic && <CustomMenu.MenuItem onClick={handleExistingIssue}>{t("issue.add.existing")}</CustomMenu.MenuItem>}
-      </CustomMenu>
+      {isTeamActivity ? (
+        <button type="button" className="block w-full" onClick={handleNewIssue}>
+          {addButtonContent}
+        </button>
+      ) : (
+        <CustomMenu
+          placement="bottom-start"
+          menuButtonOnClick={() => setIsMenuOpen(true)}
+          onMenuClose={() => setIsMenuOpen(false)}
+          className="w-full"
+          customButtonClassName="w-full"
+          customButton={addButtonContent}
+        >
+          <CustomMenu.MenuItem onClick={handleNewIssue}>{addLabel}</CustomMenu.MenuItem>
+          {!isEpic && (
+            <CustomMenu.MenuItem onClick={handleExistingIssue}>{t("issue.add.existing")}</CustomMenu.MenuItem>
+          )}
+        </CustomMenu>
+      )}
     </div>
   );
 
@@ -118,7 +126,7 @@ export const CalendarQuickAddIssueActions: FC<TCalendarQuickAddIssueActions> = o
           storeType={storeType}
         />
       )}
-      {workspaceSlug && projectId && (
+      {!isTeamActivity && workspaceSlug && projectId && (
         <ExistingIssuesListModal
           workspaceSlug={workspaceSlug.toString()}
           projectId={projectId.toString()}

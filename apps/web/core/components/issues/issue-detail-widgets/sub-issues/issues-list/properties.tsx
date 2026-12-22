@@ -200,6 +200,7 @@ export const SubIssuesListItemProperties: React.FC<Props> = observer((props) => 
       <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="assignee">
         <div className="h-5 flex-shrink-0">
           <MemberDropdown
+            assigneesOnly
             value={issue.assignee_ids}
             projectId={issue.project_id ?? undefined}
             onChange={(val) =>

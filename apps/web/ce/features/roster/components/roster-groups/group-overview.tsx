@@ -194,6 +194,7 @@ export const GroupOverview = ({ groupHref, groups, view, onCreate, quickActions,
       return sort === "name" ? a.name.localeCompare(b.name) : 0;
     });
   const sections = [filtered.filter((group) => group.custom), filtered.filter((group) => !group.custom)];
+  const showNewGroupTile = layout === "grid" && !query && !activeFilters && groups.length > 0;
   const chips = creators.map((id) => ({
     key: id,
     text: creatorOptions.get(id)?.name || "Unknown",
@@ -317,7 +318,9 @@ export const GroupOverview = ({ groupHref, groups, view, onCreate, quickActions,
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">
         {SECTIONS.map((title, section) => {
           const items = sections[section];
-          if (!filtered.length || (!items.length && (layout === "grid" || section === 1))) return null;
+          const showCreateTile = section === 0 && showNewGroupTile;
+          if (!showCreateTile && (!filtered.length || (!items.length && (layout === "grid" || section === 1))))
+            return null;
           const isCollapsed = collapsed.includes(title);
           return (
             <section key={title} aria-label={title} className={cn(layout === "grid" && "px-4 pt-6 sm:px-6")}>
@@ -370,6 +373,17 @@ export const GroupOverview = ({ groupHref, groups, view, onCreate, quickActions,
                   {items.map((group) => (
                     <GroupCard key={group.id} group={group} groupHref={groupHref} quickActions={quickActions} />
                   ))}
+                  {showCreateTile && (
+                    <button
+                      type="button"
+                      onClick={onCreate}
+                      disabled={busy}
+                      className="flex min-h-28 min-w-0 items-center justify-center gap-2 rounded-xl border border-dashed border-custom-border-300 p-3 text-sm font-medium text-custom-text-300 transition-colors hover:border-custom-border-400 hover:bg-custom-background-90 hover:text-custom-text-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-custom-primary-100 disabled:opacity-50"
+                    >
+                      <Plus size={16} aria-hidden="true" />
+                      New group
+                    </button>
+                  )}
                 </div>
               ) : !isCollapsed ? (
                 <div>
@@ -420,7 +434,7 @@ export const GroupOverview = ({ groupHref, groups, view, onCreate, quickActions,
             </section>
           );
         })}
-        {!filtered.length && (
+        {!filtered.length && !showNewGroupTile && (
           <div className="flex flex-col items-center gap-3 px-5 py-24 text-center">
             <GroupIcon color="#737373" size={44} />
             <h2 className="text-base font-semibold">{groups.length ? "No groups match" : "No roster groups yet"}</h2>

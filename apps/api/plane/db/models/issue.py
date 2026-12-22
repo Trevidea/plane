@@ -12,6 +12,7 @@ from django.db.models import Q
 from django import apps
 
 # Module imports
+from plane.utils.coaching_card import COACHING_CARD_CATEGORY
 from plane.utils.html_processor import strip_tags
 from plane.db.mixins import SoftDeletionManager
 from plane.utils.exception_logger import log_exception
@@ -86,8 +87,12 @@ class IssueManager(SoftDeletionManager):
     def get_queryset(self):
         return self.including_archived_projects().exclude(project__archived_at__isnull=False)
 
-    def including_archived_projects(self):
-        return (
+    def sub_issues(self, **filters):
+        # A coaching card's parent identifies its source event, not a task hierarchy.
+        return self.filter(parent__isnull=False, **filters).exclude(category=COACHING_CARD_CATEGORY)
+
+    def including_archived_projects(self, *, include_archived_issues=False):
+        queryset = (
             super()
             .get_queryset()
             .filter(
@@ -98,12 +103,17 @@ class IssueManager(SoftDeletionManager):
             )
             .filter(deleted_at__isnull=True)
             .filter(state__is_triage=False)
-            .exclude(archived_at__isnull=False)
             .exclude(is_draft=True)
         )
+        return queryset if include_archived_issues else queryset.filter(archived_at__isnull=True)
 
 
 class Issue(ProjectBaseModel):
+    class WorkItemType(models.TextChoices):
+        TASK = "task", "Task"
+        SCHEDULED_EVENT = "scheduled_event", "Scheduled event"
+        COACHING_CARD = "coaching_card", "Coaching card"
+
     PRIORITY_CHOICES = (
         ("urgent", "Urgent"),
         ("high", "High"),
@@ -138,7 +148,7 @@ class Issue(ProjectBaseModel):
     description_html = models.TextField(blank=True, default="<p></p>")
     description_stripped = models.TextField(blank=True, null=True)
     description_binary = models.BinaryField(null=True)
-    start_time = models.DateTimeField(null=True)        # For issues that require time tracking
+    start_time = models.DateTimeField(null=True)  # For issues that require time tracking
 
     # full-stack Sport App Fields
     # These fields define the classification and context of a sport-related program
@@ -148,6 +158,9 @@ class Issue(ProjectBaseModel):
     year = models.CharField(max_length=20, null=True, blank=True)
     category = models.CharField(max_length=100, null=True, blank=True)
     opposition_team = models.JSONField(null=True, blank=True)
+    work_item_type = models.CharField(
+        max_length=30, choices=WorkItemType.choices, default=WorkItemType.TASK, editable=False
+    )
     sg_event_id = models.BigIntegerField(null=True, blank=True, db_index=True)
     roster_player = models.ForeignKey(
         "db.RosterPlayer",
@@ -169,7 +182,7 @@ class Issue(ProjectBaseModel):
     target_date = models.DateField(null=True, blank=True)
     assignees = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
-        blank=True,  
+        blank=True,
         related_name="assignee",
         through="IssueAssignee",
         through_fields=("issue", "assignee"),
@@ -206,7 +219,7 @@ class Issue(ProjectBaseModel):
             if project_sport:
                 self.sport = project_sport
             # Events snapshot the program settings. Coaching cards keep their source metadata.
-            if self.coaching_card_data is None:
+            if self.work_item_type == self.WorkItemType.SCHEDULED_EVENT:
                 self.year = self.project.event_season or None
                 self.program = self.project.event_program or None
                 self.level = self.project.event_level or None
@@ -761,14 +774,12 @@ class IssueVersion(ProjectBaseModel):
                 start_date=issue.start_date,
                 target_date=issue.target_date,
                 start_time=issue.start_time,
-
-               # Sport App Fields
+                # Sport App Fields
                 level=issue.level,
                 sport=issue.sport,
                 program=issue.program,
-                year= issue.year,
-                category= issue.category,
-          
+                year=issue.year,
+                category=issue.category,
                 assignees=list(IssueAssignee.objects.filter(issue=issue).values_list("assignee_id", flat=True)),
                 sequence_id=issue.sequence_id,
                 labels=list(IssueLabel.objects.filter(issue=issue).values_list("label_id", flat=True)),

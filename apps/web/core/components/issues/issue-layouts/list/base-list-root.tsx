@@ -70,6 +70,7 @@ export const BaseListRoot = observer((props: IBaseListRoot) => {
 
   const displayFilters = issuesFilter?.issueFilters?.displayFilters;
   const displayProperties = issuesFilter?.issueFilters?.displayProperties;
+  const cardsOnly = issuesFilter?.appliedFilters?.coaching_cards === true;
   const orderBy = displayFilters?.order_by || undefined;
 
   const group_by = (displayFilters?.group_by || null) as GroupByColumnTypes | null;
@@ -160,9 +161,9 @@ export const BaseListRoot = observer((props: IBaseListRoot) => {
           loadMoreIssues={loadMoreIssues}
           showEmptyGroup={showEmptyGroup}
           quickAddCallback={quickAddIssue}
-          enableIssueQuickAdd={!!enableQuickAdd}
+          enableIssueQuickAdd={!cardsOnly && !!enableQuickAdd}
           canEditProperties={canEditProperties}
-          disableIssueCreation={!enableIssueCreation || !isEditingAllowed}
+          disableIssueCreation={cardsOnly || !enableIssueCreation || !isEditingAllowed}
           addIssuesToView={addIssuesToView}
           isCompletedCycle={isCompletedCycle}
           handleOnDrop={handleOnDrop}

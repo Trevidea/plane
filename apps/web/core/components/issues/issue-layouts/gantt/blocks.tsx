@@ -21,6 +21,8 @@ import { usePlatformOS } from "@/hooks/use-platform-os";
 import { IssueIdentifier } from "@/plane-web/components/issues/issue-details/issue-identifier";
 //
 import { IssueStats } from "@/plane-web/components/issues/issue-layouts/issue-stats";
+import { ACTIVITY_TYPES } from "../calendar/activity-types";
+import { useIsTeamActivity } from "../calendar/event-filters";
 import { getBlockViewDetails } from "../utils";
 import type { GanttStoreType } from "./base-gantt-root";
 
@@ -112,6 +114,9 @@ export const IssueGanttSidebarBlock: React.FC<Props> = observer((props) => {
   // derived values
   const issueDetails = getIssueById(issueId);
   const projectIdentifier = getProjectIdentifierById(issueDetails?.project_id);
+  const activity = useIsTeamActivity()
+    ? ACTIVITY_TYPES[issueDetails?.work_item_type === "task" ? "task" : "scheduled_event"]
+    : undefined;
 
   const handleIssuePeekOverview = (e: any) => {
     e.stopPropagation(true);
@@ -137,6 +142,7 @@ export const IssueGanttSidebarBlock: React.FC<Props> = observer((props) => {
       disabled={!!issueDetails?.tempId}
     >
       <div className="relative flex h-full w-full cursor-pointer items-center gap-2">
+        {activity && <activity.icon aria-label={activity.label} className={`size-3.5 shrink-0 ${activity.color}`} />}
         {issueDetails?.project_id && (
           <IssueIdentifier
             issueId={issueDetails.id}

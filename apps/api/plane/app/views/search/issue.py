@@ -8,6 +8,7 @@ from rest_framework.response import Response
 # Module imports
 from .base import BaseAPIView
 from plane.db.models import Issue, ProjectMember, IssueRelation
+from plane.utils.coaching_card import COACHING_CARD_CATEGORY
 from plane.utils.issue_search import search_issues
 
 
@@ -66,7 +67,7 @@ class IssueSearchEndpoint(BaseAPIView):
         """
         issue = Issue.issue_objects.filter(pk=issue_id).first()
         if issue:
-            issues = issues.filter(~Q(pk=issue_id), parent__isnull=True)
+            issues = issues.filter(~Q(pk=issue_id), parent__isnull=True).exclude(category=COACHING_CARD_CATEGORY)
         if issue.parent:
             issues = issues.filter(~Q(pk=issue.parent_id))
         return issues

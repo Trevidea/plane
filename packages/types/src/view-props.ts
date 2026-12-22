@@ -98,6 +98,7 @@ export type TIssueParams =
   | "issue_type"
   | "layout"
   | "coaching_cards"
+  | "calendar_filters"
   | "expand"
   | "filters";
 
@@ -293,6 +294,7 @@ export interface IWorkspaceViewProps {
 export interface IssuePaginationOptions {
   canGroup: boolean;
   perPageCount: number;
+  calendarFilters?: string;
   before?: string;
   after?: string;
   groupedBy?: TIssueGroupByOptions;

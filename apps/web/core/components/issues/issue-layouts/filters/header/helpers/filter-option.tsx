@@ -21,6 +21,7 @@ export const FilterOption: React.FC<Props> = (props) => {
       unstyled
       type="button"
       className="flex w-full items-center gap-2 rounded p-1.5 hover:bg-custom-background-80"
+      aria-pressed={isChecked}
       onClick={onClick}
     >
       <div

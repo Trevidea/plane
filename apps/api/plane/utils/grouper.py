@@ -129,6 +129,7 @@ def issue_on_results(
         "program",
         "year",
         "category",
+        "work_item_type",
         "sg_event_id",
         "roster_player_id",
         "coaching_card_data",

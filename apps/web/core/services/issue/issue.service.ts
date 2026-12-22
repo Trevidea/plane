@@ -80,6 +80,7 @@ export class IssueService extends APIService {
     projectId: string,
     cardId: string,
     data: {
+      add_player_ids?: string[];
       player_ids?: string[];
       position_group?: string;
       roster_group_id?: string;
@@ -183,6 +184,16 @@ export class IssueService extends APIService {
       .catch((error) => {
         throw error?.response?.data;
       });
+  }
+
+  async getCalendarFilterOptions(
+    workspaceSlug: string,
+    projectId: string
+  ): Promise<{ types: string[]; opponents: string[]; coaches: { id: string; name: string }[] }> {
+    const response = await this.get(`/api/workspaces/${workspaceSlug}/projects/${projectId}/issues/`, {
+      params: { layout: "calendar", calendar_filter_options: "1" },
+    });
+    return response.data;
   }
 
   async getIssues(

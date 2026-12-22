@@ -26,9 +26,11 @@ import { usePlatformOS } from "@/hooks/use-platform-os";
 import { IssueIdentifier } from "@/plane-web/components/issues/issue-details/issue-identifier";
 // local components
 import type { TRenderQuickActions } from "../list/list-view-types";
+import { ACTIVITY_TYPES } from "./activity-types";
 import type { CalendarStoreType } from "./base-calendar-root";
 import { formatCalendarIssueDateTime } from "./calendar-time";
 import { getCalendarCardTextLayout } from "./card-layout";
+import { useIsTeamActivity } from "./event-filters";
 
 type Props = {
   issue: TIssue;
@@ -55,6 +57,8 @@ export const CalendarIssueBlock = observer(
     const { issuesFilter } = useIssues(storeType);
     const { getProjectIdentifierById } = useProject();
 
+    const isTeamActivity = useIsTeamActivity();
+    const activity = ACTIVITY_TYPES[issue.work_item_type === "task" ? "task" : "scheduled_event"];
     const stateColor = getProjectStates(issue?.project_id)?.find((state) => state?.id == issue?.state_id)?.color || "";
     const projectIdentifier = getProjectIdentifierById(issue?.project_id);
 
@@ -119,13 +123,18 @@ export const CalendarIssueBlock = observer(
           >
             <div className="flex h-full min-w-0 flex-1 items-center gap-1.5">
               <span
-                className="h-full w-0.5 flex-shrink-0 rounded"
-                style={{
-                  backgroundColor: stateColor,
-                }}
+                className={cn("h-full w-0.5 flex-shrink-0 rounded", isTeamActivity && activity.color)}
+                style={{ backgroundColor: isTeamActivity ? "currentColor" : stateColor }}
               />
               <div className="flex min-w-0 flex-1 flex-col justify-center">
                 <div className="flex min-w-0 items-center gap-1.5">
+                  {isTeamActivity && (
+                    <activity.icon
+                      className={cn("size-3.5 shrink-0", activity.color)}
+                      role="img"
+                      aria-label={activity.label}
+                    />
+                  )}
                   {issue.project_id && (
                     <div className={textLayout.identifier}>
                       <IssueIdentifier

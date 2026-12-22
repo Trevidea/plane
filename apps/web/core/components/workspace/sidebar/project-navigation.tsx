@@ -19,6 +19,11 @@ import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
 import { usePlaybookConfig } from "@/plane-web/features/playbook/use-playbook-config";
+import { getTeamActivityNavigation } from "@/plane-web/components/projects/navigation/helper";
+import {
+  teamOverviewNavigation,
+  useTeamOverviewAccess,
+} from "@/plane-web/components/projects/navigation/team-overview";
 
 export type TNavigationItem = {
   name: string;
@@ -45,6 +50,7 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
   const { toggleSidebar } = useAppTheme();
   const { getPartialProjectById } = useProject();
   const { allowPermissions } = useUserPermissions();
+  const showOverview = useTeamOverviewAccess(workspaceSlug, projectId);
   const {
     issue: { getIssueIdByIdentifier, getIssueById },
   } = useIssueDetail();
@@ -80,6 +86,7 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
 
   const baseNavigation = useCallback(
     (workspaceSlug: string, projectId: string): TNavigationItem[] => [
+      getTeamActivityNavigation(workspaceSlug, projectId),
       {
         i18n_key: "sidebar.work_items",
         key: "work_items",
@@ -169,6 +176,7 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
     const navigationItems = (workspaceSlug: string, projectId: string): TNavigationItem[] => {
       const navItems = baseNavigation(workspaceSlug, projectId);
 
+      if (showOverview) navItems.push(teamOverviewNavigation(workspaceSlug, projectId));
       if (additionalNavigationItems) {
         navItems.push(...additionalNavigationItems(workspaceSlug, projectId));
       }
@@ -182,7 +190,7 @@ export const ProjectNavigation: FC<TProjectItemsProps> = observer((props) => {
     );
 
     return sortedNavigationItems;
-  }, [workspaceSlug, projectId, baseNavigation, additionalNavigationItems]);
+  }, [workspaceSlug, projectId, baseNavigation, additionalNavigationItems, showOverview]);
 
   const isActive = useCallback(
     (item: TNavigationItem) => {

@@ -62,6 +62,7 @@ from plane.db.models import (
     ProjectMember,
     UserRecentVisit,
 )
+from plane.utils.calendar_filters import calendar_activities, calendar_filter_options, filter_calendar_events
 from plane.utils.filters import ComplexFilterBackend, IssueFilterSet
 from plane.utils.coaching_card import COACHING_CARD_CATEGORY
 from plane.utils.issue_datetime import get_issue_season_date_error
@@ -134,7 +135,7 @@ class IssueListEndpoint(BaseAPIView):
                 .values("count")
             )
             .annotate(
-                sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"))
+                sub_issues_count=Issue.issue_objects.sub_issues(parent=OuterRef("id"))
                 .order_by()
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")
@@ -197,6 +198,7 @@ class IssueListEndpoint(BaseAPIView):
                 "program",
                 "year",
                 "category",
+                "work_item_type",
                 "sg_event_id",
                 "roster_player_id",
                 "position_group",
@@ -256,7 +258,7 @@ class IssueViewSet(BaseViewSet):
             )
             .annotate(
                 sub_issues_count=Subquery(
-                    Issue.issue_objects.filter(parent=OuterRef("id"))
+                    Issue.issue_objects.sub_issues(parent=OuterRef("id"))
                     .values("parent")
                     .annotate(count=Count("id"))
                     .values("count")
@@ -285,19 +287,43 @@ class IssueViewSet(BaseViewSet):
         issue_queryset = self.filter_queryset(issue_queryset)
 
         # Apply legacy filters
+        if filters.pop("parent__isnull", False):
+            issue_queryset = issue_queryset.filter(Q(parent__isnull=True) | Q(category=COACHING_CARD_CATEGORY))
+        if "parent__in" in filters:
+            issue_queryset = issue_queryset.exclude(category=COACHING_CARD_CATEGORY)
         issue_queryset = issue_queryset.filter(**filters, **extra_filters)
 
-        # Keep Service Gateway work items exclusive to the calendar layout.
+        if (
+            ProjectMember.objects.filter(
+                workspace__slug=slug,
+                project_id=project_id,
+                member=request.user,
+                role=5,
+                is_active=True,
+            ).exists()
+            and not has_user_role(request, self)
+            and not project.guest_view_all_features
+        ):
+            issue_queryset = issue_queryset.filter(created_by=request.user)
+
+        # Include scheduled events even before gateway sync completes.
         # Apply this before grouping and pagination so a page cannot be filled
         # with work items that the client will subsequently discard.
         layout = request.GET.get("layout")
         if layout == "calendar":
-            issue_queryset = issue_queryset.filter(sg_event_id__isnull=False)
+            issue_queryset = issue_queryset.filter(calendar_activities())
+            if request.GET.get("calendar_filter_options") == "1":
+                return Response(calendar_filter_options(issue_queryset))
+            if request.GET.get("calendar_filters"):
+                issue_queryset = filter_calendar_events(issue_queryset, request.GET["calendar_filters"])
         elif layout:
-            issue_queryset = issue_queryset.filter(sg_event_id__isnull=True)
+            issue_queryset = issue_queryset.exclude(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
 
         if request.GET.get("coaching_cards", "").lower() in {"1", "true"}:
-            issue_queryset = issue_queryset.filter(category=COACHING_CARD_CATEGORY)
+            if layout in {"list", "spreadsheet"}:
+                issue_queryset = issue_queryset.filter(work_item_type=Issue.WorkItemType.COACHING_CARD)
+            else:
+                issue_queryset = issue_queryset.filter(category=COACHING_CARD_CATEGORY)
             for query_key, field_name in (
                 ("sport", "sport"),
                 ("program", "program"),
@@ -369,20 +395,6 @@ class IssueViewSet(BaseViewSet):
             entity_identifier=project_id,
             user_id=request.user.id,
         )
-        if (
-            ProjectMember.objects.filter(
-                workspace__slug=slug,
-                project_id=project_id,
-                member=request.user,
-                role=5,
-                is_active=True,
-            ).exists()
-            and not has_user_role(request, self)
-            and not project.guest_view_all_features
-        ):
-            issue_queryset = issue_queryset.filter(created_by=request.user)
-            filtered_issue_queryset = filtered_issue_queryset.filter(created_by=request.user)
-
         if group_by:
             if sub_group_by:
                 if group_by == sub_group_by:
@@ -499,6 +511,7 @@ class IssueViewSet(BaseViewSet):
                     "program",
                     "year",
                     "category",
+                    "work_item_type",
                     "sg_event_id",
                     "roster_player_id",
                     "coaching_card_data",
@@ -559,6 +572,7 @@ class IssueViewSet(BaseViewSet):
                     "program",
                     "year",
                     "category",
+                    "work_item_type",
                     "sg_event_id",
                     "roster_player_id",
                     "coaching_card_data",
@@ -621,7 +635,7 @@ class IssueViewSet(BaseViewSet):
             )
             .annotate(
                 sub_issues_count=Subquery(
-                    Issue.issue_objects.filter(parent=OuterRef("id"))
+                    Issue.issue_objects.sub_issues(parent=OuterRef("id"))
                     .values("parent")
                     .annotate(count=Count("id"))
                     .values("count")
@@ -800,6 +814,7 @@ class IssueViewSet(BaseViewSet):
                     "program",
                     "year",
                     "category",
+                    "work_item_type",
                     "sg_event_id",
                     "roster_player_id",
                     "coaching_card_data",
@@ -853,6 +868,7 @@ class IssueViewSet(BaseViewSet):
         deleted_issue_id = issue.id
         deleted_issue_event_data = {
             "id": deleted_issue_id,
+            "work_item_type": issue.work_item_type,
             "sg_event_id": issue.sg_event_id,
             "category": issue.category,
         }
@@ -930,7 +946,7 @@ class BulkDeleteIssuesEndpoint(BaseAPIView):
             return Response({"error": "Issue IDs are required"}, status=status.HTTP_400_BAD_REQUEST)
 
         issues = Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id, pk__in=issue_ids)
-        deleted_issue_payloads = list(issues.values("id", "sg_event_id", "category"))
+        deleted_issue_payloads = list(issues.values("id", "work_item_type", "sg_event_id", "category"))
         total_issues = len(deleted_issue_payloads)
 
         # First, delete all related cycle issues
@@ -1017,7 +1033,7 @@ class IssuePaginatedViewSet(BaseViewSet):
             )
             .annotate(
                 sub_issues_count=Subquery(
-                    Issue.issue_objects.filter(parent=OuterRef("id"))
+                    Issue.issue_objects.sub_issues(parent=OuterRef("id"))
                     .values("parent")
                     .annotate(count=Count("id"))
                     .values("count")
@@ -1174,7 +1190,7 @@ class IssueDetailEndpoint(BaseAPIView):
                 .values("count")
             )
             .annotate(
-                sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"))
+                sub_issues_count=Issue.issue_objects.sub_issues(parent=OuterRef("id"))
                 .order_by()
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")
@@ -1416,7 +1432,7 @@ class IssueDetailIdentifierEndpoint(BaseAPIView):
                 .values("count")
             )
             .annotate(
-                sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"))
+                sub_issues_count=Issue.issue_objects.sub_issues(parent=OuterRef("id"))
                 .order_by()
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")

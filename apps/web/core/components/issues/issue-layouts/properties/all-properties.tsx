@@ -67,6 +67,7 @@ import { MediaLibraryService } from "@/services/media-library.service";
 // plane web components
 import { WorkItemLayoutAdditionalProperties } from "@/plane-web/components/issues/issue-layouts/additional-properties";
 // local components
+import { CardRecipients } from "../list/card-recipients";
 import { IssuePropertyLabels } from "./labels";
 import { WithDisplayPropertiesHOC } from "./with-display-properties-HOC";
 
@@ -107,6 +108,7 @@ export const IssueProperties: React.FC<IIssueProperties> = observer((props) => {
   // derived values
   const stateDetails = getStateById(issue.state_id);
   const subIssueCount = issue?.sub_issues_count ?? 0;
+  const isListCoachingCard = props.activeLayout === "List" && issue.work_item_type === "coaching_card";
   const isEventLocked = isDateTimePast(issue.start_date, issue.start_time);
   const isDateTimeLocked = isReadOnly || isEventLocked;
   const projectSport = projectDetails?.sport?.trim() || null;
@@ -507,17 +509,24 @@ export const IssueProperties: React.FC<IIssueProperties> = observer((props) => {
 
       <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="category">
         <div className="h-5" onFocus={handleEventPropagation} onClick={handleEventPropagation}>
-          <CategoryDropdown
-            value={issue.category ?? null}
-            onChange={handleCategory}
-            placeholder={t("category_field")}
-            icon={<Tag className="h-3 w-3 flex-shrink-0" />}
-            buttonVariant={issue?.category ? "border-with-text" : "border-without-text"}
-            clearIconClassName="!text-custom-text-100"
-            disabled={isReadOnly}
-            renderByDefault={isMobile}
-            showTooltip
-          />
+          {isListCoachingCard ? (
+            <span className="inline-flex h-full cursor-default items-center gap-1.5 rounded border border-custom-border-300 px-1.5 text-xs text-custom-text-200">
+              <Tag className="size-3 shrink-0" aria-hidden="true" />
+              Coaching Card
+            </span>
+          ) : (
+            <CategoryDropdown
+              value={issue.category ?? null}
+              onChange={handleCategory}
+              placeholder={t("category_field")}
+              icon={<Tag className="h-3 w-3 flex-shrink-0" />}
+              buttonVariant={issue?.category ? "border-with-text" : "border-without-text"}
+              clearIconClassName="!text-custom-text-100"
+              disabled={isReadOnly}
+              renderByDefault={isMobile}
+              showTooltip
+            />
+          )}
         </div>
       </WithDisplayPropertiesHOC>
 
@@ -556,22 +565,27 @@ export const IssueProperties: React.FC<IIssueProperties> = observer((props) => {
 
       {/* assignee */}
       <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="assignee">
-        <div className="h-5" onFocus={handleEventPropagation} onClick={handleEventPropagation}>
-          <MemberDropdown
-            projectId={issue?.project_id}
-            value={issue?.assignee_ids}
-            onChange={handleAssignee}
-            disabled={isReadOnly}
-            multiple
-            buttonVariant={issue.assignee_ids?.length > 0 ? "transparent-without-text" : "border-without-text"}
-            buttonClassName={issue.assignee_ids?.length > 0 ? "hover:bg-transparent px-0" : ""}
-            showTooltip={issue?.assignee_ids?.length === 0}
-            placeholder={t("common.assignees")}
-            optionsClassName="z-10"
-            tooltipContent=""
-            renderByDefault={isMobile}
-          />
-        </div>
+        {isListCoachingCard ? (
+          <CardRecipients issue={issue} workspaceSlug={workspaceSlug.toString()} readOnly={isReadOnly} />
+        ) : (
+          <div className="h-5" onFocus={handleEventPropagation} onClick={handleEventPropagation}>
+            <MemberDropdown
+              assigneesOnly
+              projectId={issue?.project_id}
+              value={issue?.assignee_ids}
+              onChange={handleAssignee}
+              disabled={isReadOnly}
+              multiple
+              buttonVariant={issue.assignee_ids?.length > 0 ? "transparent-without-text" : "border-without-text"}
+              buttonClassName={issue.assignee_ids?.length > 0 ? "hover:bg-transparent px-0" : ""}
+              showTooltip={issue?.assignee_ids?.length === 0}
+              placeholder={t("common.assignees")}
+              optionsClassName="z-10"
+              tooltipContent=""
+              renderByDefault={isMobile}
+            />
+          </div>
+        )}
       </WithDisplayPropertiesHOC>
 
       <>

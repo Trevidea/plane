@@ -412,7 +412,11 @@ try {
   const breadcrumb = rosterHeader.getByText("NFL football / Roster", { exact: true });
   const groupActions = rosterHeader.getByRole("group", { name: "Group actions", exact: true });
   const addGroup = groupActions.getByRole("button", { name: "Add group", exact: true });
+  const newGroupTile = groupsPanel
+    .getByRole("region", { name: "Custom groups", exact: true })
+    .getByRole("button", { name: "New group", exact: true });
   await addGroup.waitFor();
+  await newGroupTile.waitFor();
   assert.equal(await groupsPanel.getByRole("button", { name: "Add group", exact: true }).count(), 0);
   assert.equal(await groupsPanel.getByText("2 groups", { exact: true }).count(), 0);
   const mobileHeaderBounds = await rosterHeader.boundingBox();
@@ -447,6 +451,7 @@ try {
   const overviewSearch = groupActions.getByRole("searchbox", { name: "Search groups or creators", exact: true });
   await overviewSearch.fill("Captains");
   await groupsPanel.getByRole("link", { name: "Open Quarterbacks", exact: true }).waitFor({ state: "hidden" });
+  await newGroupTile.waitFor({ state: "hidden" });
   await overviewSearch.clear();
   await search.waitFor({ state: "hidden" });
   await captains.click();
@@ -518,7 +523,7 @@ try {
   await layout.goBack();
   await backToGroups.click();
   await captains.waitFor();
-  await addGroup.click();
+  await newGroupTile.click();
   const createGroupDialog = layout.getByRole("dialog");
   await createGroupDialog.getByRole("textbox", { name: "Group name", exact: true }).fill("Special teams");
   await createGroupDialog.getByRole("button", { name: "Save", exact: true }).click();

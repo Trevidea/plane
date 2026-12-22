@@ -11,7 +11,7 @@ import { TOAST_TYPE, setToast } from "@plane/propel/toast";
 import type { TIssue } from "@plane/types";
 
 // utils
-import { isDateTimePast, isDateTimePastWithOverrides, renderFormattedPayloadDate } from "@plane/utils";
+import { getDate, isDateTimePast, isDateTimePastWithOverrides, renderFormattedPayloadDate } from "@plane/utils";
 
 // components
 import { CategoryDropdown } from "@/components/dropdowns/category-property";
@@ -27,12 +27,11 @@ import { parseOppositionTeam, serializeOppositionTeam } from "@/helpers/oppositi
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useMember } from "@/hooks/store/use-member";
 import { useProject } from "@/hooks/store/use-project";
-import { useProjectState } from "@/hooks/store/use-project-state";
+import OppositionTeamProperty from "@/plane-web/components/issues/issue-details/opposition-team-property";
 import { MediaLibraryService } from "@/services/media-library.service";
 
-import OppositionTeamProperty from "@/plane-web/components/issues/issue-details/opposition-team-property";
-
 import type { TIssueOperations } from "../issue-detail";
+import { TaskProperties } from "../issue-detail/task-properties";
 
 interface IPeekOverviewProperties {
   workspaceSlug: string;
@@ -51,7 +50,6 @@ export const PeekOverviewProperties: FC<IPeekOverviewProperties> = observer((pro
   const {
     issue: { getIssueById },
   } = useIssueDetail();
-  const { getStateById } = useProjectState();
   const { getUserDetails } = useMember();
   const mediaLibraryService = useMemo(() => new MediaLibraryService(), []);
 
@@ -59,9 +57,9 @@ export const PeekOverviewProperties: FC<IPeekOverviewProperties> = observer((pro
   const issue = getIssueById(issueId);
   if (!issue) return <></>;
 
+  const isTask = issue.work_item_type === "task";
   const createdByDetails = getUserDetails(issue?.created_by);
   const projectDetails = getProjectById(issue.project_id);
-  const stateDetails = getStateById(issue.state_id);
   const projectSport = projectDetails?.sport?.trim() || null;
   const issueSport = issue.sport?.trim() || null;
   const shouldShowSportField = !!projectSport || !!issueSport;
@@ -129,7 +127,7 @@ export const PeekOverviewProperties: FC<IPeekOverviewProperties> = observer((pro
         setToast({
           type: TOAST_TYPE.ERROR,
           title: t("error"),
-          message: "Event date and time cannot be earlier than the current time.",
+          message: `${isTask ? "Task" : "Event"} date and time cannot be earlier than the current time.`,
         });
         return;
       }
@@ -143,12 +141,12 @@ export const PeekOverviewProperties: FC<IPeekOverviewProperties> = observer((pro
         });
       }
     },
-    [handlePropertyUpdate, isDateTimeLocked, issue.start_date, issue.start_time, t]
+    [handlePropertyUpdate, isDateTimeLocked, isTask, issue.start_date, issue.start_time, t]
   );
 
   return (
     <div>
-      <h6 className="text-sm font-medium">Event Details</h6>
+      <h6 className="text-sm font-medium">{isTask ? "Task Details" : "Scheduled Event Details"}</h6>
 
       <div className="w-full space-y-2 mt-3">
         {/* created by */}
@@ -186,6 +184,7 @@ export const PeekOverviewProperties: FC<IPeekOverviewProperties> = observer((pro
             placeholder={t("issue.add.start_date")}
             buttonVariant="transparent-with-text"
             minDate={minDate ?? undefined}
+            maxDate={isTask && issue.target_date ? (getDate(issue.target_date) ?? undefined) : undefined}
             disabled={isDateTimeLocked}
             className="w-3/4 flex-grow group"
             buttonContainerClassName="w-full text-left"
@@ -219,45 +218,58 @@ export const PeekOverviewProperties: FC<IPeekOverviewProperties> = observer((pro
           />
         </div>
 
-        {/* Level */}
-        <div className="flex w-full items-center gap-3 h-8">
-          <div className="flex items-center gap-1 w-1/4 flex-shrink-0 text-sm text-custom-text-300">
-            <Signal className="h-4 w-4 flex-shrink-0" />
-            <p>{t("level_field")}</p>
-          </div>
-
-          <LevelDropdown
-            value={issue?.level}
-            placeholder="Not set"
-            buttonVariant="transparent-with-text"
-            className="w-3/4 flex-grow group"
-            disabled
-            buttonContainerClassName="w-full text-left"
-            buttonClassName={`text-sm ${issue?.level ? "" : "text-custom-text-400"}`}
-            hideIcon
-            clearIconClassName="h-3 w-3 hidden group-hover:inline"
+        {isTask && (
+          <TaskProperties
+            issue={issue}
+            workspaceSlug={workspaceSlug}
+            projectId={projectId}
+            disabled={isReadOnly}
+            onChange={(data) => void issueOperations.update(workspaceSlug, projectId, issueId, data)}
           />
-        </div>
+        )}
+        {!isTask && (
+          <>
+            {/* Level */}
+            <div className="flex w-full items-center gap-3 h-8">
+              <div className="flex items-center gap-1 w-1/4 flex-shrink-0 text-sm text-custom-text-300">
+                <Signal className="h-4 w-4 flex-shrink-0" />
+                <p>{t("level_field")}</p>
+              </div>
 
-        {/* Program */}
-        <div className="flex w-full items-center gap-3 h-8">
-          <div className="flex items-center gap-1 w-1/4 flex-shrink-0 text-sm text-custom-text-300">
-            <User className="h-4 w-4 flex-shrink-0" />
-            <p>Program</p>
-          </div>
+              <LevelDropdown
+                value={issue?.level}
+                placeholder="Not set"
+                buttonVariant="transparent-with-text"
+                className="w-3/4 flex-grow group"
+                disabled
+                buttonContainerClassName="w-full text-left"
+                buttonClassName={`text-sm ${issue?.level ? "" : "text-custom-text-400"}`}
+                hideIcon
+                clearIconClassName="h-3 w-3 hidden group-hover:inline"
+              />
+            </div>
 
-          <ProgramDropdown
-            value={issue?.program}
-            placeholder="Not set"
-            buttonVariant="transparent-with-text"
-            className="w-3/4 flex-grow group"
-            disabled
-            buttonContainerClassName="w-full text-left"
-            buttonClassName={`text-sm ${issue?.program ? "" : "text-custom-text-400"}`}
-            hideIcon
-            clearIconClassName="h-3 w-3 hidden group-hover:inline"
-          />
-        </div>
+            {/* Program */}
+            <div className="flex w-full items-center gap-3 h-8">
+              <div className="flex items-center gap-1 w-1/4 flex-shrink-0 text-sm text-custom-text-300">
+                <User className="h-4 w-4 flex-shrink-0" />
+                <p>Program</p>
+              </div>
+
+              <ProgramDropdown
+                value={issue?.program}
+                placeholder="Not set"
+                buttonVariant="transparent-with-text"
+                className="w-3/4 flex-grow group"
+                disabled
+                buttonContainerClassName="w-full text-left"
+                buttonClassName={`text-sm ${issue?.program ? "" : "text-custom-text-400"}`}
+                hideIcon
+                clearIconClassName="h-3 w-3 hidden group-hover:inline"
+              />
+            </div>
+          </>
+        )}
 
         {shouldShowSportField ? (
           <div className="flex w-full items-center gap-3 h-8">
@@ -285,69 +297,73 @@ export const PeekOverviewProperties: FC<IPeekOverviewProperties> = observer((pro
           </div>
         ) : null}
 
-        {/* Opposition */}
-        <div className="flex w-full items-center gap-3 h-8">
-          <div className="flex items-center gap-1 w-1/4 flex-shrink-0 text-sm text-custom-text-300">
-            <Handshake className="h-4 w-4 flex-shrink-0" />
-            <p>Opposition</p>
-          </div>
+        {!isTask && (
+          <>
+            {/* Opposition */}
+            <div className="flex w-full items-center gap-3 h-8">
+              <div className="flex items-center gap-1 w-1/4 flex-shrink-0 text-sm text-custom-text-300">
+                <Handshake className="h-4 w-4 flex-shrink-0" />
+                <p>Opposition</p>
+              </div>
 
-          <OppositionTeamProperty
-            storageKey={`opp-team-${issueId}`}
-            value={parseOppositionTeam(issue?.opposition_team)}
-            onChange={(team) =>
-              void handlePropertyUpdate({
-                opposition_team: serializeOppositionTeam(team),
-              })
-            }
-            disabled={isReadOnly}
-          />
-        </div>
+              <OppositionTeamProperty
+                storageKey={`opp-team-${issueId}`}
+                value={parseOppositionTeam(issue?.opposition_team)}
+                onChange={(team) =>
+                  void handlePropertyUpdate({
+                    opposition_team: serializeOppositionTeam(team),
+                  })
+                }
+                disabled={isReadOnly}
+              />
+            </div>
 
-        {/* Category */}
-        <div className="flex w-full items-center gap-3 h-8">
-          <div className="flex items-center gap-1 w-1/4 flex-shrink-0 text-sm text-custom-text-300">
-            <Tag className="h-4 w-4 flex-shrink-0" />
-            <p>Category</p>
-          </div>
+            {/* Category */}
+            <div className="flex w-full items-center gap-3 h-8">
+              <div className="flex items-center gap-1 w-1/4 flex-shrink-0 text-sm text-custom-text-300">
+                <Tag className="h-4 w-4 flex-shrink-0" />
+                <p>Category</p>
+              </div>
 
-          <CategoryDropdown
-            value={issue?.category}
-            onChange={(category) => {
-              void handlePropertyUpdate({
-                category: category,
-              });
-            }}
-            placeholder={t("add_category")}
-            buttonVariant="transparent-with-text"
-            className="w-3/4 flex-grow group"
-            disabled={isReadOnly}
-            buttonContainerClassName="w-full text-left"
-            buttonClassName={`text-sm ${issue?.category ? "" : "text-custom-text-400"}`}
-            hideIcon
-            clearIconClassName="h-3 w-3 hidden group-hover:inline"
-          />
-        </div>
+              <CategoryDropdown
+                value={issue?.category}
+                onChange={(category) => {
+                  void handlePropertyUpdate({
+                    category: category,
+                  });
+                }}
+                placeholder={t("add_category")}
+                buttonVariant="transparent-with-text"
+                className="w-3/4 flex-grow group"
+                disabled={isReadOnly}
+                buttonContainerClassName="w-full text-left"
+                buttonClassName={`text-sm ${issue?.category ? "" : "text-custom-text-400"}`}
+                hideIcon
+                clearIconClassName="h-3 w-3 hidden group-hover:inline"
+              />
+            </div>
 
-        {/* Year */}
-        <div className="flex w-full items-center gap-3 h-8">
-          <div className="flex items-center gap-1 w-1/4 flex-shrink-0 text-sm text-custom-text-300">
-            <Calendar className="h-4 w-4 flex-shrink-0" />
-            <p>Season</p>
-          </div>
+            {/* Year */}
+            <div className="flex w-full items-center gap-3 h-8">
+              <div className="flex items-center gap-1 w-1/4 flex-shrink-0 text-sm text-custom-text-300">
+                <Calendar className="h-4 w-4 flex-shrink-0" />
+                <p>Season</p>
+              </div>
 
-          <YearRangeDropdown
-            value={issue?.year}
-            placeholder="Not set"
-            buttonVariant="transparent-with-text"
-            className="w-3/4 flex-grow group"
-            disabled
-            buttonContainerClassName="w-full text-left"
-            buttonClassName={`text-sm ${issue?.year ? "" : "text-custom-text-400"}`}
-            hideIcon
-            clearIconClassName="h-3 w-3 hidden group-hover:inline"
-          />
-        </div>
+              <YearRangeDropdown
+                value={issue?.year}
+                placeholder="Not set"
+                buttonVariant="transparent-with-text"
+                className="w-3/4 flex-grow group"
+                disabled
+                buttonContainerClassName="w-full text-left"
+                buttonClassName={`text-sm ${issue?.year ? "" : "text-custom-text-400"}`}
+                hideIcon
+                clearIconClassName="h-3 w-3 hidden group-hover:inline"
+              />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

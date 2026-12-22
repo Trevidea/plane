@@ -40,6 +40,7 @@ const LAYOUTS = [
   EIssueLayoutTypes.SPREADSHEET,
   EIssueLayoutTypes.GANTT,
 ];
+const WORK_ITEM_LAYOUTS = [EIssueLayoutTypes.LIST, EIssueLayoutTypes.KANBAN, EIssueLayoutTypes.SPREADSHEET];
 
 export const HeaderFilters = observer((props: Props) => {
   const {
@@ -59,6 +60,7 @@ export const HeaderFilters = observer((props: Props) => {
   } = useIssues(storeType);
   // derived values
   const activeLayout = issueFilters?.displayFilters?.layout;
+  const layouts = storeType === EIssuesStoreType.PROJECT ? WORK_ITEM_LAYOUTS : LAYOUTS;
   const layoutDisplayFiltersOptions = ISSUE_STORE_TO_FILTERS_MAP[storeType]?.layoutOptions[activeLayout];
   const { view: swimlaneView, selectView } = useSwimlanePreference(
     workspaceSlug,
@@ -100,14 +102,14 @@ export const HeaderFilters = observer((props: Props) => {
       />
       <div className="hidden @4xl:flex">
         <LayoutSelection
-          layouts={LAYOUTS}
+          layouts={layouts}
           onChange={(layout) => handleLayoutChange(layout)}
           selectedLayout={activeLayout}
         />
       </div>
       <div className="flex @4xl:hidden">
         <MobileLayoutSelection
-          layouts={LAYOUTS}
+          layouts={layouts}
           onChange={(layout) => handleLayoutChange(layout)}
           activeLayout={activeLayout}
         />
@@ -135,22 +137,24 @@ export const HeaderFilters = observer((props: Props) => {
             ))}
           </CustomMenu>
         )}
-      <FiltersDropdown
-        miniIcon={<SlidersHorizontal className="size-3.5" />}
-        title={t("common.display")}
-        placement="bottom-end"
-      >
-        <DisplayFiltersSelection
-          layoutDisplayFiltersOptions={layoutDisplayFiltersOptions}
-          displayFilters={issueFilters?.displayFilters ?? {}}
-          handleDisplayFiltersUpdate={handleDisplayFilters}
-          displayProperties={issueFilters?.displayProperties ?? {}}
-          handleDisplayPropertiesUpdate={handleDisplayProperties}
-          cycleViewDisabled={!currentProjectDetails?.cycle_view}
-          moduleViewDisabled={!currentProjectDetails?.module_view}
-          isEpic={storeType === EIssuesStoreType.EPIC}
-        />
-      </FiltersDropdown>
+      {!(storeType === EIssuesStoreType.PROJECT && activeLayout === EIssueLayoutTypes.SPREADSHEET) && (
+        <FiltersDropdown
+          miniIcon={<SlidersHorizontal className="size-3.5" />}
+          title={t("common.display")}
+          placement="bottom-end"
+        >
+          <DisplayFiltersSelection
+            layoutDisplayFiltersOptions={layoutDisplayFiltersOptions}
+            displayFilters={issueFilters?.displayFilters ?? {}}
+            handleDisplayFiltersUpdate={handleDisplayFilters}
+            displayProperties={issueFilters?.displayProperties ?? {}}
+            handleDisplayPropertiesUpdate={handleDisplayProperties}
+            cycleViewDisabled={!currentProjectDetails?.cycle_view}
+            moduleViewDisabled={!currentProjectDetails?.module_view}
+            isEpic={storeType === EIssuesStoreType.EPIC}
+          />
+        </FiltersDropdown>
+      )}
       {canUserCreateIssue ? (
         <Button
           className="hidden md:block px-2"

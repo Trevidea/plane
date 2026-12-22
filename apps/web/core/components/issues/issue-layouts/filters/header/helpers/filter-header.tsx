@@ -17,6 +17,8 @@ export const FilterHeader = ({ title, isPreviewEnabled, handleIsPreviewEnabled }
       unstyled
       type="button"
       className="grid h-5 w-5 flex-shrink-0 place-items-center rounded hover:bg-custom-background-80"
+      aria-label={title}
+      aria-expanded={isPreviewEnabled}
       onClick={handleIsPreviewEnabled}
     >
       {isPreviewEnabled ? <ChevronUp size={14} /> : <ChevronDown size={14} />}

@@ -30,12 +30,12 @@ def test_gateway_payload_preserves_date_even_outside_season(date_field):
 @pytest.fixture
 def notification_connection(django_db_blocker):
     """Exercise real commit/rollback hooks without creating Plane's database."""
-    connection = ConnectionHandler({
-        "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"},
-    })["default"]
-    with django_db_blocker.unblock(), patch(
-        "django.db.transaction.get_connection", return_value=connection
-    ):
+    connection = ConnectionHandler(
+        {
+            "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"},
+        }
+    )["default"]
+    with django_db_blocker.unblock(), patch("django.db.transaction.get_connection", return_value=connection):
         try:
             yield connection
         finally:
@@ -71,11 +71,17 @@ class TestServiceGatewayWebhookTask:
             assert notification_session.request.call_count == 2
             for call, event_id in zip(notification_session.request.call_args_list, [321, 654]):
                 assert call.kwargs == {
-                    "method": "POST", "url": "http://gateway/api/event/send-now",
-                    "json": {"table": "event", "criteria": [
-                        {"field": "id", "type": 0, "value": event_id},
-                    ]},
-                    "params": None, "timeout": 17,
+                    "method": "POST",
+                    "url": "http://gateway/api/event/send-now",
+                    "headers": {},
+                    "json": {
+                        "table": "event",
+                        "criteria": [
+                            {"field": "id", "type": 0, "value": event_id},
+                        ],
+                    },
+                    "params": None,
+                    "timeout": 17,
                 }
             session_factory.return_value.__exit__.assert_called_once()
             sync_session.request.assert_not_called()
@@ -101,8 +107,9 @@ class TestServiceGatewayWebhookTask:
         SERVICE_GATEWAY_SCHEDULED_EVENT_API="http://gateway/api/scheduled-event",
     )
     def test_update_sync_finishes_gateway_writes_before_commit(self, notification_connection):
-        with patch("plane.bgtasks.service_gateway_webhook_task.requests.Session") as session_factory, patch(
-            "plane.bgtasks.service_gateway_webhook_task._set_issue_sg_event_id"
+        with (
+            patch("plane.bgtasks.service_gateway_webhook_task.requests.Session") as session_factory,
+            patch("plane.bgtasks.service_gateway_webhook_task._set_issue_sg_event_id"),
         ):
             sync_session = MagicMock()
             notification_session = MagicMock()
@@ -111,12 +118,21 @@ class TestServiceGatewayWebhookTask:
                 "result": [{"id": 765, "event_id": 321}],
             }
             with transaction.atomic():
-                service_gateway_event_sync("issue", "updated", {
-                    "id": "issue-commit", "start_date": "2026-10-23",
-                    "start_time": "2026-10-23T16:00:00Z",
-                })
+                service_gateway_event_sync(
+                    "issue",
+                    "updated",
+                    {
+                        "work_item_type": "scheduled_event",
+                        "id": "issue-commit",
+                        "start_date": "2026-10-23",
+                        "start_time": "2026-10-23T16:00:00Z",
+                    },
+                )
                 assert [call.kwargs["method"] for call in sync_session.request.call_args_list] == [
-                    "GET", "PUT", "PUT", "PUT",
+                    "GET",
+                    "PUT",
+                    "PUT",
+                    "PUT",
                 ]
                 notification_session.request.assert_not_called()
                 session_factory.return_value.__exit__.assert_called_once()
@@ -127,41 +143,53 @@ class TestServiceGatewayWebhookTask:
         SERVICE_GATEWAY_EVENT_API="http://gateway/api/event",
     )
     def test_gateway_write_failure_still_raises_and_discards_notification(self, notification_connection):
-        with patch("plane.bgtasks.service_gateway_webhook_task.requests.Session") as session_factory, patch(
-            "plane.bgtasks.service_gateway_webhook_task._resolve_existing_gateway_rows",
-            return_value=[{"id": 765, "event_id": 321}],
+        with (
+            patch("plane.bgtasks.service_gateway_webhook_task.requests.Session") as session_factory,
+            patch(
+                "plane.bgtasks.service_gateway_webhook_task._resolve_existing_gateway_rows",
+                return_value=[{"id": 765, "event_id": 321}],
+            ),
         ):
             sync_session = session_factory.return_value.__enter__.return_value
             sync_session.request.side_effect = requests.HTTPError("write failed")
             with pytest.raises(ServiceGatewaySyncError), transaction.atomic():
-                service_gateway_event_sync("issue", "updated", {
-                    "id": "issue-commit", "start_date": "2026-10-23",
-                    "start_time": "2026-10-23T16:00:00Z",
-                })
+                service_gateway_event_sync(
+                    "issue",
+                    "updated",
+                    {
+                        "work_item_type": "scheduled_event",
+                        "id": "issue-commit",
+                        "start_date": "2026-10-23",
+                        "start_time": "2026-10-23T16:00:00Z",
+                    },
+                )
             assert sync_session.request.call_count == 1
             assert sync_session.request.call_args.kwargs["method"] == "PUT"
             session_factory.assert_called_once()
 
     def test_deletion_notifies_before_gateway_row_is_removed(self, notification_connection):
         session = MagicMock()
-        with patch(
-            "plane.bgtasks.service_gateway_webhook_task._resolve_existing_gateway_rows", return_value=[]
-        ), patch("plane.bgtasks.service_gateway_webhook_task._set_issue_sg_event_id"):
+        with (
+            patch("plane.bgtasks.service_gateway_webhook_task._resolve_existing_gateway_rows", return_value=[]),
+            patch("plane.bgtasks.service_gateway_webhook_task._set_issue_sg_event_id"),
+        ):
             with transaction.atomic():
                 _sync_deleted_event(
-                    session=session, event_api="http://gateway/api/event",
-                    event_send_api="", scheduled_event_api="", timeout=17,
+                    session=session,
+                    event_api="http://gateway/api/event",
+                    event_send_api="",
+                    scheduled_event_api="",
+                    timeout=17,
                     event_data={"id": "issue-delete", "sg_event_id": 321},
                 )
                 assert [call.kwargs["method"] for call in session.request.call_args_list] == [
-                    "POST", "DELETE",
+                    "POST",
+                    "DELETE",
                 ]
             assert session.request.call_count == 2
 
     @pytest.mark.parametrize("fail_open", [False, True])
-    def test_deferred_notification_failure_does_not_fail_commit(
-        self, notification_connection, caplog, fail_open
-    ):
+    def test_deferred_notification_failure_does_not_fail_commit(self, notification_connection, caplog, fail_open):
         sync_session = MagicMock()
         with patch("plane.bgtasks.service_gateway_webhook_task.requests.Session") as session_factory:
             notification_session = session_factory.return_value.__enter__.return_value
@@ -196,9 +224,7 @@ class TestServiceGatewayWebhookTask:
         session.assert_not_called()
 
     def test_expired_ssl_error_has_user_friendly_message(self):
-        error = requests.exceptions.SSLError(
-            "certificate verify failed: certificate has expired"
-        )
+        error = requests.exceptions.SSLError("certificate verify failed: certificate has expired")
 
         assert _sync_error_message(error) == (
             "We couldn't reach the event service. Please try again in a few minutes. "
@@ -212,18 +238,19 @@ class TestServiceGatewayWebhookTask:
         SERVICE_GATEWAY_WEBHOOK_TIMEOUT=30,
     )
     def test_sync_raises_api_error_for_expired_certificate(self):
-        error = requests.exceptions.SSLError(
-            "certificate verify failed: certificate has expired"
-        )
+        error = requests.exceptions.SSLError("certificate verify failed: certificate has expired")
 
-        with patch(
-            "plane.bgtasks.service_gateway_webhook_task._sync_deleted_event",
-            side_effect=error,
-        ), pytest.raises(ServiceGatewaySyncError) as exc_info:
+        with (
+            patch(
+                "plane.bgtasks.service_gateway_webhook_task._sync_deleted_event",
+                side_effect=error,
+            ),
+            pytest.raises(ServiceGatewaySyncError) as exc_info,
+        ):
             service_gateway_event_sync(
                 event="issue",
                 verb="deleted",
-                event_data={"id": "issue-123", "sg_event_id": 777},
+                event_data={"id": "issue-123", "work_item_type": "scheduled_event", "sg_event_id": 777},
             )
 
         assert exc_info.value.status_code == 502
@@ -336,16 +363,17 @@ class TestServiceGatewayWebhookTask:
     def test_sync_deleted_event_uses_sg_event_id_without_mapping(self):
         session = MagicMock()
 
-        with patch(
-            "plane.bgtasks.service_gateway_webhook_task._resolve_existing_gateway_rows",
-            return_value=[],
-        ), patch(
-            "plane.bgtasks.service_gateway_webhook_task._trigger_event_send_for_ids"
-        ) as mock_trigger_event_send_for_ids, patch(
-            "plane.bgtasks.service_gateway_webhook_task._send_request"
-        ) as mock_send_request, patch(
-            "plane.bgtasks.service_gateway_webhook_task._set_issue_sg_event_id"
-        ) as mock_set_issue_sg_event_id:
+        with (
+            patch(
+                "plane.bgtasks.service_gateway_webhook_task._resolve_existing_gateway_rows",
+                return_value=[],
+            ),
+            patch(
+                "plane.bgtasks.service_gateway_webhook_task._trigger_event_send_for_ids"
+            ) as mock_trigger_event_send_for_ids,
+            patch("plane.bgtasks.service_gateway_webhook_task._send_request") as mock_send_request,
+            patch("plane.bgtasks.service_gateway_webhook_task._set_issue_sg_event_id") as mock_set_issue_sg_event_id,
+        ):
             _sync_deleted_event(
                 session=session,
                 event_api="http://drake.in:1437/api/event",

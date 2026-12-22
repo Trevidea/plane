@@ -63,6 +63,7 @@ export interface IssueFormProps {
   isDraft: boolean;
   moveToIssue?: boolean;
   modalTitle?: string;
+  requireScheduledStart?: boolean;
   primaryButtonText?: {
     default: string;
     loading: string;
@@ -99,6 +100,7 @@ export const IssueFormRoot: FC<IssueFormProps> = observer((props) => {
     handleDraftAndClose,
     isProjectSelectionDisabled = false,
     showActionButtons = true,
+    requireScheduledStart = false,
     dataResetProperties = [],
   } = props;
 
@@ -154,6 +156,7 @@ export const IssueFormRoot: FC<IssueFormProps> = observer((props) => {
     setValue,
   } = methods;
 
+  const workItemType = data?.work_item_type ?? "scheduled_event";
   const projectId = watch("project_id");
   const activeAdditionalPropertiesLength = getActiveAdditionalPropertiesLength({
     projectId: projectId,
@@ -230,6 +233,15 @@ export const IssueFormRoot: FC<IssueFormProps> = observer((props) => {
   }, [workItemTemplateId]);
 
   const handleFormSubmit = async (formData: Partial<TIssue>, is_draft_issue = false) => {
+    if (requireScheduledStart && !is_draft_issue && (!formData.start_date || !formData.start_time)) {
+      setToast({
+        type: TOAST_TYPE.ERROR,
+        title: "Start date and time required",
+        message: "Select a start date and time to schedule this event.",
+      });
+      return;
+    }
+
     // Check if the editor is ready to discard
     if (!editorRef.current?.isEditorReadyToDiscard()) {
       setToast({
@@ -257,13 +269,13 @@ export const IssueFormRoot: FC<IssueFormProps> = observer((props) => {
       setToast({
         type: TOAST_TYPE.ERROR,
         title: t("error"),
-        message: "Event date and time cannot be earlier than the current time.",
+        message: `${workItemType === "task" ? "Task" : "Event"} date and time cannot be earlier than the current time.`,
       });
       return;
     }
 
     const submitData = !data?.id
-      ? formData
+      ? { ...formData, work_item_type: workItemType }
       : {
           ...getChangedIssuefields(formData, dirtyFields as { [key: string]: boolean | undefined }),
           project_id: getValues<"project_id">("project_id"),
@@ -519,6 +531,7 @@ export const IssueFormRoot: FC<IssueFormProps> = observer((props) => {
             >
               <div className="pb-3">
                 <IssueDefaultProperties
+                  isTask={workItemType === "task"}
                   control={control}
                   id={data?.id}
                   projectId={projectId}

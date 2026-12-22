@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import {
   Maximize,
   Minimize,
@@ -16,6 +15,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { Button, CustomSelect, Spinner, Tooltip } from "@plane/ui";
+import { VideoAnnotationEditor } from "@/components/annotation";
 import type { TCustomPlaylistAnnotation } from "@/components/annotation/types/annotation.types";
 import { observeVideoReadiness } from "@/helpers/workflow-diagnostics";
 import { HlsVideo } from "ce/features/media-library/components/hls-video";
@@ -23,11 +23,6 @@ import type { CoachingCardDetailClip } from "./coaching-card-clips-model";
 import { getClipPlaybackRange, isCoachingClipHls } from "./coaching-card-clips-model";
 import { formatCardDuration } from "./sg-event-detail-page/create-card-model";
 
-const VideoAnnotationEditor = dynamic(
-  () =>
-    import("@/components/annotation/components/video-annotation-editor").then((module) => module.VideoAnnotationEditor),
-  { ssr: false }
-);
 const keepAnnotations = async (annotations: TCustomPlaylistAnnotation[]) => annotations;
 
 type Props = {

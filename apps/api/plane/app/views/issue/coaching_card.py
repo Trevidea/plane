@@ -23,6 +23,7 @@ from plane.db.models import (
     RosterGroup,
     RosterPlayer,
     State,
+    WorkspaceMember,
 )
 from plane.utils.coaching_card import COACHING_CARD_CATEGORY, COACHING_CARD_KIND, PLAY_CARD_TYPE
 from plane.utils.coaching_card_clips import CLIP_TYPES, mutate_card_clips
@@ -262,6 +263,9 @@ class CoachingCardUpdateSerializer(serializers.Serializer):
     season = serializers.CharField(max_length=20, required=False)
     player_id = serializers.UUIDField(required=False)
     player_ids = serializers.ListField(child=serializers.UUIDField(), allow_empty=True, max_length=50, required=False)
+    add_player_ids = serializers.ListField(
+        child=serializers.UUIDField(), allow_empty=False, max_length=50, required=False
+    )
     position_group = serializers.CharField(max_length=100, required=False, allow_blank=True)
     roster_group_id = serializers.UUIDField(required=False)
     recipient_groups = CoachingCardGroupAssignmentSerializer(
@@ -269,6 +273,8 @@ class CoachingCardUpdateSerializer(serializers.Serializer):
     )
 
     def validate(self, attrs):
+        if "add_player_ids" in attrs and len(attrs) != 1:
+            raise serializers.ValidationError("Send to additional players separately from other edits.")
         if (
             sum(
                 key in attrs
@@ -306,6 +312,44 @@ def _player_snapshot(player):
         "jersey_number": player.jersey_number or "",
         "position": player.position or "",
     }
+
+
+def _add_card_players(card, data, player_ids):
+    # The caller locks the card. Merge against its latest recipients without resetting reviews.
+    if card.archived_at:
+        raise serializers.ValidationError({"detail": "Archived cards cannot be shared."})
+    if str(card.state_id) != assigned_stage_id(get_project_card_stage_config(card.project)):
+        raise serializers.ValidationError({"detail": "Additional players can only be added during To Review."})
+    snapshots = list(data.get("recipients") or [])
+    if not snapshots and data.get("player"):
+        snapshots = [data["player"]]
+    existing = data.get("recipient_ids") or [player["id"] for player in snapshots]
+    if not existing and card.roster_player_id:
+        existing = [str(card.roster_player_id)]
+        snapshots = [_player_snapshot(card.roster_player)]
+    if not existing:
+        raise serializers.ValidationError({"detail": "Assign the first recipient before sharing this card."})
+    additional = list(dict.fromkeys(pk for pk in player_ids if str(pk) not in existing))
+    if not additional:
+        return
+    players = (
+        eligible_roster_group_players(card.project_id)
+        .filter(
+            user__is_active=True,
+            user__is_bot=False,
+            account_link_held=False,
+            user_id__in=WorkspaceMember.objects.filter(workspace_id=card.workspace_id, is_active=True).values(
+                "member_id"
+            ),
+        )
+        .in_bulk(additional)
+    )
+    if len(players) != len(additional):
+        raise serializers.ValidationError({"detail": "Select linked players from this program."})
+    data["recipient_ids"] = [*existing, *(str(pk) for pk in additional)]
+    data["recipients"] = [*snapshots, *(_player_snapshot(players[pk]) for pk in additional)]
+    data["player"] = None
+    card.roster_player = None
 
 
 def _group_recipients(project_id, roster_group_id, position_group):
@@ -360,6 +404,7 @@ def _card_response(card):
         "project_id": card.project_id,
         "state_id": card.state_id,
         "parent_id": card.parent_id,
+        "work_item_type": card.work_item_type,
         "category": card.category,
         "roster_player_id": card.roster_player_id,
         "position_group": card.position_group,
@@ -631,6 +676,7 @@ class CoachingCardBulkCreateEndpoint(BaseAPIView):
             },
         }
         card = Issue(
+            work_item_type=Issue.WorkItemType.COACHING_CARD,
             project=project,
             parent=source_issue,
             state=state,
@@ -762,6 +808,8 @@ class CoachingCardDetailEndpoint(BaseAPIView):
             if field in values:
                 setattr(card, issue_field, values[field])
                 metadata[field] = values[field]
+        if "add_player_ids" in values:
+            _add_card_players(card, data, values["add_player_ids"])
         assignment_changed = any(
             key in values
             for key in ("player_id", "player_ids", "position_group", "roster_group_id", "recipient_groups")
