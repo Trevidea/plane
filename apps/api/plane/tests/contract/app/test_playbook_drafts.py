@@ -36,24 +36,18 @@ from plane.db.models import (
     User,
     WorkspaceMember,
 )
-from plane.db.models.workspace import Team
 from plane.utils.playbook_publication import freeze_page
 
 
 pytestmark = [pytest.mark.contract, pytest.mark.django_db]
 
 
-def enroll(program, user, *, role=15, assignment="coach"):
-    member = ProjectMember.objects.create(project=program, member=user, role=role)
-    if assignment:
-        TeamSeasonStaff.objects.create(season=program.team_season, membership=member, assignment=assignment)
-    return member
+def enroll(program, user, *, role=15):
+    return ProjectMember.objects.create(project=program, member=user, role=role)
 
 
 def make_program(workspace, name, sport):
     program = Project.objects.create(name=name, identifier=name, workspace=workspace, sport=sport)
-    team = Team.objects.create(name=name, workspace=workspace)
-    TeamSeason.objects.create(project=program, team=team)
     return program, f"/api/workspaces/{workspace.slug}/projects/{program.id}/playbook/"
 
 
@@ -97,9 +91,7 @@ def test_draft_can_resume_and_stale_saves_do_not_overwrite_it(session_client, pl
     assert session_client.get(f"{url}drafts/").json()["results"] == []
 
 
-def test_drafts_are_private_even_to_other_assigned_coaches_and_program_admins(
-    session_client, playbook, workspace, create_user
-):
+def test_drafts_are_private_even_to_other_program_staff_and_admins(session_client, playbook, workspace, create_user):
     program, url, _ = playbook
     draft_id = session_client.post(f"{url}drafts/", {}, format="json").json()["id"]
     detail = f"{url}drafts/{draft_id}/"
@@ -118,17 +110,34 @@ def test_drafts_are_private_even_to_other_assigned_coaches_and_program_admins(
     assert PlaybookDraft.objects.filter(pk=draft_id).exists()
 
 
+@pytest.mark.parametrize("role", [15, 20])
+def test_program_staff_can_create_plays_without_linking_a_team(session_client, playbook, create_user, role):
+    program, url, member = playbook
+    WorkspaceMember.objects.filter(workspace=program.workspace, member=create_user).update(role=role)
+    ProjectMember.objects.filter(pk=member.pk).update(role=role)
+    assert not TeamSeason.objects.filter(project=program, team__isnull=False).exists()
+    assert not TeamSeasonStaff.objects.filter(membership=member).exists()
+
+    assert session_client.get(f"{url}config/").status_code == 200
+    created = session_client.post(f"{url}drafts/", {}, format="json")
+    assert created.status_code == 201, created.data
+    assert PlaybookDraft.objects.get(pk=created.json()["id"]).author_id == create_user.id
+
+
 @pytest.mark.parametrize(
-    ("role", "assignment", "active"),
-    [(20, "operator", True), (20, None, True), (15, None, True), (1, "coach", True), (15, "coach", False)],
+    ("workspace_role", "program_role", "active"),
+    [(20, None, True), (20, 5, True), (20, 1, True), (20, 15, False), (5, 20, True), (1, 20, True)],
 )
-def test_a_workspace_admin_cannot_bypass_program_coach_requirements(session_client, playbook, role, assignment, active):
-    _, url, member = playbook
-    ProjectMember.objects.filter(pk=member.pk).update(role=role, is_active=active)
-    if assignment:
-        TeamSeasonStaff.objects.filter(membership=member).update(assignment=assignment)
+def test_playbook_requires_active_staff_membership_in_both_scopes(
+    session_client, playbook, create_user, workspace_role, program_role, active
+):
+    program, url, member = playbook
+    WorkspaceMember.objects.filter(workspace=program.workspace, member=create_user).update(role=workspace_role)
+    members = ProjectMember.objects.filter(pk=member.pk)
+    if program_role is None:
+        members.delete()
     else:
-        TeamSeasonStaff.objects.filter(membership=member).delete()
+        members.update(role=program_role, is_active=active)
     assert session_client.get(f"{url}config/").status_code == 403
     assert session_client.post(f"{url}drafts/", {}, format="json").status_code == 403
 
@@ -290,7 +299,7 @@ def test_generic_pages_and_page_content_do_not_expose_plays(session_client, play
     assert session_client.post(f"{generic}{play['id']}/access/", {"access": 0}, format="json").status_code == 403
 
 
-def test_saved_play_coach_read_edit_and_diagram_permissions(session_client, playbook, workspace, complete_draft):
+def test_saved_play_staff_read_edit_and_diagram_permissions(session_client, playbook, workspace, complete_draft):
     project, url, _ = playbook
     route, draft = complete_draft
     play = session_client.post(f"{route}create-page/", {"expected_revision": draft["revision"]}, format="json").json()
@@ -313,12 +322,12 @@ def test_saved_play_coach_read_edit_and_diagram_permissions(session_client, play
     assert changed.json()["name"] == "Horns Flare v2"
     assert changed.json()["description_html"] == "<p>Read the switch</p>"
     assert session_client.patch(detail, body, format="json").status_code == 409
-    TeamSeasonStaff.objects.filter(membership=member).update(assignment="operator")
+    ProjectMember.objects.filter(pk=member.pk).update(role=5)
     assert session_client.get(detail).status_code == 403
     assert session_client.get(f"{detail}diagram/").status_code == 403
 
 
-def test_pages_list_can_include_plays_only_for_assigned_coaches(
+def test_pages_list_can_include_plays_only_for_program_staff(
     session_client, playbook, workspace, complete_draft, create_user
 ):
     project, playbook_url, _ = playbook
@@ -369,8 +378,11 @@ def test_pages_list_can_include_plays_only_for_assigned_coaches(
     Page.objects.filter(pk=play_id).update(archived_at=timezone.now())
     assert [item["id"] for item in session_client.get(pages_url, {"include_plays": "true"}).json()] == [str(notes.id)]
     Page.objects.filter(pk=play_id).update(archived_at=None)
-    TeamSeasonStaff.objects.filter(membership=member).update(assignment="operator")
-    assert [item["id"] for item in session_client.get(pages_url, {"include_plays": "true"}).json()] == [str(notes.id)]
+    Project.objects.filter(pk=project.pk).update(guest_view_all_features=True)
+    ProjectMember.objects.filter(pk=member.pk).update(role=5)
+    guest = session_client.get(pages_url, {"include_plays": "true"})
+    assert guest.status_code == 200
+    assert [item["id"] for item in guest.json()] == [str(notes.id)]
 
 
 def test_diagram_upload_rejects_non_image_and_uses_revision(session_client, playbook):
@@ -521,7 +533,7 @@ def linked_play_recipient(project, name):
     prefix = name.lower().replace(" ", "-")
     user = User.objects.create(email=f"{prefix}@example.test", username=prefix)
     WorkspaceMember.objects.create(workspace=project.workspace, member=user, role=1)
-    enroll(project, user, role=1, assignment=None)
+    enroll(project, user, role=1)
     return RosterPlayer.objects.create(project=project, player_name=name, position="Guard", user=user)
 
 
@@ -658,7 +670,7 @@ def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
     values["recipient_version"] = session_client.post(preview, selected, format="json").json()["recipient_version"]
     replacement = User.objects.create(email="relinked@example.test", username="relinked")
     WorkspaceMember.objects.create(workspace=project.workspace, member=replacement, role=1)
-    enroll(project, replacement, role=1, assignment=None)
+    enroll(project, replacement, role=1)
     RosterPlayer.objects.filter(pk=first.pk).update(user=replacement)
     assert session_client.post(endpoint, values, format="json").status_code == 409
     RosterPlayer.objects.filter(pk=first.pk).update(user=first.user)

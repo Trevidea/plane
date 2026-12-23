@@ -13,7 +13,7 @@ from plane.utils.media_library import media_library_root, read_manifest, validat
 
 
 def can_manage_film(user, project):
-    # Call after the Playbook Coach check. Mere workspace administration is insufficient.
+    # Call after the Playbook access check. Workspace administration alone is insufficient.
     return ProjectMember.objects.filter(project=project, member=user, is_active=True, role=ROLE.ADMIN.value).exists()
 
 

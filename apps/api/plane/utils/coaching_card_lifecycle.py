@@ -110,7 +110,7 @@ def transition_coaching_card(card, target_stage_id, actor, reason=""):
     recipient_ids = data.get("recipient_ids") or ([data["player"]["id"]] if data.get("player") else [])
     if data.get("card_type") == PLAY_CARD_TYPE:
         if actor is not None and not can_author_playbook_drafts(actor, card.project):
-            raise PermissionDenied("Only an assigned coach can move a Play card.")
+            raise PermissionDenied("Only program staff with Playbook access can move a Play card.")
         roles = {stage["id"]: stage["lifecycle_role"] for stage in config["stages"]}
         move = (roles.get(str(card.state_id)), roles.get(str(target_stage_id)))
         allowed = {("reviewed", "practice"), ("practice", "verified")} if actor else {("assigned", "reviewed")}

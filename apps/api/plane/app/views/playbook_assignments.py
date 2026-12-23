@@ -132,7 +132,9 @@ class PlaybookAssignmentDraftEndpoint(PlaybookAPIView):
     def lock_entry(self, page_id):
         project = Project.objects.select_for_update().get(pk=self.project.pk)
         if not can_author_playbook_drafts(self.request.user, project):
-            raise PermissionDenied("Assignment drafts require an active Coach assignment in this program.")
+            raise PermissionDenied(
+                "Assignment drafts require active Admin or Member roles in this workspace and program."
+            )
         return get_object_or_404(plays(project).select_for_update(of=("self",)), page_id=page_id)
 
     @transaction.atomic
@@ -236,7 +238,9 @@ class PlaybookPublishEndpoint(PlaybookAPIView):
         values = form.validated_data
         project = Project.objects.select_for_update().get(pk=self.project.pk)
         if not can_author_playbook_drafts(request.user, project):
-            raise PermissionDenied("Play publishing requires an active Coach assignment in this program.")
+            raise PermissionDenied(
+                "Publishing plays requires active Admin or Member roles in this workspace and program."
+            )
         fingerprint = sha256(
             json.dumps([page_id, values], cls=DjangoJSONEncoder, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
