@@ -129,7 +129,7 @@ class Command(BaseCommand):
         project = Project.objects.select_for_update().filter(pk=program, workspace__slug=workspace).first()
         user = User.objects.filter(email__iexact=coach, is_active=True).first()
         if not project or not user or not can_author_playbook_drafts(user, project):
-            raise CommandError("Use an existing local Program and a coach assigned to it.")
+            raise CommandError("Use an existing local Program and a staff account with Playbook access.")
         if playbook_form_config(project.sport)["preset"] != "basketball":
             raise CommandError("Use a Basketball Program for these examples.")
         for name, unit, category, signal, sequence, jobs, positions, moves in PLAYS[:3] if leave_fourth else PLAYS:

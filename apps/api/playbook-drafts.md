@@ -7,15 +7,15 @@ page does not assign it to players, add a board card, or change mobile access.
 
 ## Access
 
-An active Program Admin or Member must also have the explicit **Coach**
-assignment for that Program's Team Season, linked to an active Team. An operator, a Workspace Admin
-without the assignment, or a member of another Program does not qualify.
-Authors alone can list, open, save, or discard their drafts. Assigned coaches
-in the same Program can read saved plays. The author or an assigned Program
-Admin can edit them. Configure the demo coaches in Team Administration before
-testing. Workspace and Program membership are checked at each request. Saved
-plays do not appear in ordinary Pages or search, and do not use the live
-collaborative editor.
+Playbook access requires active Admin or Member roles in both the workspace and
+the Program. A Team Season link and a Coach assignment are not required.
+Workspace Admins without Program membership, Guests, and players do not qualify.
+Authors alone can list, open, save, or discard their drafts. Eligible staff in
+the same Program can read saved plays in the Pages library. Only the author
+or an eligible Program Admin can edit them. Membership is checked on each
+request. Plays are still excluded from the ordinary Pages API unless the
+staff-only mixed list is requested. They do not appear in generic search or
+use the live collaborative editor.
 
 ## Endpoints
 
@@ -115,7 +115,7 @@ Linking film to a Play page does not make it available to players. In
 **Create Card** a coach can include approved links or browse the current
 Program's Media Library for other clips. Only local MP4 exports in that
 Program are supported; linked streams, external URLs, and HLS are not sent.
-An assigned Coach who is also a Program Admin must confirm the file can be
+An eligible Program Admin must confirm the file can be
 shared with players and record an approval reference. This records their
 decision; it does not independently verify distribution rights.
 
@@ -147,12 +147,12 @@ create Shell: Help and Recover during the demo.
 
 Apply API migrations `0155` through `0160`, then release the updated
 `plane-api`, `plane-worker`, `plane-beat-worker`, and `plane-web`. The worker
-runs the Play archive task; beat schedules it. Use a test Program with an
-assigned coach, another assigned Program Member, and an ordinary member.
+runs the Play archive task; beat schedules it. Use a standalone test Program
+with a Program Admin, a Program Member, and a Guest.
 Create a draft, reload it, create a page, edit it, and reopen
 it with both the main and any step diagrams. Verify **Create and assign** and
-cancel without sending. Check that the other coach can read but not edit and
-that the non-coach cannot open the Playbook or its diagram. Repeat with a
+cancel without sending. Check that another member can read but not edit and
+that the Guest cannot open the Playbook or its diagram. Repeat with a
 Program using the neutral form and verify ordinary Pages still work.
 
 For publishing, use two test players in overlapping groups. Verify one card
@@ -162,9 +162,9 @@ player opens only their own copy and its images. Also save, close, and reopen
 an assignment draft. Confirm a successful publish clears it. Verify the
 archive task against a finished fixture before promotion.
 
-Use a synthetic MP4 for the film check. Confirm a regular coach cannot
-approve it, then record approval as an assigned Coach with Program Admin
-permissions. Select it, save and reopen the assignment, publish, and verify
+Use a synthetic MP4 for the film check. Confirm a Program Member cannot
+approve it, then record approval as an eligible Program Admin.
+Select it, save and reopen the assignment, publish, and verify
 the approved clip plays for the assigned player. A different player should
 not be able to access it. Revoke approval and verify both playback routes
 deny new requests while the Play instructions remain visible.
@@ -172,8 +172,8 @@ deny new requests while the Play instructions remain visible.
 For local smoke tests, `apps/web/ce/features/playbook/__tests__/browser.mjs`
 accepts `PLAYBOOK_TEST_PUBLISH=1` with a synthetic `PLAYBOOK_TEST_PLAYER`.
 On a loopback preview, also set `PLAYBOOK_TEST_FILM` to the title of a synthetic
-MP4 in the Program's Media Library and sign in as an assigned Coach with
-Program Admin permissions. The test includes that clip and checks playback
+MP4 in the Program's Media Library and sign in as an eligible Program Admin.
+The test includes that clip and checks playback
 in the published copy at phone width. These checks do not approve client
 footage or substitute for staging acceptance.
 

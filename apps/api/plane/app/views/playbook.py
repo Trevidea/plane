@@ -144,7 +144,9 @@ class PlaybookAPIView(BaseAPIView):
             Project, pk=kwargs["project_id"], workspace__slug=kwargs["slug"], workspace__deleted_at__isnull=True
         )
         if not can_author_playbook_drafts(request.user, self.project):
-            raise PermissionDenied("Playbook drafts require an active Coach assignment in this program.")
+            raise PermissionDenied(
+                "Playbook access requires active Admin or Member roles in this workspace and program."
+            )
 
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(request, response, *args, **kwargs)

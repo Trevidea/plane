@@ -117,7 +117,7 @@ export function PlayPageListRow({ name, address, id, draft, canEdit }: PlayPageL
       appendTitleElement={
         <span
           className="rounded bg-custom-background-90 px-2 py-1 text-xs text-custom-text-200"
-          title={draft ? "Private play draft" : "Play · visible to Program coaches"}
+          title={draft ? "Private play draft" : "Play · visible to Program staff"}
         >
           {draft ? "Draft" : "Play"}
         </span>

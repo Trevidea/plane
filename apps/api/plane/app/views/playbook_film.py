@@ -32,7 +32,7 @@ def film_summary(record):
 def lock_approval_project(view):
     project = Project.objects.select_for_update().get(pk=view.project.pk)
     if not can_author_playbook_drafts(view.request.user, project) or not can_manage_film(view.request.user, project):
-        raise PermissionDenied("Film approval requires an assigned coach who is also a Program Admin.")
+        raise PermissionDenied("Film approval requires an active Program Admin with Playbook access.")
     return project
 
 

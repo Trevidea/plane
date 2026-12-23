@@ -200,7 +200,7 @@ class PlaybookPlayEndpoint(PlaybookAPIView):
     def patch(self, request, slug, project_id, page_id):
         entry = get_object_or_404(plays(self.project).select_for_update(of=("self",)), page_id=page_id)
         if not can_edit_saved_play(request.user, entry):
-            raise PermissionDenied("Only the play's author or an assigned Program Admin can edit it.")
+            raise PermissionDenied("Only the play's author or a Program Admin can edit it.")
         form = UpdatePlay(data=request.data)
         form.is_valid(raise_exception=True)
         if entry.revision != form.validated_data["expected_revision"]:

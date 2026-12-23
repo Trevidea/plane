@@ -7,7 +7,10 @@ const { PLAYBOOK_URL, PLAYBOOK_EMAIL, PLAYBOOK_PASSWORD, PLAYBOOK_SCREENSHOT, PL
 const testPublishing = process.env.PLAYBOOK_TEST_PUBLISH === "1";
 const testFilm = process.env.PLAYBOOK_TEST_FILM;
 const draftScreenshots = process.env.PLAYBOOK_DRAFT_SCREENSHOT_PREFIX;
-assert(PLAYBOOK_URL && PLAYBOOK_EMAIL && PLAYBOOK_PASSWORD, "Use an isolated Playbook preview and assigned coach.");
+assert(
+  PLAYBOOK_URL && PLAYBOOK_EMAIL && PLAYBOOK_PASSWORD,
+  "Use an isolated Playbook preview and Program staff account."
+);
 assert(!testPublishing || PLAYBOOK_TEST_PLAYER, "Publishing requires a synthetic test player.");
 const base = new URL(PLAYBOOK_URL);
 const pagesUrl = new URL(base.pathname.replace(/\/playbook\/?$/, "/pages/"), base);
