@@ -422,6 +422,10 @@ def _player_card_response(card, player_id, restricted_user=None, annotation_cach
     response = _card_response(card)
     response["coach_id"] = str(card.created_by_id) if card.created_by_id else None
     data = player_card_annotations(card, annotation_cache)
+    play = data.get("card_type") == PLAY_CARD_TYPE
+    play_metadata = (data.get("metadata") or {}) if play else {}
+    if play:
+        response["target_date"] = card.target_date
     recipient_ids = data.pop("recipient_ids", None) or ([str(card.roster_player_id)] if card.roster_player_id else [])
     data.pop("recipients", None)
     data["review"] = _player_review_response(data, player_id, recipient_ids)
@@ -435,6 +439,7 @@ def _player_card_response(card, player_id, restricted_user=None, annotation_cach
             card_data=data,
             clip_thumbnail=lambda clip, media: player_clip_thumbnail_url(card, restricted_user, clip, media),
         )
+        viewed_at = personal["progress"]["completed_at"] or (data["review"].get("viewed_at") if play else None)
         clips = [
             {
                 "id": clip["key"],
@@ -460,9 +465,9 @@ def _player_card_response(card, player_id, restricted_user=None, annotation_cach
             "playlists": [{"id": str(card.id), "name": "Assigned feedback", "clips": clips}],
             "review": {
                 **data["review"],
-                "viewed_at": personal["progress"]["completed_at"],
+                "viewed_at": viewed_at,
                 "recipient_count": 1,
-                "viewed_count": int(personal["progress"]["completed_at"] is not None),
+                "viewed_count": int(viewed_at is not None),
             },
             "summary": {
                 "playlist_count": 1,
@@ -475,6 +480,9 @@ def _player_card_response(card, player_id, restricted_user=None, annotation_cach
         response["member_id"] = player_id
         response["position_group"] = None
         response["parent_id"] = None
+        if play:
+            data["card_type"] = PLAY_CARD_TYPE
+            data["metadata"] = {"author": {"name": (play_metadata.get("author") or {}).get("name")}}
     response["coaching_card_data"] = data
     return response
 

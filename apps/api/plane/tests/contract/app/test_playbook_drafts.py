@@ -640,7 +640,7 @@ def test_publish_consumes_matching_draft_and_verified_play_archives_after_14_day
 
 
 def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
-    session_client, playbook, complete_draft
+    session_client, playbook, complete_draft, create_user
 ):
     project, url, _ = playbook
     route, draft = complete_draft
@@ -682,6 +682,7 @@ def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
     cards = {card.roster_player_id: card for card in Issue.objects.filter(pk__in=published.json()["card_ids"])}
     assert set(cards) == {first.pk, second.pk}
     for card in cards.values():
+        assert card.work_item_type == Issue.WorkItemType.COACHING_CARD
         assert card.coaching_card_data["card_type"] == "Play"
         assert card.coaching_card_data["recipient_ids"] == [str(card.roster_player_id)]
         assert card.state.lifecycle_role == "assigned"
@@ -716,7 +717,21 @@ def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
     player_base = root.replace("/api/", "/api/player/")
     own = f"{player_base}activities/{cards[first.id].id}/play-copy/"
     others = f"{player_base}activities/{cards[second.id].id}/play-copy/"
+    Issue.objects.filter(pk=cards[first.id].id).update(work_item_type=Issue.WorkItemType.TASK)
     session_client.force_authenticate(user=first.user)
+    mine_path = f"{root}coaching-cards/mine/"
+    mine = session_client.get(mine_path)
+    assert mine.status_code == 200, mine.data
+    assigned = {row["id"]: row for row in mine.json()["results"]}
+    assert str(cards[second.id].id) not in assigned
+    mobile_card = assigned[str(cards[first.id].id)]
+    assert mobile_card["name"] == values["title"]
+    assert mobile_card["target_date"] == values["due_date"]
+    assert mobile_card["coaching_card_data"]["card_type"] == "Play"
+    assert mobile_card["coaching_card_data"]["feedback"] == values["note"]
+    assert mobile_card["coaching_card_data"]["metadata"]["author"] == {
+        "name": create_user.display_name or create_user.email
+    }
     assert session_client.get(own).status_code == 200
     assert session_client.get(f"{own}images/1/")["Content-Type"] == "image/webp"
     assert session_client.get(f"{own}images/99/").status_code == 404
@@ -728,6 +743,13 @@ def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
     assert reviewed.status_code == 200, reviewed.data
     assert Issue.objects.get(pk=cards[first.id].id).state.lifecycle_role == "reviewed"
     assert Issue.objects.get(pk=cards[second.id].id).state.lifecycle_role == "assigned"
+    refreshed = session_client.get(mine_path).json()["results"]
+    reviewed_card = next(row for row in refreshed if row["id"] == str(cards[first.id].id))
+    assert reviewed_card["coaching_card_data"]["review"]["viewed_at"]
+    RosterPlayer.objects.filter(pk=first.pk).update(user=replacement)
+    session_client.force_authenticate(user=replacement)
+    assert session_client.get(mine_path).json()["results"] == []
+    assert session_client.get(own).status_code == 404
 
 
 @pytest.fixture
