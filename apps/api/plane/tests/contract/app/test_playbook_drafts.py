@@ -575,6 +575,14 @@ def test_assignment_draft_is_private_and_rejects_stale_saves(session_client, pla
     current = saved.json()
     assert current["revision"] == 1
     assert session_client.get(endpoint).json()["content"]["note"] == "Private note"
+    tracking = f"{url}assignments/?status=drafts"
+    [draft_row] = session_client.get(tracking).json()["results"]
+    assert draft_row["play_name"] == play["name"]
+    assert draft_row["title"] == content["title"]
+    assert draft_row["selected_player_count"] == 1
+    assert draft_row["selected_group_count"] == 0
+    assert draft_row["due_date"] == content["due_date"]
+    assert "note" not in draft_row and "player_ids" not in draft_row
     assert session_client.put(endpoint, {"expected_revision": 0, "content": content}, format="json").status_code == 409
     assert not Issue.objects.filter(project=project, category="Coaching Card").exists()
     colleague = User.objects.create(email="draft-colleague@example.test", username="draft colleague")
@@ -582,6 +590,7 @@ def test_assignment_draft_is_private_and_rejects_stale_saves(session_client, pla
     enroll(project, colleague, role=20)
     session_client.force_authenticate(user=colleague)
     assert session_client.get(endpoint).json() == empty
+    assert session_client.get(tracking).json()["results"] == []
     own_draft = {"expected_draft_id": current["id"], "expected_revision": current["revision"]}
     assert session_client.delete(endpoint, own_draft, format="json").status_code == 409
     session_client.force_authenticate(user=create_user)

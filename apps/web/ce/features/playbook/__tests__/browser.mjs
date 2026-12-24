@@ -343,6 +343,8 @@ try {
     await composer.getByText(`1 card for ${PLAYBOOK_TEST_PLAYER}`, { exact: true }).waitFor();
   }
   const savedNote = "Private assignment draft kept after closing the dialog.";
+  const assignmentTitle = "Study for Friday";
+  await composer.getByLabel("Title").fill(assignmentTitle);
   await composer.getByLabel("Coaching note (optional)").fill(savedNote);
   await composer.getByLabel("Due date (optional)").fill("2027-01-09");
   await composer.getByRole("button", { name: "Save draft", exact: true }).click();
@@ -356,6 +358,13 @@ try {
   const drafted = assignmentBoard.getByRole("group", { name: "Drafted", exact: true });
   const draftLink = drafted.getByRole("link", { name: /Horns Flare/ });
   await draftLink.waitFor();
+  const draftFrame = await drafted.getByRole("article").getAttribute("class");
+  await draftLink.getByText("Horns Flare browser check", { exact: true }).waitFor();
+  await draftLink.getByText("Playbook", { exact: true }).waitFor();
+  await draftLink.getByText("Draft", { exact: true }).waitFor();
+  await draftLink.getByText(`Assignment: ${assignmentTitle}`, { exact: true }).waitFor();
+  await draftLink.getByText(/Due /).waitFor();
+  if (PLAYBOOK_TEST_PLAYER) await draftLink.getByText("1 player selected", { exact: true }).waitFor();
   assert.equal(await assignmentBoard.getByRole("group").first().getAttribute("id"), "play-stage-drafted");
   assert.equal(await draftLink.getAttribute("draggable"), "false");
   assert.equal(await drafted.locator("[data-play-stage-drop]").count(), 0);
@@ -382,10 +391,17 @@ try {
     await page.getByRole("link", { name: "View assignment", exact: true }).click();
     await page.waitForURL((url) => url.searchParams.get("assignment") === body.publication_id);
     const board = page.getByRole("region", { name: "Play assignments board" });
-    await board.getByRole("heading", { name: "Horns Flare browser check", exact: true }).waitFor();
+    await board.getByRole("heading", { name: assignmentTitle, exact: true }).waitFor();
     const shared = board.getByRole("group", { name: "Shared", exact: true });
     const playerRow = board.locator(`[data-coaching-card-id="${publishedCard}"]`);
     await shared.locator(`[data-coaching-card-id="${publishedCard}"]`).waitFor();
+    assert.equal(await playerRow.getAttribute("class"), draftFrame);
+    const playerLink = playerRow.getByRole("link").first();
+    await playerLink.getByText(new RegExp(PLAYBOOK_TEST_PLAYER)).waitFor();
+    await playerLink.getByText("Shared", { exact: true }).waitFor();
+    await playerLink.getByText("1 recipient", { exact: true }).waitFor();
+    await playerLink.getByText(/Delivered/).waitFor();
+    assert.equal(await drafted.count(), 0);
     assert.equal(await board.locator("[data-coaching-card-id]").count(), 1);
     if (draftScreenshots) await page.screenshot({ path: `${draftScreenshots}-assignment-desktop.png` });
     if (testAcknowledgment) {

@@ -1,22 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { draggable, dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
-import { CalendarDays, ChevronLeft, ChevronRight, ExternalLink, Film } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, ExternalLink, Film, Layers3, UsersRound } from "lucide-react";
 import { Dialog } from "@headlessui/react";
 import { EModalWidth, ModalCore } from "@plane/ui";
 import { CoachingCardKanbanDetails } from "@/components/issues/issue-layouts/kanban/coaching-card-details";
-import { getCoachingCardAccent } from "@/components/issues/issue-layouts/kanban/coaching-card-types";
+import { COACHING_CARD_TYPES } from "@/components/issues/issue-layouts/kanban/coaching-card-types";
 import { KanbanColumn } from "@/components/issues/issue-layouts/kanban/column";
 import { HeaderGroupByCard } from "@/components/issues/issue-layouts/kanban/headers/group-by-card";
 import { useProject } from "@/hooks/store/use-project";
 import { buildArtifactFileUrl } from "@/plane-web/features/media-library/utils/media-artifact-url";
 import type {
   PlayAssignmentStage,
+  PlayAssignmentDraftRow,
   PlayBoardCard,
   PlayBoardPage,
   PlayFilm,
@@ -134,6 +136,83 @@ function CompetitionFilmDialog({
   );
 }
 
+function PlayAssignmentCardFrame({
+  label,
+  cardId,
+  children,
+}: {
+  label?: string;
+  cardId?: string;
+  children: ReactNode;
+}) {
+  return (
+    <article
+      aria-label={label}
+      data-coaching-card-id={cardId}
+      className="relative rounded-md border border-custom-border-200 bg-custom-background-100 hover:border-custom-border-400"
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-px left-px w-[3px] rounded-l-md"
+        style={{ backgroundColor: COACHING_CARD_TYPES.Play.accent }}
+      />
+      {children}
+    </article>
+  );
+}
+
+function DraftCard({ address, draft }: { address: ProgramAddress; draft: PlayAssignmentDraftRow }) {
+  const players = draft.selected_player_count;
+  const groups = draft.selected_group_count;
+  const selection = players
+    ? `${players} ${players === 1 ? "player" : "players"} selected`
+    : groups
+      ? `${groups} ${groups === 1 ? "group" : "groups"} selected`
+      : "No recipients selected";
+  const typeClass = COACHING_CARD_TYPES.Play.textClass;
+  return (
+    <PlayAssignmentCardFrame label={draft.play_name}>
+      <Link
+        draggable={false}
+        href={playbookDetailPath(address, "play", draft.play_id, "assign")}
+        className="block rounded-md px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-custom-primary-100"
+      >
+        <div className="min-w-0 space-y-2 text-xs">
+          <div className="flex min-w-0 items-center gap-1.5 text-[11px] leading-4">
+            <span className={`font-medium ${typeClass}`}>Play</span>
+            <span className="ml-auto rounded bg-[#fd9038]/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#9a4800] dark:text-[#fd9038]">
+              Draft
+            </span>
+            <ChevronRight size={14} className="shrink-0 text-custom-text-300" aria-hidden="true" />
+          </div>
+          <div className="flex items-center gap-1.5 text-[11px] text-custom-text-300">
+            <Layers3 size={12} className="shrink-0" aria-hidden="true" />
+            <span>Playbook</span>
+          </div>
+          <p className={`break-words text-sm font-semibold leading-5 ${typeClass}`}>{draft.play_name}</p>
+          {draft.title !== draft.play_name && (
+            <p className="break-words leading-[1.45] text-custom-text-200">Assignment: {draft.title}</p>
+          )}
+          <p className="flex items-center gap-1.5 text-[11px] text-custom-text-200">
+            <UsersRound size={13} className="shrink-0" aria-hidden="true" />
+            {selection}
+          </p>
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="rounded border border-custom-border-200 px-2 py-1 text-[10px] text-custom-text-200">
+              Edited {formatDate(draft.updated_at)}
+            </span>
+            {draft.due_date && (
+              <span className="inline-flex items-center gap-1.5 rounded border border-custom-border-200 px-2 py-1 text-[10px] text-custom-text-200">
+                <CalendarDays size={12} aria-hidden="true" /> Due {formatDate(draft.due_date)}
+              </span>
+            )}
+          </div>
+        </div>
+      </Link>
+    </PlayAssignmentCardFrame>
+  );
+}
+
 function PlayerCard({
   card,
   address,
@@ -152,23 +231,13 @@ function PlayerCard({
   const ref = useRef<HTMLAnchorElement>(null);
   const { getProjectIdentifierById } = useProject();
   const next = archived ? undefined : nextStage(card.stage);
-  const accent = getCoachingCardAccent("Play");
   useEffect(() => {
     if (!ref.current || !next || locked) return;
     return draggable({ element: ref.current, getInitialData: () => ({ playCardId: card.id, destination: next }) });
   }, [card.id, locked, next]);
 
   return (
-    <article
-      aria-label={card.issue.coaching_card_data?.player?.name || card.issue.name}
-      data-coaching-card-id={card.id}
-      className="relative rounded-md border border-custom-border-200 bg-custom-background-100 hover:border-custom-border-400"
-    >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-px left-px w-[3px] rounded-l-md"
-        style={{ backgroundColor: accent }}
-      />
+    <PlayAssignmentCardFrame label={card.issue.coaching_card_data?.player?.name || card.issue.name} cardId={card.id}>
       <Link
         ref={ref}
         href={playbookDetailPath(address, "copy", card.id)}
@@ -210,7 +279,7 @@ function PlayerCard({
           )}
         </div>
       )}
-    </article>
+    </PlayAssignmentCardFrame>
   );
 }
 
@@ -480,19 +549,7 @@ function PlayBoard({
                       (row) =>
                         "play_id" in row && (
                           <li key={row.id}>
-                            <Link
-                              draggable={false}
-                              className="flex min-w-0 items-center justify-between gap-2 rounded-md bg-custom-background-100 p-3 text-sm hover:bg-custom-background-90"
-                              href={playbookDetailPath(address, "play", row.play_id, "assign")}
-                            >
-                              <span className="grid min-w-0 gap-1">
-                                <span className="break-words font-medium">{row.title}</span>
-                                <span className="text-xs text-custom-text-200">
-                                  Edited {formatDate(row.updated_at)}
-                                </span>
-                              </span>
-                              <ChevronRight size={16} className="shrink-0" />
-                            </Link>
+                            <DraftCard address={address} draft={row} />
                           </li>
                         )
                     )}

@@ -88,6 +88,9 @@ export type PlayAssignmentDraftRow = {
   play_id: string;
   play_name: string;
   title: string;
+  due_date: string | null;
+  selected_player_count: number;
+  selected_group_count: number;
   updated_at: string;
 };
 export type PlayAssignmentRecipient = {

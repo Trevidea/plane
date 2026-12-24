@@ -151,6 +151,9 @@ class PlaybookTrackingListEndpoint(PlaybookAPIView):
                         "play_id": draft.play.page_id,
                         "play_name": draft.play.page.name,
                         "title": draft.content.get("title") or draft.play.page.name,
+                        "due_date": draft.content.get("due_date"),
+                        "selected_player_count": len(draft.content.get("player_ids") or []),
+                        "selected_group_count": len(draft.content.get("recipient_groups") or []),
                         "updated_at": draft.updated_at,
                     }
                     for draft in paginator.paginate_queryset(drafts, request, view=self)
