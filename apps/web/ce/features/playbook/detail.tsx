@@ -1,28 +1,23 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import type { ProgramAddress } from "@/services/playbook.service";
 import { playbookDraftKey, playbookError, playbookService, playbookStatus } from "@/services/playbook.service";
 import { DraftForm } from "./draft-form";
+import { PlayEditorPending } from "./editor-loading";
 import { buttonClass } from "./fields";
 import { PlayEditor } from "./play-editor";
-import { PublishedPlayView } from "./published-play";
-import { playbookDetailPath, programPagesPath } from "./routes";
+import { PublishedPlayLayout, PublishedPlaySkeleton, PublishedPlayView } from "./published-play";
+import { playAssignmentsPath, playbookDetailPath, programPagesPath } from "./routes";
 import { usePlaybookConfig } from "./use-playbook-config";
 
 const uuid = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const detailOptions = { shouldRetryOnError: false, revalidateOnFocus: false };
 
-function PageStatus({ text, back, retry }: { text: string; back?: string; retry?: () => void }) {
+function PageStatus({ text, retry }: { text: string; retry?: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-3 px-page-x py-4 text-sm">
-      {back && (
-        <Link className={buttonClass} href={back}>
-          Back to Pages
-        </Link>
-      )}
       <span role={retry ? "alert" : "status"}>{text}</span>
       {retry && (
         <button className={buttonClass} type="button" onClick={retry}>
@@ -60,27 +55,57 @@ export function PlaybookDetail({ workspaceSlug, projectId }: ProgramAddress) {
     detailOptions
   );
 
-  if (!draft && !play && !copy) return <PageStatus back={base} text="No play selected." />;
+  if (copy !== null) {
+    const fromAssignment = params.get("fromAssignment") ?? "";
+    const fromPlay = params.get("fromPlay") ?? "";
+    const back = playAssignmentsPath(address, {
+      assignment: uuid.test(fromAssignment) ? fromAssignment : undefined,
+      play: uuid.test(fromPlay) ? fromPlay : undefined,
+      status: params.get("fromStatus") === "archived" ? "archived" : "active",
+    });
+    return (
+      <PublishedPlayLayout back={back}>
+        {!uuid.test(copy) ? (
+          <PageStatus text="Published play unavailable." />
+        ) : config.error ? (
+          <PageStatus
+            text={playbookError(config.error)}
+            retry={playbookStatus(config.error) === 403 ? undefined : () => void config.mutate()}
+          />
+        ) : copyQuery.error ? (
+          <PageStatus text="Published play unavailable." />
+        ) : copyQuery.data ? (
+          <PublishedPlayView address={address} issueId={copy} copy={copyQuery.data} />
+        ) : (
+          <PublishedPlaySkeleton />
+        )}
+      </PublishedPlayLayout>
+    );
+  }
+  if (!draft && !play)
+    return (
+      <PlayEditorPending back={base}>
+        <PageStatus text="No play selected." />
+      </PlayEditorPending>
+    );
   if (config.error)
     return (
-      <PageStatus
-        back={base}
-        text={playbookError(config.error)}
-        retry={playbookStatus(config.error) === 403 ? undefined : () => void config.mutate()}
-      />
+      <PlayEditorPending back={base} draft={Boolean(draft)}>
+        <PageStatus
+          text={playbookError(config.error)}
+          retry={playbookStatus(config.error) === 403 ? undefined : () => void config.mutate()}
+        />
+      </PlayEditorPending>
     );
-  if (!config.data) return <PageStatus text="Loading play…" />;
-  if (copy) {
-    if (!uuid.test(copy) || copyQuery.error) return <PageStatus back={base} text="Published play unavailable." />;
-    if (!copyQuery.data) return <PageStatus text="Loading published play…" />;
-    return <PublishedPlayView address={address} issueId={copy} copy={copyQuery.data} />;
-  }
+  if (!config.data) return <PlayEditorPending back={base} draft={Boolean(draft)} />;
   if (draft) {
     if (draftQuery.error || !uuid.test(draft))
       return (
-        <PageStatus back={base} text={draftQuery.error ? playbookError(draftQuery.error) : "Draft unavailable."} />
+        <PlayEditorPending back={base} draft>
+          <PageStatus text={draftQuery.error ? playbookError(draftQuery.error) : "Draft unavailable."} />
+        </PlayEditorPending>
       );
-    if (!draftQuery.data) return <PageStatus text="Loading draft…" />;
+    if (!draftQuery.data) return <PlayEditorPending back={base} draft />;
     return (
       <DraftForm
         key={draftQuery.data.id}
@@ -94,8 +119,13 @@ export function PlaybookDetail({ workspaceSlug, projectId }: ProgramAddress) {
       />
     );
   }
-  if (!play || playQuery.error || !uuid.test(play)) return <PageStatus back={base} text="Play unavailable." />;
-  if (!playQuery.data) return <PageStatus text="Loading play…" />;
+  if (!play || playQuery.error || !uuid.test(play))
+    return (
+      <PlayEditorPending back={base}>
+        <PageStatus text="Play unavailable." />
+      </PlayEditorPending>
+    );
+  if (!playQuery.data) return <PlayEditorPending back={base} />;
   return (
     <PlayEditor
       key={playQuery.data.id}

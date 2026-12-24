@@ -134,6 +134,7 @@ export class ProjectIssuesFilter extends IssueFilterHelperStore implements IProj
     );
 
     const layout = userFilters.displayFilters?.layout;
+    if (layout === EIssueLayoutTypes.KANBAN) filteredRouteParams.exclude_play_cards = true;
     if (layout === EIssueLayoutTypes.LIST || layout === EIssueLayoutTypes.SPREADSHEET)
       filteredRouteParams.coaching_cards = true;
     return filteredRouteParams;

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { cn } from "@plane/utils";
 
 export function KanbanColumn({
@@ -8,6 +8,7 @@ export function KanbanColumn({
   className,
   label,
   id,
+  columnRef,
 }: {
   header?: ReactNode;
   children?: ReactNode;
@@ -15,9 +16,11 @@ export function KanbanColumn({
   className?: string;
   label?: string;
   id?: string;
+  columnRef?: Ref<HTMLDivElement>;
 }) {
   return (
     <div
+      ref={columnRef}
       id={id}
       role={label ? "group" : undefined}
       aria-label={label}

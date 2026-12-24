@@ -13,6 +13,43 @@ from plane.utils.calendar_filters import event_status, gateway_statuses
 @pytest.mark.contract
 class TestIssueLayoutFiltering:
     @pytest.mark.django_db
+    @patch("plane.app.views.issue.base.recent_visited_task.delay")
+    def test_work_items_kanban_excludes_plays_from_rows_and_counts(
+        self, _visited, session_client, workspace, create_user
+    ):
+        project = Project.objects.create(name="Play filtering", identifier="PLAY", workspace=workspace)
+        ProjectMember.objects.create(project=project, member=create_user, role=20)
+        state = State.objects.create(name="Open", color="#000000", group="unstarted", default=True, project=project)
+        fields = {
+            "project": project,
+            "state": state,
+            "work_item_type": Issue.WorkItemType.COACHING_CARD,
+            "category": "Coaching Card",
+        }
+        Issue.objects.create(name="Older coaching card", coaching_card_data={"kind": "coaching_card"}, **fields)
+        coaching = Issue.objects.create(
+            name="Footwork", coaching_card_data={"kind": "coaching_card", "card_type": "Correction"}, **fields
+        )
+        play = Issue.objects.create(
+            name="Study the play", coaching_card_data={"kind": "coaching_card", "card_type": "Play"}, **fields
+        )
+        url = f"/api/workspaces/{workspace.slug}/projects/{project.id}/issues/"
+        params = {"coaching_cards": "true", "group_by": "state_id", "cursor": "1:0:0", "per_page": 1}
+        result = session_client.get(url, {**params, "layout": "kanban", "exclude_play_cards": "true"})
+        assert result.status_code == status.HTTP_200_OK
+        assert result.data["total_count"] == 2
+        group = result.data["results"][str(state.pk)]
+        assert group["total_results"] == 2
+        assert [str(row["id"]) for row in group["results"]] == [str(coaching.pk)]
+
+        for extra in ({"layout": "kanban"}, {"layout": "list", "exclude_play_cards": "true"}):
+            unchanged = session_client.get(url, {**params, **extra})
+            assert unchanged.status_code == status.HTTP_200_OK
+            assert unchanged.data["total_count"] == 3
+            group = unchanged.data["results"][str(state.pk)]
+            assert [str(row["id"]) for row in group["results"]] == [str(play.pk)]
+
+    @pytest.mark.django_db
     def test_service_gateway_issues_are_exclusive_to_calendar_layout(self, session_client, workspace, create_user):
         project = Project.objects.create(
             name="Calendar filtering",

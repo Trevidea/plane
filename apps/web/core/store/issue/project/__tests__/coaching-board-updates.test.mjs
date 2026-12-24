@@ -96,6 +96,36 @@ const setup = () => {
   return { store, cards, api, calls };
 };
 
+test("Work items Kanban keeps Play cards out of cached rows and local mutations", () => {
+  const { store, cards } = setup();
+  store.issueFilterStore.appliedFilters = { exclude_play_cards: true };
+  const play = {
+    ...cards.card,
+    id: "play",
+    work_item_type: "coaching_card",
+    coaching_card_data: { card_type: "Play" },
+  };
+  const result = { total_count: 2, results: { old: { total_results: 2, results: [play, cards.card] } } };
+  const parsed = store.processIssueResponse(result);
+  assert.deepEqual(parsed.groupedIssues, { old: ["card"] });
+  assert.equal(parsed.groupedIssueCount.old, 1);
+
+  store.addIssue(play);
+  store.addIssueToList(play.id);
+  store.removeIssueFromList(play.id);
+  assert.deepEqual([...store.getIssueIds("old")], ["card"]);
+  assert.equal(store.getGroupIssueCount("old", undefined, false), 1);
+});
+
+test("Work items Kanban retains server pagination counts after excluding Plays", () => {
+  const { store, cards } = setup();
+  store.issueFilterStore.appliedFilters = { exclude_play_cards: true };
+  const firstPage = { total_count: 2, results: { old: { total_results: 2, results: [cards.card] } } };
+  const parsed = store.processIssueResponse(firstPage);
+  assert.deepEqual(parsed.groupedIssues, { old: ["card"] });
+  assert.equal(parsed.groupedIssueCount.old, 2);
+});
+
 test("a dropped card moves immediately and keeps its requested ordering", async () => {
   const { store, cards, api, calls } = setup();
   const pending = store.transitionCoachingCard("school", "project", "card", "next", 150);

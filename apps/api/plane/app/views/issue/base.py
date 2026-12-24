@@ -64,7 +64,7 @@ from plane.db.models import (
 )
 from plane.utils.calendar_filters import calendar_activities, calendar_filter_options, filter_calendar_events
 from plane.utils.filters import ComplexFilterBackend, IssueFilterSet
-from plane.utils.coaching_card import COACHING_CARD_CATEGORY
+from plane.utils.coaching_card import COACHING_CARD_CATEGORY, PLAY_CARD_TYPE
 from plane.utils.issue_datetime import get_issue_season_date_error
 from plane.utils.global_paginator import paginate
 from plane.utils.grouper import (
@@ -318,6 +318,11 @@ class IssueViewSet(BaseViewSet):
                 issue_queryset = filter_calendar_events(issue_queryset, request.GET["calendar_filters"])
         elif layout:
             issue_queryset = issue_queryset.exclude(work_item_type=Issue.WorkItemType.SCHEDULED_EVENT)
+
+        if layout == "kanban" and request.GET.get("exclude_play_cards", "").lower() in {"1", "true"}:
+            issue_queryset = issue_queryset.filter(published_play__isnull=True).filter(
+                Q(coaching_card_data__card_type__isnull=True) | ~Q(coaching_card_data__card_type=PLAY_CARD_TYPE)
+            )
 
         if request.GET.get("coaching_cards", "").lower() in {"1", "true"}:
             if layout in {"list", "spreadsheet"}:

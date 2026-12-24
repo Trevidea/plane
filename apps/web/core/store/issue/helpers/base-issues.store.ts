@@ -1325,12 +1325,8 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
   ) {
     if (!issue && !issueBeforeUpdate) return;
 
-    // Keep task mutations out of the coaching-card list between server refreshes.
-    if (
-      this.issueFilterStore?.appliedFilters?.coaching_cards &&
-      (issue ?? issueBeforeUpdate)?.work_item_type !== "coaching_card"
-    )
-      return;
+    // Keep out-of-scope mutations out of the view between server refreshes.
+    if (!this.matchesCardScope(issue ?? issueBeforeUpdate)) return;
 
     // get Issue ID from one of the issue objects
     const issueId = issue?.id ?? issueBeforeUpdate?.id;
@@ -1374,14 +1370,22 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
     });
   }
 
-  /** Keep Service Gateway issues isolated to Calendar at the store boundary. */
+  private matchesCardScope(issue?: TIssue): boolean {
+    const filters = this.issueFilterStore?.appliedFilters;
+    return !(
+      (filters?.coaching_cards && issue?.work_item_type !== "coaching_card") ||
+      (filters?.exclude_play_cards && issue?.coaching_card_data?.card_type === "Play")
+    );
+  }
+
+  /** Keep issues that belong to other views out of the current layout. */
   private filterIssuesByLayout = (issueResponse: TIssuesResponse): TIssuesResponse => {
     const layout = this.issueFilterStore?.issueFilters?.displayFilters?.layout;
     if (!layout || !issueResponse?.results) return issueResponse;
 
     const cardsOnly = this.issueFilterStore?.appliedFilters?.coaching_cards;
     const shouldShowIssue = (issue: TIssue) =>
-      cardsOnly ? issue.work_item_type === "coaching_card" : isIssueVisibleInLayout(issue, layout);
+      this.matchesCardScope(issue) && (cardsOnly || isIssueVisibleInLayout(issue, layout));
     type GroupResult = { results?: unknown; [key: string]: unknown };
 
     const countResults = (results: unknown): number => {
@@ -1415,6 +1419,8 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
 
     const results = filterResults(issueResponse.results) as TIssuesResponse["results"];
     const totalCount = countResults(results);
+    if (this.issueFilterStore?.appliedFilters?.exclude_play_cards && totalCount === countResults(issueResponse.results))
+      return issueResponse;
 
     return {
       ...issueResponse,

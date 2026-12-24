@@ -881,6 +881,12 @@ def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
     board_url = f"{url}assignments/board/"
     all_cards = session_client.get(board_url).json()
     assert all_cards["counts"]["shared"] == 3 and all_cards["counts"]["studied"] == 1
+    work_items = session_client.get(
+        f"{root}issues/", {"layout": "kanban", "coaching_cards": "true", "exclude_play_cards": "true"}
+    )
+    assert work_items.status_code == 200
+    assert work_items.data["total_count"] == 0
+    assert work_items.data["results"] == []
     focused = session_client.get(f"{board_url}?assignment_id={batch.pk}").json()
     assert set(row["id"] for row in focused["results"]) == {str(card.pk) for card in cards.values()}
     assert focused["assignment"]["id"] == str(batch.pk)

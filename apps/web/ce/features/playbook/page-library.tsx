@@ -7,7 +7,7 @@ import { BookOpen, ChevronLeft, ChevronRight, Link, Pencil, UserRoundPlus } from
 import { Button } from "@plane/propel/button";
 import { TOAST_TYPE, setToast } from "@plane/propel/toast";
 import { Tooltip } from "@plane/propel/tooltip";
-import { CustomMenu } from "@plane/ui";
+import { CustomMenu, Loader } from "@plane/ui";
 import { copyUrlToClipboard } from "@plane/utils";
 import { ListItem, ListLayout } from "@/components/core/list";
 import type { ProgramAddress } from "@/services/playbook.service";
@@ -147,10 +147,24 @@ export function PlayDraftList({ address }: { address: ProgramAddress }) {
             Retry
           </Button>
         </div>
-      ) : drafts.isLoading ? (
-        <p role="status" className="px-page-x py-4 text-sm">
-          Loading drafts…
-        </p>
+      ) : !drafts.data ? (
+        <>
+          <p role="status" className="sr-only">
+            Loading play drafts
+          </p>
+          <div aria-hidden="true" className="motion-safe:animate-pulse">
+            {["42%", "32%", "38%"].map((width) => (
+              <div
+                key={width}
+                className="flex min-h-[52px] items-center gap-4 border-b border-custom-border-200 px-page-x"
+              >
+                <Loader.Item className="shrink-0" width="1rem" height="1rem" />
+                <Loader.Item width={`min(${width}, 16rem)`} height="1rem" />
+                <Loader.Item className="ml-auto shrink-0" width="2.75rem" height="1.5rem" />
+              </div>
+            ))}
+          </div>
+        </>
       ) : (
         <>
           {drafts.data?.results.length ? (

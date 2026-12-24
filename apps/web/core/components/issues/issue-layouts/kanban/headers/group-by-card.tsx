@@ -36,6 +36,7 @@ interface IHeaderGroupByCard {
   icon?: React.ReactNode;
   title: string;
   count: number;
+  loadingCount?: boolean;
   collapsedGroups: TIssueKanbanFilters;
   handleCollapsedGroups: (toggle: "group_by" | "sub_group_by", value: string) => void;
   issuePayload: Partial<TIssue>;
@@ -52,6 +53,7 @@ export const HeaderGroupByCard: FC<IHeaderGroupByCard> = observer((props) => {
     icon,
     title,
     count,
+    loadingCount,
     collapsedGroups,
     handleCollapsedGroups,
     issuePayload,
@@ -140,7 +142,11 @@ export const HeaderGroupByCard: FC<IHeaderGroupByCard> = observer((props) => {
           <div
             className={`flex-shrink-0 text-sm font-medium text-custom-text-300 ${verticalAlignPosition ? `pr-0.5` : `pl-2`}`}
           >
-            {count || 0}
+            {loadingCount ? (
+              <span aria-hidden="true" className="inline-block h-3 w-4 rounded bg-custom-background-80 align-middle" />
+            ) : (
+              count || 0
+            )}
           </div>
         </div>
 
