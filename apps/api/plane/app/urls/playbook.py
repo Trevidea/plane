@@ -19,12 +19,31 @@ from plane.app.views.playbook_pages import (
     PlaybookPlayEndpoint,
     PlaybookPlaysEndpoint,
 )
+from plane.app.views.playbook_tracking import (
+    PlaybookTrackingBoardEndpoint,
+    PlaybookTrackingDetailEndpoint,
+    PlaybookTrackingListEndpoint,
+    PlaybookTrackingStageEndpoint,
+)
 
 
 coach_copy = "workspaces/<str:slug>/projects/<uuid:project_id>/playbook/cards/<uuid:issue_id>/copy/"
 player_copy = "player/workspaces/<str:slug>/projects/<uuid:project_id>/activities/<uuid:issue_id>/play-copy/"
 film_approval = "workspaces/<str:slug>/projects/<uuid:project_id>/playbook/film-approvals/"
+tracking = "workspaces/<str:slug>/projects/<uuid:project_id>/playbook/assignments/"
 urlpatterns = [
+    path(tracking, PlaybookTrackingListEndpoint.as_view(), name="project-playbook-assignments"),
+    path(tracking + "board/", PlaybookTrackingBoardEndpoint.as_view(), name="project-playbook-assignment-board"),
+    path(
+        tracking + "<uuid:publication_id>/",
+        PlaybookTrackingDetailEndpoint.as_view(),
+        name="project-playbook-assignment",
+    ),
+    path(
+        tracking + "<uuid:publication_id>/cards/<uuid:card_id>/stage/",
+        PlaybookTrackingStageEndpoint.as_view(),
+        name="project-playbook-assignment-stage",
+    ),
     path(film_approval, PlaybookFilmApprovalEndpoint.as_view(), name="project-playbook-film-approvals"),
     path(film_approval + "status/", PlaybookFilmStatusEndpoint.as_view(), name="project-playbook-film-status"),
     path(

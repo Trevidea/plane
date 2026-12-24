@@ -19,11 +19,13 @@ export const CoachingCardKanbanDetails = ({
   projectIdentifier,
   cardStageConfig,
   headerActions,
+  stageLabel,
 }: {
-  issue: TIssue;
+  issue: Pick<TIssue, "project_id" | "state_id" | "sequence_id" | "created_at" | "name" | "coaching_card_data">;
   projectIdentifier?: string;
   cardStageConfig?: TCoachingCardStageConfig;
   headerActions?: ReactNode;
+  stageLabel?: string;
 }) => {
   const { workspaceSlug } = useParams() as { workspaceSlug: string };
   const { getStateById } = useProjectState();
@@ -40,7 +42,10 @@ export const CoachingCardKanbanDetails = ({
   const recipients = card.recipients ?? (card.player ? [card.player] : []);
   const firstRecipient = recipients[0];
   const jersey = firstRecipient?.jersey_number?.trim().replace(/^#/, "");
-  const source = getCoachingCardSource(card, workspaceSlug, issue.project_id, projectIdentifier);
+  const source =
+    card.card_type === "Play"
+      ? { label: "Playbook", title: "" }
+      : getCoachingCardSource(card, workspaceSlug, issue.project_id, projectIdentifier);
   const cardContext = [
     card.metadata?.sport,
     card.metadata?.level,
@@ -108,9 +113,9 @@ export const CoachingCardKanbanDetails = ({
             !isDraft && !isResolved && type.label !== "Reinforcement" && "text-white"
           )}
           style={isDraft ? undefined : { backgroundColor: badgeColor }}
-          title={stageName}
+          title={stageLabel || stageName}
         >
-          {stageBadge}
+          {stageLabel || stageBadge}
         </span>
         {headerActions}
       </div>

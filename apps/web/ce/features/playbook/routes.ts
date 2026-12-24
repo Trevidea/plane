@@ -1,7 +1,22 @@
-import type { ProgramAddress } from "@/services/playbook.service";
+import type { PlayAssignmentStatus, ProgramAddress } from "@/services/playbook.service";
 
 export const programPagesPath = ({ workspaceSlug, projectId }: ProgramAddress) =>
   `/${workspaceSlug}/projects/${projectId}/pages`;
+
+export const programWorkItemsPath = ({ workspaceSlug, projectId }: ProgramAddress) =>
+  `/${workspaceSlug}/projects/${projectId}/issues`;
+
+export const playAssignmentsPath = (
+  address: ProgramAddress,
+  options: { assignment?: string; status?: PlayAssignmentStatus; play?: string; page?: number } = {}
+) => {
+  const query = new URLSearchParams({ view: "play-assignments" });
+  if (options.assignment) query.set("assignment", options.assignment);
+  if (options.status && options.status !== "active") query.set("status", options.status);
+  if (options.play) query.set("play", options.play);
+  if (options.page && options.page > 1) query.set("page", String(options.page));
+  return `${programWorkItemsPath(address)}?${query}`;
+};
 
 export const playbookDetailPath = (
   address: ProgramAddress,

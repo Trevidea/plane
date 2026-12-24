@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Save, UserRoundPlus } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ListChecks, Save, UserRoundPlus } from "lucide-react";
 import { DocumentEditorWithRef } from "@plane/editor";
 import type { EditorRefApi, TFileHandler } from "@plane/editor";
 import type { ProgramAddress, SavedPlay } from "@/services/playbook.service";
 import { diagramUrl, playbookError, playbookService } from "@/services/playbook.service";
 import { TextField, buttonClass, primaryClass } from "./fields";
 import { PlayAssignment } from "./play-assignment";
+import { playAssignmentsPath } from "./routes";
 
 function comparableHtml(html: string) {
   const template = document.createElement("template");
@@ -116,6 +118,15 @@ export function PlayEditor({
           Pages
         </a>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={playAssignmentsPath(address, { play: play.id })}
+            className={buttonClass}
+            onClick={(event) => {
+              if ((dirty || saving) && !window.confirm("Leave without saving these changes?")) event.preventDefault();
+            }}
+          >
+            <ListChecks size={15} /> View assignments
+          </Link>
           <button type="button" className={buttonClass} disabled={dirty || saving} onClick={() => setAssigning(true)}>
             <UserRoundPlus size={15} /> Assign play
           </button>

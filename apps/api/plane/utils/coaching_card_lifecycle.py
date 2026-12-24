@@ -104,11 +104,13 @@ def get_project_card_stage_config(project):
 
 
 @transaction.atomic
-def transition_coaching_card(card, target_stage_id, actor, reason=""):
+def transition_coaching_card(card, target_stage_id, actor, reason="", *, competition_film=None):
     config = get_project_card_stage_config(card.project)
     data = dict(card.coaching_card_data or {})
     recipient_ids = data.get("recipient_ids") or ([data["player"]["id"]] if data.get("player") else [])
     if data.get("card_type") == PLAY_CARD_TYPE:
+        if card.archived_at:
+            raise serializers.ValidationError({"stage_id": "Archived Play cards cannot be moved."})
         if actor is not None and not can_author_playbook_drafts(actor, card.project):
             raise PermissionDenied("Only program staff with Playbook access can move a Play card.")
         roles = {stage["id"]: stage["lifecycle_role"] for stage in config["stages"]}
@@ -116,6 +118,10 @@ def transition_coaching_card(card, target_stage_id, actor, reason=""):
         allowed = {("reviewed", "practice"), ("practice", "verified")} if actor else {("assigned", "reviewed")}
         if move not in allowed:
             raise serializers.ValidationError({"stage_id": "This Play card cannot move to that stage."})
+        if move == ("practice", "verified") and not competition_film:
+            raise serializers.ValidationError(
+                {"stage_id": "Open Play assignments and select competition film to verify this play."}
+            )
     else:
         try:
             validate_stage_transition(config, card.state_id, target_stage_id, recipient_ids, reason, actor is None)
@@ -175,7 +181,9 @@ def transition_coaching_card(card, target_stage_id, actor, reason=""):
         reason=reason.strip(),
     )
     if data.get("card_type") == PLAY_CARD_TYPE and target.lifecycle_role == "verified":
-        PlaybookPublishedCard.objects.filter(issue=card).update(verified_at=change.changed_at)
+        PlaybookPublishedCard.objects.filter(issue=card).update(
+            verified_at=change.changed_at, competition_film=competition_film
+        )
     return card
 
 

@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import Link from "next/link";
 import useSWR from "swr";
 import { v4 as uuidv4 } from "uuid";
 import { Dialog } from "@headlessui/react";
@@ -14,6 +15,7 @@ import type { ProgramAddress, SavedPlay } from "@/services/playbook.service";
 import { diagramUrl, playbookError, playbookService, playbookStatus } from "@/services/playbook.service";
 import { RosterService } from "@/services/roster.service";
 import { AssignmentFilm, filmStatusKey } from "./assignment-film";
+import { playAssignmentsPath } from "./routes";
 
 const roster = new RosterService();
 
@@ -141,7 +143,15 @@ export function PlayAssignment({
             setToast({
               type: TOAST_TYPE.SUCCESS,
               title: "Play published",
-              message: `${result.card_ids.length} individual Play ${result.card_ids.length === 1 ? "card" : "cards"} added to the board.`,
+              message: `Assigned to ${result.card_ids.length} ${result.card_ids.length === 1 ? "player" : "players"}.`,
+              actionItems: (
+                <Link
+                  className="text-sm font-medium underline"
+                  href={playAssignmentsPath(address, { assignment: result.publication_id })}
+                >
+                  View assignment
+                </Link>
+              ),
             });
           } catch (error) {
             if ([400, 401, 403, 404, 409].includes(playbookStatus(error) ?? 0)) {

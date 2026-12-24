@@ -8,6 +8,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  CircleAlert,
   ClipboardCheck,
   Film,
   Image,
@@ -18,6 +19,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
+import { Tooltip } from "@plane/propel/tooltip";
 import type { PlayDraft, PlaybookConfig, ProgramAddress, SavedPlay } from "@/services/playbook.service";
 import {
   diagramUrl,
@@ -29,6 +31,8 @@ import {
 import styles from "./draft-controls.module.css";
 import { DraftReview } from "./draft-summary";
 import type { DraftContent } from "./draft-summary";
+import { getDraftIssues } from "./draft-validation";
+import type { DraftField } from "./draft-validation";
 import {
   AddButton,
   AssignmentFields,
@@ -92,7 +96,10 @@ export function DraftForm({
   const [discard, setDiscard] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
+  const stepFocus = useRef<{ field?: DraftField } | null>(null);
+  const firstIssue = useRef<HTMLButtonElement>(null);
   const stepHeadingId = useId();
+  const createHintId = useId();
   const dirty = JSON.stringify(content) !== acknowledged.current;
   const { workspaceSlug, projectId } = address;
   const { mutate } = useSWRConfig();
@@ -155,6 +162,21 @@ export function DraftForm({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, saving, busy]);
 
+  useEffect(() => {
+    const request = stepFocus.current;
+    if (!request) return;
+    stepFocus.current = null;
+    scroll.current?.scrollTo({ top: 0 });
+    const field =
+      request.field && scroll.current?.querySelector<HTMLElement>(`[data-playbook-field="${request.field}"]`);
+    if (field) {
+      field.focus({ preventScroll: true });
+      (field.closest("label") || field).scrollIntoView({ block: "nearest", inline: "nearest" });
+    } else {
+      stepHeading.current?.focus({ preventScroll: true });
+    }
+  }, [step]);
+
   const perform = async (action: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -201,21 +223,10 @@ export function DraftForm({
   const basics = content.basics || {};
   const assignments = content.assignments || [];
   const chosenUnit = config.units.find((unit) => unit.id === basics.unit);
-  const positions = assignments.map((row) => row.position?.trim().toLowerCase() || "");
-  const readiness = [
-    Boolean(
-      basics.name?.trim() &&
-        basics.unit?.trim() &&
-        (!chosenUnit?.categories.length || chosenUnit.categories.includes(basics.category || ""))
-    ),
-    saved.has_diagram,
-    Boolean(
-      positions.every(Boolean) &&
-        new Set(positions).size === positions.length &&
-        assignments.some((row) => !row.not_in_play) &&
-        assignments.every((row) => row.not_in_play || row.job?.trim())
-    ),
-  ];
+  const issues = getDraftIssues(content, config, saved.has_diagram);
+  const readiness = [0, 1, 2].map((index) => !issues.some((issue) => issue.step === index));
+  const createBlocked = issues.length > 0 || busy || conflict;
+  const createHint = conflict ? "Reload the saved draft before creating a play." : issues[0]?.message;
   const completed = [
     ...readiness,
     Boolean(
@@ -232,11 +243,10 @@ export function DraftForm({
   const draftDiagram = saved.has_diagram ? diagramUrl(address, saved.id, "drafts", saved.revision) : undefined;
   const stepDiagram = (id: string) =>
     saved.illustrated_steps.includes(id) ? diagramUrl(address, saved.id, "drafts", saved.revision, id) : undefined;
-  const moveToStep = (index: number) => {
+  const moveToStep = (index: number, field?: DraftField) => {
     if (index === step) return;
+    stepFocus.current = { field };
     setStep(index);
-    scroll.current?.scrollTo({ top: 0 });
-    stepHeading.current?.focus({ preventScroll: true });
   };
 
   return (
@@ -409,7 +419,7 @@ export function DraftForm({
               )}
               {step === 1 && (
                 <>
-                  <DiagramField savedUrl={draftDiagram} onUpload={saveDiagram} onRemove={() => saveDiagram()} />
+                  <DiagramField main savedUrl={draftDiagram} onUpload={saveDiagram} onRemove={() => saveDiagram()} />
                   <TextField
                     label="Caption (optional)"
                     value={content.diagram_caption}
@@ -499,15 +509,44 @@ export function DraftForm({
                 <FilmField address={address} selected={content.film || []} onChange={(film) => update({ film })} />
               )}
               {isReview && (
-                <DraftReview
-                  content={content}
-                  config={config}
-                  unit={chosenUnit?.label || basics.unit}
-                  diagramUrl={draftDiagram}
-                  stepDiagram={stepDiagram}
-                  completed={completed}
-                  onEdit={moveToStep}
-                />
+                <>
+                  {issues.length > 0 && (
+                    <div
+                      className="rounded-md bg-custom-background-90 px-3 py-3"
+                      role="group"
+                      aria-label="Required before creating a play"
+                    >
+                      <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold">
+                        <CircleAlert size={16} aria-hidden="true" className="shrink-0 text-custom-text-200" />
+                        Required before creating a play
+                      </h3>
+                      <ul className="ml-6 grid gap-0.5">
+                        {issues.map(({ field, step, message }, index) => (
+                          <li key={field}>
+                            <button
+                              ref={index === 0 ? firstIssue : undefined}
+                              type="button"
+                              className="inline-flex min-h-8 w-fit items-center gap-1 text-left text-sm text-custom-primary-100 underline-offset-4 hover:underline focus-visible:underline"
+                              onClick={() => moveToStep(step, field)}
+                            >
+                              <span>{message}</span>
+                              <ChevronRight size={14} aria-hidden="true" className="shrink-0" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <DraftReview
+                    content={content}
+                    config={config}
+                    unit={chosenUnit?.label || basics.unit}
+                    diagramUrl={draftDiagram}
+                    stepDiagram={stepDiagram}
+                    completed={completed}
+                    onEdit={moveToStep}
+                  />
+                </>
               )}
             </fieldset>
           </section>
@@ -556,6 +595,25 @@ export function DraftForm({
           )}
           {!discard && (
             <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 @[46rem]/play-draft:col-start-2 @[46rem]/play-draft:row-start-1 @[46rem]/play-draft:ml-0 @[46rem]/play-draft:px-6">
+              {isReview && createHint && (
+                <span
+                  id={createHintId}
+                  className="basis-full text-right text-xs text-custom-text-200 @[34rem]/play-draft:basis-auto"
+                >
+                  {conflict ? (
+                    createHint
+                  ) : (
+                    <button
+                      type="button"
+                      className="min-h-7 px-1 text-custom-primary-100 underline underline-offset-4"
+                      disabled={busy}
+                      onClick={() => firstIssue.current?.focus()}
+                    >
+                      Fix required fields
+                    </button>
+                  )}
+                </span>
+              )}
               <button
                 type="button"
                 className={buttonClass}
@@ -573,24 +631,30 @@ export function DraftForm({
                   <ArrowRight size={15} />
                 </button>
               ) : (
-                <>
-                  <button
-                    type="button"
-                    className={buttonClass}
-                    disabled={!readiness.every(Boolean) || busy || conflict}
-                    onClick={() => void create(false).catch(() => undefined)}
+                <Tooltip disabled={!createHint} tooltipContent={createHint && <span role="tooltip">{createHint}</span>}>
+                  <span
+                    className={`flex flex-wrap items-center justify-end gap-1.5 ${createHint ? "cursor-not-allowed [&>button]:pointer-events-none" : ""}`}
                   >
-                    Create page
-                  </button>
-                  <button
-                    type="button"
-                    className={primaryClass}
-                    disabled={!readiness.every(Boolean) || busy || conflict}
-                    onClick={() => void create(true).catch(() => undefined)}
-                  >
-                    Create and assign
-                  </button>
-                </>
+                    <button
+                      type="button"
+                      className={buttonClass}
+                      aria-describedby={createHint ? createHintId : undefined}
+                      disabled={createBlocked}
+                      onClick={() => void create(false).catch(() => undefined)}
+                    >
+                      Create page
+                    </button>
+                    <button
+                      type="button"
+                      className={primaryClass}
+                      aria-describedby={createHint ? createHintId : undefined}
+                      disabled={createBlocked}
+                      onClick={() => void create(true).catch(() => undefined)}
+                    >
+                      Create and assign
+                    </button>
+                  </span>
+                </Tooltip>
               )}
             </div>
           )}

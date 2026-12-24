@@ -6,6 +6,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { PLAYBOOK_URL, PLAYBOOK_EMAIL, PLAYBOOK_PASSWORD, PLAYBOOK_SCREENSHOT, PLAYBOOK_TEST_PLAYER } = process.env;
 const testPublishing = process.env.PLAYBOOK_TEST_PUBLISH === "1";
 const testFilm = process.env.PLAYBOOK_TEST_FILM;
+const testAcknowledgment = process.env.PLAYBOOK_TEST_PLAYER_EMAIL && process.env.PLAYBOOK_TEST_PLAYER_PASSWORD;
 const draftScreenshots = process.env.PLAYBOOK_DRAFT_SCREENSHOT_PREFIX;
 assert(
   PLAYBOOK_URL && PLAYBOOK_EMAIL && PLAYBOOK_PASSWORD,
@@ -121,8 +122,28 @@ try {
     await page.setViewportSize({ width: 1440, height: 900 });
   }
   await newPlay.click();
+  const review = page.getByRole("button", { name: "7 Review" });
+  const blockers = page.getByRole("group", { name: "Required before creating a play" });
+  const createPage = page.getByRole("button", { name: "Create page", exact: true });
+  const createAndAssign = page.getByRole("button", { name: "Create and assign", exact: true });
+  const focused = (locator) => locator.and(page.locator(":focus")).waitFor({ state: "attached" });
+  await review.click();
+  assert(await createPage.isDisabled());
+  assert(await createAndAssign.isDisabled());
+  await createPage.locator("..").hover();
+  await page.getByRole("tooltip").filter({ hasText: "Enter a play name." }).waitFor();
+  await blockers.getByRole("button", { name: "Choose a unit." }).waitFor();
+  await blockers.getByRole("button", { name: /Add a diagram/ }).waitFor();
+  await page.getByRole("button", { name: "Fix required fields" }).click();
+  const nameIssue = blockers.getByRole("button", { name: "Enter a play name." });
+  await focused(nameIssue);
+  await nameIssue.press("Enter");
+  await focused(page.getByLabel("Play name", { exact: true }));
   await page.getByLabel("Play name").fill("Horns Flare browser check");
   await page.getByRole("combobox", { name: "Unit", exact: true }).selectOption("offense");
+  await review.click();
+  await blockers.getByRole("button", { name: "Choose a category for the selected unit." }).click();
+  await focused(page.getByRole("combobox", { name: "Category", exact: true }));
   await page.getByRole("combobox", { name: "Category", exact: true }).selectOption("Sets");
   await page.getByText("Draft saved", { exact: true }).waitFor();
   const sidePreview = page.getByRole("complementary", { name: /play preview|diagram preview/i });
@@ -150,7 +171,9 @@ try {
   await page.reload();
   await page.getByLabel("Play name").waitFor();
   assert.equal(await page.getByLabel("Play name").inputValue(), "Horns Flare browser check");
-  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await review.click();
+  await blockers.getByRole("button", { name: /Add a diagram/ }).click();
+  await focused(page.getByLabel("Choose image", { exact: true }));
   const diagram = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 240;
@@ -205,7 +228,21 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   const stepPicker = page.getByRole("combobox", { name: "Play form step" });
   await stepPicker.selectOption("6");
-  assert(await page.getByRole("button", { name: "Create page", exact: true }).isDisabled());
+  await page.waitForFunction(() => {
+    const header = Array.from(document.querySelectorAll("header h1")).find(
+      (heading) => heading.textContent === "New play"
+    );
+    return header?.closest("header").offsetWidth >= window.innerWidth - 20;
+  });
+  assert(await createPage.isDisabled());
+  const jobIssue = blockers.getByRole("button", { name: /a job or mark it Not in this play/ });
+  await jobIssue.waitFor();
+  assert.equal(await blockers.getByRole("button", { name: /Add a diagram/ }).count(), 0);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (draftScreenshots) await page.screenshot({ path: `${draftScreenshots}-validation-mobile.png` });
+  await jobIssue.click();
+  await focused(page.getByRole("textbox", { name: "Job for 1", exact: true }));
+  await stepPicker.selectOption("6");
   await page.getByRole("button", { name: "Edit Basics", exact: true }).click();
   assert.equal(await page.getByLabel("Play name").inputValue(), "Horns Flare browser check");
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
@@ -213,9 +250,13 @@ try {
   await stepPicker.selectOption("1");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Next", exact: true }).click();
-  await page.getByLabel("Job for 5").fill("Catch at the elbow");
   const positions = page.getByRole("checkbox", { name: "Not in this play" });
-  for (let index = 0; index < 4; index += 1) await positions.nth(index).check();
+  for (let index = 0; index < 5; index += 1) await positions.nth(index).check();
+  await review.click();
+  await blockers.getByRole("button", { name: "Include at least one position in the play." }).click();
+  await focused(positions.first());
+  await positions.nth(4).uncheck();
+  await page.getByLabel("Job for 5").fill("Catch at the elbow");
   await page.getByRole("button", { name: "4 Steps and counters" }).click();
   const addStep = page.getByRole("button", { name: "Add sequence step" });
   const background = (locator) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -244,6 +285,9 @@ try {
     .getByAltText("Play diagram", { exact: true })
     .waitFor();
   assert.equal(await sidePreview.count(), 0);
+  assert.equal(await blockers.count(), 0);
+  assert(await createPage.isEnabled());
+  assert(await createAndAssign.isEnabled());
   if (draftScreenshots) {
     await page.screenshot({ path: `${draftScreenshots}-review.png` });
     await page.emulateMedia({ colorScheme: "dark" });
@@ -299,14 +343,32 @@ try {
     await composer.getByText(`1 card for ${PLAYBOOK_TEST_PLAYER}`, { exact: true }).waitFor();
   }
   const savedNote = "Private assignment draft kept after closing the dialog.";
+  const assignmentTitle = "Study for Friday";
+  await composer.getByLabel("Title").fill(assignmentTitle);
   await composer.getByLabel("Coaching note (optional)").fill(savedNote);
   await composer.getByLabel("Due date (optional)").fill("2027-01-09");
   await composer.getByRole("button", { name: "Save draft", exact: true }).click();
   await composer.getByText("Draft saved", { exact: true }).waitFor();
   await composer.getByRole("button", { name: "Cancel" }).click();
   await composerTitle.waitFor({ state: "hidden" });
+  await page.waitForURL((url) => url.searchParams.has("play") && !url.searchParams.has("action"));
   await page.getByRole("heading", { name: "Horns Flare browser check", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Assign play" }).click();
+  await page.getByRole("link", { name: "View assignments", exact: true }).click();
+  const assignmentBoard = page.getByRole("region", { name: "Play assignments board" });
+  const drafted = assignmentBoard.getByRole("group", { name: "Drafted", exact: true });
+  const draftLink = drafted.getByRole("link", { name: /Horns Flare/ });
+  await draftLink.waitFor();
+  const draftFrame = await drafted.getByRole("article").getAttribute("class");
+  await draftLink.getByText("Horns Flare browser check", { exact: true }).waitFor();
+  await draftLink.getByText("Playbook", { exact: true }).waitFor();
+  await draftLink.getByText("Draft", { exact: true }).waitFor();
+  await draftLink.getByText(`Assignment: ${assignmentTitle}`, { exact: true }).waitFor();
+  await draftLink.getByText(/Due /).waitFor();
+  if (PLAYBOOK_TEST_PLAYER) await draftLink.getByText("1 player selected", { exact: true }).waitFor();
+  assert.equal(await assignmentBoard.getByRole("group").first().getAttribute("id"), "play-stage-drafted");
+  assert.equal(await draftLink.getAttribute("draggable"), "false");
+  assert.equal(await drafted.locator("[data-play-stage-drop]").count(), 0);
+  await draftLink.click();
   await composerTitle.waitFor();
   assert.equal(await composer.getByLabel("Coaching note (optional)").inputValue(), savedNote);
   assert.equal(await composer.getByLabel("Due date (optional)").inputValue(), "2027-01-09");
@@ -324,6 +386,96 @@ try {
     assert.equal(body.created_count, 1);
     publishedCard = body.card_ids[0];
     const playId = new URL(page.url()).searchParams.get("play");
+    await page.waitForURL((url) => url.searchParams.get("play") === playId && !url.searchParams.has("action"));
+    const savedPlayUrl = page.url();
+    await page.getByRole("link", { name: "View assignment", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get("assignment") === body.publication_id);
+    const board = page.getByRole("region", { name: "Play assignments board" });
+    await board.getByRole("heading", { name: assignmentTitle, exact: true }).waitFor();
+    const shared = board.getByRole("group", { name: "Shared", exact: true });
+    const playerRow = board.locator(`[data-coaching-card-id="${publishedCard}"]`);
+    await shared.locator(`[data-coaching-card-id="${publishedCard}"]`).waitFor();
+    assert.equal(await playerRow.getAttribute("class"), draftFrame);
+    const playerLink = playerRow.getByRole("link").first();
+    await playerLink.getByText(new RegExp(PLAYBOOK_TEST_PLAYER)).waitFor();
+    await playerLink.getByText("Shared", { exact: true }).waitFor();
+    await playerLink.getByText("1 recipient", { exact: true }).waitFor();
+    await playerLink.getByText(/Delivered/).waitFor();
+    assert.equal(await drafted.count(), 0);
+    assert.equal(await board.locator("[data-coaching-card-id]").count(), 1);
+    if (draftScreenshots) await page.screenshot({ path: `${draftScreenshots}-assignment-desktop.png` });
+    if (testAcknowledgment) {
+      const player = await browser.newContext();
+      const csrfUrl = new URL("/auth/get-csrf-token/", base).href;
+      const token = (await (await player.request.get(csrfUrl)).json()).csrf_token;
+      const playerLogin = await player.request.post(new URL("/auth/sign-in/", base).href, {
+        form: {
+          email: process.env.PLAYBOOK_TEST_PLAYER_EMAIL,
+          password: process.env.PLAYBOOK_TEST_PLAYER_PASSWORD,
+          csrfmiddlewaretoken: token,
+        },
+        headers: { Origin: base.origin },
+        maxRedirects: 0,
+      });
+      assert.equal(playerLogin.status(), 302);
+      const playerToken = (await (await player.request.get(csrfUrl)).json()).csrf_token;
+      const reviewUrl = new URL(
+        api.replace(/\/playbook\/$/, `/coaching-cards/${publishedCard}/review-complete/`),
+        base
+      );
+      const acknowledged = await player.request.post(reviewUrl.href, {
+        headers: { Origin: base.origin, "X-CSRFToken": playerToken },
+        data: {},
+      });
+      assert.equal(acknowledged.status(), 200, await acknowledged.text());
+      await player.close();
+      await page.reload();
+      await board
+        .getByRole("group", { name: "Studied", exact: true })
+        .locator(`[data-coaching-card-id="${publishedCard}"]`)
+        .waitFor();
+      assert(await playerRow.getByRole("button", { name: "Mark practiced" }).isEnabled());
+      await playerRow.getByRole("link").first().dragTo(board.locator('[data-play-stage-drop="practiced"]'));
+      await board
+        .getByRole("group", { name: "Practiced", exact: true })
+        .locator(`[data-coaching-card-id="${publishedCard}"]`)
+        .waitFor();
+      if (testFilm) {
+        await playerRow.getByRole("button", { name: "Verify on film" }).click();
+        const verify = page.getByRole("dialog", { name: "Verify on competition film" });
+        await verify.getByLabel("Search Media Library clips").fill(testFilm);
+        await verify
+          .getByRole("listitem")
+          .filter({ hasText: testFilm })
+          .getByRole("button", { name: "Select" })
+          .click();
+        await verify.getByRole("button", { name: "Confirm use in competition" }).click();
+        await board
+          .getByRole("group", { name: "Ran in game", exact: true })
+          .locator(`[data-coaching-card-id="${publishedCard}"]`)
+          .waitFor();
+        await playerRow.getByRole("link", { name: testFilm }).waitFor();
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    const trackingNav = page.getByRole("navigation", { name: "Work items views" });
+    await trackingNav.getByRole("link", { name: "Play assignments", exact: true }).waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    assert(await board.getByLabel("Play stages").evaluate((element) => element.scrollWidth > element.clientWidth));
+    await board.getByRole("combobox", { name: "Jump to stage" }).selectOption("competition");
+    assert(await board.getByLabel("Play stages").evaluate((element) => element.scrollLeft > 0));
+    if (draftScreenshots) await page.screenshot({ path: `${draftScreenshots}-assignment-mobile.png` });
+    await page.getByRole("link", { name: "Show all cards", exact: true }).click();
+    await page.waitForURL((url) => !url.searchParams.has("assignment"));
+    await playerRow.waitFor();
+    await board.getByRole("group", { name: "Drafted", exact: true }).waitFor();
+    assert.equal(
+      await board.getByRole("group", { name: "Drafted", exact: true }).locator(`a[href*="play=${playId}&"]`).count(),
+      0
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(savedPlayUrl);
+    await page.getByRole("heading", { name: "Horns Flare browser check", exact: true }).waitFor();
     const removedDraft = await context.request.get(new URL(`${api}plays/${playId}/assignment-draft/`, base).href);
     assert.deepEqual(await removedDraft.json(), { id: null, revision: 0, content: null });
   } else {
@@ -437,8 +589,12 @@ try {
     if (PLAYBOOK_SCREENSHOT) await page.screenshot({ path: PLAYBOOK_SCREENSHOT });
   }
   console.log(
-    "PASS: Pages library, play row actions, clipboard, legacy links, private drafts, assignments, editing and mobile browsing."
+    "PASS: New play validation and field focus, Pages library, play row actions, clipboard, legacy links, private drafts, assignments, editing and mobile browsing."
   );
+  if (testPublishing)
+    console.log("PASS: exact Play assignment link, tracking detail, mobile layout and Drafted column.");
+  if (testPublishing && testAcknowledgment && testFilm)
+    console.log("PASS: player acknowledgment, coach practice confirmation and competition-film verification.");
   if (testFilm) console.log("PASS: approved clip selection, draft persistence and published MP4 playback.");
 } catch (error) {
   if (page && PLAYBOOK_SCREENSHOT) await page.screenshot({ path: PLAYBOOK_SCREENSHOT });

@@ -31,6 +31,7 @@ import type { GroupDropLocation } from "../utils";
 import { getGroupByColumns, isWorkspaceLevel, getApproximateCardHeight } from "../utils";
 // components
 import { orderCardColumns } from "./coaching-card-stage-model";
+import { KanbanColumn } from "./column";
 import { HeaderGroupByCard } from "./headers/group-by-card";
 import { KanbanGroup } from "./kanban-group";
 
@@ -169,14 +170,11 @@ export const KanBan: React.FC<IKanBan> = observer((props) => {
           const groupHeight = issueLength * approximateCardHeight;
 
           return (
-            <div
+            <KanbanColumn
               key={subList.id}
-              className={`group relative flex flex-shrink-0 flex-col ${
-                groupByVisibilityToggle.showIssues ? `w-[350px]` : ``
-              } `}
-            >
-              {sub_group_by === null && (
-                <div className="sticky top-0 z-[2] w-full flex-shrink-0 bg-custom-background-90 py-1">
+              collapsed={!groupByVisibilityToggle.showIssues}
+              header={
+                sub_group_by === null && (
                   <HeaderGroupByCard
                     cardStageConfig={cardStageConfig}
                     sub_group_by={sub_group_by}
@@ -196,9 +194,9 @@ export const KanBan: React.FC<IKanBan> = observer((props) => {
                     handleCollapsedGroups={handleCollapsedGroups}
                     isEpic={isEpic}
                   />
-                </div>
-              )}
-
+                )
+              }
+            >
               {groupByVisibilityToggle.showIssues && (
                 <RenderIfVisible
                   verticalOffset={100}
@@ -246,7 +244,7 @@ export const KanBan: React.FC<IKanBan> = observer((props) => {
                   />
                 </RenderIfVisible>
               )}
-            </div>
+            </KanbanColumn>
           );
         })}
     </ContentWrapper>

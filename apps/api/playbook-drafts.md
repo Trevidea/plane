@@ -101,6 +101,21 @@ uses the Program's assigned stage, the existing explicit player acknowledgment
 advances only that player's card, and a coach can then move it through the
 practice and verified roles. These use the Program's existing stage labels.
 
+**Work items > Play assignments** groups each published send by its existing
+publication ID and shows per-player progress. `GET playbook/assignments/`
+lists active sends, `status=archived` lists fully archived sends, and
+`status=drafts` lists only the caller's saved assignment drafts. Use
+`GET playbook/assignments/{publication_id}/` for the recipients and current
+stages. Published cards show Shared, Studied, Practiced, and a sport-specific
+competition label. Old finished cards without evidence show Verified (legacy).
+
+`POST playbook/assignments/{publication_id}/cards/{issue_id}/stage/` records
+`stage=practiced` after acknowledgment, or `stage=competition` after practice.
+Competition verification requires a `film` object with `package_id` and
+`artifact_id` for an available MP4 in this Program. This records a coach-only
+reference and does not add it to the player's published film. The board
+cannot mark a Play card verified without this evidence.
+
 Once a Play card enters the verified role, its 14-day archive clock starts.
 The hourly task at minute 15 archives eligible cards without deleting the
 card or frozen copy, including both diagrams and the original instructions.
@@ -145,7 +160,7 @@ create Shell: Help and Recover during the demo.
 
 ## Staging checks
 
-Apply API migrations `0155` through `0160`, then release the updated
+Apply API migrations through `0162`, then release the updated
 `plane-api`, `plane-worker`, `plane-beat-worker`, and `plane-web`. The worker
 runs the Play archive task; beat schedules it. Use a standalone test Program
 with a Program Admin, a Program Member, and a Guest.

@@ -1,6 +1,6 @@
 import { isAxiosError } from "axios";
 import { API_BASE_URL } from "@plane/constants";
-import type { TCoachingCardGroupAssignment } from "@plane/types";
+import type { TCoachingCardGroupAssignment, TIssue } from "@plane/types";
 import { APIService } from "@/services/api.service";
 import { AuthService } from "@/services/auth.service";
 
@@ -53,7 +53,7 @@ export type PublishedPlay = Pick<PlaySummary, "id" | "name" | "revision" | "unit
   rendered_html: string;
   film: { index: number; title: string; playback_url: string | null }[];
 };
-type List<T> = { results: T[]; next: string | null; previous: string | null };
+type List<T> = { results: T[]; next: string | null; previous: string | null; count?: number };
 export type ProgramAddress = { workspaceSlug: string; projectId: string };
 export type PlayAssignmentValues = {
   title: string;
@@ -64,6 +64,55 @@ export type PlayAssignmentValues = {
   film_approval_ids: string[];
 };
 export type PlayAssignmentDraft = { id: string | null; revision: number; content: PlayAssignmentValues | null };
+export type PlayAssignmentStatus = "active" | "drafts" | "archived";
+export type PlayAssignmentStage =
+  | "shared"
+  | "studied"
+  | "practiced"
+  | "competition"
+  | "legacy_verified"
+  | "unavailable";
+export type PlayAssignmentSummary = {
+  id: string;
+  play_name: string;
+  title: string;
+  revision: number;
+  sent_at: string;
+  due_date: string | null;
+  recipient_count: number;
+  archived_count: number;
+  counts: Record<PlayAssignmentStage, number>;
+};
+export type PlayAssignmentDraftRow = {
+  id: string;
+  play_id: string;
+  play_name: string;
+  title: string;
+  due_date: string | null;
+  selected_player_count: number;
+  selected_group_count: number;
+  updated_at: string;
+};
+export type PlayAssignmentRecipient = {
+  id: string;
+  name: string;
+  stage: PlayAssignmentStage;
+  archived: boolean;
+  competition_film: (PlayFilm & { title: string }) | null;
+};
+export type PlayAssignmentDetail = PlayAssignmentSummary & {
+  play_id: string | null;
+  recipients: PlayAssignmentRecipient[];
+};
+export type PlayBoardCard = Pick<PlayAssignmentRecipient, "id" | "stage" | "competition_film"> & {
+  publication_id: string;
+  due_date: string | null;
+  issue: Pick<TIssue, "project_id" | "state_id" | "sequence_id" | "created_at" | "name" | "coaching_card_data">;
+};
+export type PlayBoardPage = List<PlayBoardCard> & {
+  counts: Record<PlayAssignmentStage, number>;
+  assignment: PlayAssignmentSummary | null;
+};
 export type PlayPublishPayload = PlayAssignmentValues & {
   preview_player_ids: string[];
   recipient_version: string;
@@ -80,6 +129,11 @@ export const playbookDraftKey = ({ workspaceSlug, projectId }: ProgramAddress, d
   workspaceSlug,
   projectId,
   draftId,
+];
+export const playAssignmentsKey = ({ workspaceSlug, projectId }: ProgramAddress) => [
+  "play-assignments",
+  workspaceSlug,
+  projectId,
 ];
 
 function path({ workspaceSlug, projectId }: ProgramAddress, route: string) {
@@ -212,6 +266,47 @@ class PlaybookService extends APIService {
 
   async assignmentDraft(address: ProgramAddress, playId: string): Promise<PlayAssignmentDraft> {
     return (await this.get(path(address, `plays/${playId}/assignment-draft`))).data;
+  }
+
+  async assignments(
+    address: ProgramAddress,
+    status: PlayAssignmentStatus,
+    page: number,
+    playId?: string
+  ): Promise<List<PlayAssignmentSummary | PlayAssignmentDraftRow>> {
+    return (await this.get(path(address, "assignments"), { params: { status, page, play_id: playId } })).data;
+  }
+
+  async assignment(address: ProgramAddress, id: string): Promise<PlayAssignmentDetail> {
+    return (await this.get(path(address, `assignments/${id}`))).data;
+  }
+
+  async assignmentBoard(
+    address: ProgramAddress,
+    status: "active" | "archived",
+    page: number,
+    playId?: string,
+    assignmentId?: string
+  ): Promise<PlayBoardPage> {
+    return (
+      await this.get(path(address, "assignments/board"), {
+        params: { status, page, play_id: playId, assignment_id: assignmentId },
+      })
+    ).data;
+  }
+
+  advanceAssignment(
+    address: ProgramAddress,
+    assignmentId: string,
+    cardId: string,
+    stage: "practiced" | "competition",
+    film?: PlayFilm
+  ) {
+    return this.write<Pick<PlayAssignmentRecipient, "id" | "stage" | "competition_film">>(
+      "post",
+      path(address, `assignments/${assignmentId}/cards/${cardId}/stage`),
+      { stage, film }
+    );
   }
 
   saveAssignmentDraft(

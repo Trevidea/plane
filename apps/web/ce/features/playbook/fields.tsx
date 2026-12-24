@@ -1,6 +1,7 @@
 import type { ReactNode, Ref } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { PlayAssignment, PlayBasics, PlayCounter, PlaybookConfig } from "@/services/playbook.service";
+import type { DraftField } from "./draft-validation";
 
 export const inputClass =
   "playbook-input block w-full min-w-0 rounded border border-custom-border-200 bg-custom-background-100 px-3 py-2 text-sm outline-none focus:border-custom-primary-100 focus-visible:ring-1 focus-visible:ring-custom-primary-100";
@@ -30,6 +31,7 @@ export function TextField({
   maxLength = 80,
   area = false,
   inputRef,
+  draftField,
 }: {
   label: string;
   value?: string;
@@ -37,11 +39,13 @@ export function TextField({
   maxLength?: number;
   area?: boolean;
   inputRef?: Ref<HTMLInputElement>;
+  draftField?: DraftField;
 }) {
   return (
     <Field label={label}>
       {area ? (
         <textarea
+          data-playbook-field={draftField}
           className={inputClass}
           value={value || ""}
           rows={2}
@@ -50,6 +54,7 @@ export function TextField({
         />
       ) : (
         <input
+          data-playbook-field={draftField}
           ref={inputRef}
           className={inputClass}
           value={value || ""}
@@ -75,9 +80,25 @@ export function RemoveButton({ label, onClick }: { label: string; onClick: () =>
   );
 }
 
-export function AddButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
+export function AddButton({
+  label,
+  onClick,
+  disabled,
+  draftField,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  draftField?: DraftField;
+}) {
   return (
-    <button type="button" className={primaryClass} disabled={disabled} onClick={onClick}>
+    <button
+      type="button"
+      className={primaryClass}
+      disabled={disabled}
+      onClick={onClick}
+      data-playbook-field={draftField}
+    >
       <Plus size={15} />
       {label}
     </button>
@@ -97,11 +118,18 @@ export function BasicsFields({
   const categories = config.units.find((unit) => unit.id === value.unit)?.categories || [];
   return (
     <div className="grid gap-4">
-      <TextField label="Play name" value={value.name} maxLength={255} onChange={(text) => update("name", text)} />
+      <TextField
+        label="Play name"
+        draftField="name"
+        value={value.name}
+        maxLength={255}
+        onChange={(text) => update("name", text)}
+      />
       <div className="grid gap-4 sm:grid-cols-2">
         {config.units.length ? (
           <Field label="Unit">
             <select
+              data-playbook-field="unit"
               className={inputClass}
               value={value.unit || ""}
               onChange={(e) => onChange({ ...value, unit: e.target.value, category: "" })}
@@ -115,11 +143,12 @@ export function BasicsFields({
             </select>
           </Field>
         ) : (
-          <TextField label="Unit" value={value.unit} onChange={(text) => update("unit", text)} />
+          <TextField label="Unit" draftField="unit" value={value.unit} onChange={(text) => update("unit", text)} />
         )}
         {categories.length ? (
           <Field label="Category">
             <select
+              data-playbook-field="category"
               className={inputClass}
               value={value.category || ""}
               onChange={(e) => update("category", e.target.value)}
@@ -206,6 +235,7 @@ export function AssignmentFields({
               <div className="flex-1">
                 <TextField
                   label={`Position ${index + 1}`}
+                  draftField={`position-${index}`}
                   value={row.position}
                   onChange={(position) => update(index, { position })}
                 />
@@ -219,6 +249,7 @@ export function AssignmentFields({
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
+              data-playbook-field={`participation-${index}`}
               checked={row.not_in_play ?? false}
               onChange={(e) => update(index, { not_in_play: e.target.checked })}
             />
@@ -228,6 +259,7 @@ export function AssignmentFields({
             <div className="grid gap-3 sm:grid-cols-2">
               <TextField
                 label={`Job for ${row.position || `position ${index + 1}`}`}
+                draftField={`job-${index}`}
                 value={row.job}
                 maxLength={500}
                 area
@@ -246,7 +278,12 @@ export function AssignmentFields({
       ))}
       {!fixed && (
         <div>
-          <AddButton disabled={rows.length >= 40} label="Add position" onClick={() => onChange([...rows, {}])} />
+          <AddButton
+            disabled={rows.length >= 40}
+            label="Add position"
+            draftField="add-position"
+            onClick={() => onChange([...rows, {}])}
+          />
         </div>
       )}
     </div>

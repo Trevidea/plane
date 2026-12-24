@@ -1,0 +1,691 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { draggable, dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import useSWR from "swr";
+import useSWRInfinite from "swr/infinite";
+import { CalendarDays, ChevronLeft, ChevronRight, ExternalLink, Film, Layers3, UsersRound } from "lucide-react";
+import { Dialog } from "@headlessui/react";
+import { EModalWidth, ModalCore } from "@plane/ui";
+import { CoachingCardKanbanDetails } from "@/components/issues/issue-layouts/kanban/coaching-card-details";
+import { COACHING_CARD_TYPES } from "@/components/issues/issue-layouts/kanban/coaching-card-types";
+import { KanbanColumn } from "@/components/issues/issue-layouts/kanban/column";
+import { HeaderGroupByCard } from "@/components/issues/issue-layouts/kanban/headers/group-by-card";
+import { useProject } from "@/hooks/store/use-project";
+import { buildArtifactFileUrl } from "@/plane-web/features/media-library/utils/media-artifact-url";
+import type {
+  PlayAssignmentStage,
+  PlayAssignmentDraftRow,
+  PlayBoardCard,
+  PlayBoardPage,
+  PlayFilm,
+  ProgramAddress,
+} from "@/services/playbook.service";
+import { playAssignmentsKey, playbookError, playbookService } from "@/services/playbook.service";
+import { buttonClass, primaryClass } from "./fields";
+import { FilmField } from "./media-fields";
+import { playAssignmentsPath, playbookDetailPath, programPagesPath, programWorkItemsPath } from "./routes";
+
+const stages = ["shared", "studied", "practiced", "competition"] as const;
+const secondaryStages = ["legacy_verified", "unavailable"] as const;
+type CoachStage = "practiced" | "competition";
+const nextStage = (stage: PlayAssignmentStage): CoachStage | undefined =>
+  stage === "studied" ? "practiced" : stage === "practiced" ? "competition" : undefined;
+const tabs = [
+  { status: "active", label: "Active" },
+  { status: "archived", label: "Archived" },
+] as const;
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const formatDate = (value: string) => dateFormat.format(new Date(value.length === 10 ? `${value}T00:00:00` : value));
+
+function stageLabels(sport: string): Record<PlayAssignmentStage, string> {
+  const key = sport.trim().toLowerCase();
+  const competition = ["basketball", "football", "american football", "baseball", "softball"].includes(key)
+    ? "Ran in game"
+    : ["soccer", "volleyball", "tennis", "rugby"].includes(key)
+      ? "Used in match"
+      : "Used in competition";
+  return {
+    shared: "Shared",
+    studied: "Studied",
+    practiced: "Practiced",
+    competition,
+    legacy_verified: "Verified (legacy)",
+    unavailable: "Stage unavailable",
+  };
+}
+
+function filmUrl(address: ProgramAddress, film: PlayFilm) {
+  return buildArtifactFileUrl({ ...address, packageId: encodeURIComponent(film.package_id) }, film.artifact_id);
+}
+
+function Feedback({ error, onRetry }: { error?: unknown; onRetry: () => void }) {
+  return error ? (
+    <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+      <span>{playbookError(error)}</span>
+      <button type="button" className={buttonClass} onClick={onRetry}>
+        Retry
+      </button>
+    </div>
+  ) : (
+    <p role="status" className="text-sm text-custom-text-200">
+      Loading assignments…
+    </p>
+  );
+}
+
+function CompetitionFilmDialog({
+  address,
+  busy,
+  error,
+  player,
+  onClose,
+  onVerify,
+}: {
+  address: ProgramAddress;
+  busy: boolean;
+  error?: string;
+  player: string;
+  onClose: () => void;
+  onVerify: (film: PlayFilm) => void;
+}) {
+  const [selected, setSelected] = useState<PlayFilm[]>([]);
+  const film = selected[0];
+  return (
+    <ModalCore isOpen handleClose={() => !busy && onClose()} width={EModalWidth.LG}>
+      <div className="flex max-h-[calc(100dvh-2rem)] min-w-0 flex-col text-custom-text-100">
+        <div className="shrink-0 border-b border-custom-border-200 p-4">
+          <Dialog.Title as="h2" className="text-base font-semibold">
+            Verify on competition film
+          </Dialog.Title>
+          <p className="mt-1 break-words text-sm text-custom-text-200">{player}</p>
+        </div>
+        <fieldset disabled={busy} className="min-w-0 flex-1 overflow-y-auto p-4">
+          <FilmField address={address} selected={selected} onChange={setSelected} competition />
+        </fieldset>
+        <div className="grid shrink-0 gap-2 border-t border-custom-border-200 p-4">
+          {error && (
+            <p role="alert" className="break-words text-sm text-red-600 dark:text-red-400">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {film && (
+              <a className={buttonClass} href={filmUrl(address, film)} target="_blank" rel="noreferrer">
+                Open film <ExternalLink size={14} />
+              </a>
+            )}
+            <button className={buttonClass} type="button" disabled={busy} onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              className={primaryClass}
+              type="button"
+              disabled={!film || busy}
+              onClick={() => film && onVerify(film)}
+            >
+              {busy ? "Verifying…" : "Confirm use in competition"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </ModalCore>
+  );
+}
+
+function PlayAssignmentCardFrame({
+  label,
+  cardId,
+  children,
+}: {
+  label?: string;
+  cardId?: string;
+  children: ReactNode;
+}) {
+  return (
+    <article
+      aria-label={label}
+      data-coaching-card-id={cardId}
+      className="relative rounded-md border border-custom-border-200 bg-custom-background-100 hover:border-custom-border-400"
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-px left-px w-[3px] rounded-l-md"
+        style={{ backgroundColor: COACHING_CARD_TYPES.Play.accent }}
+      />
+      {children}
+    </article>
+  );
+}
+
+function DraftCard({ address, draft }: { address: ProgramAddress; draft: PlayAssignmentDraftRow }) {
+  const players = draft.selected_player_count;
+  const groups = draft.selected_group_count;
+  const selection = players
+    ? `${players} ${players === 1 ? "player" : "players"} selected`
+    : groups
+      ? `${groups} ${groups === 1 ? "group" : "groups"} selected`
+      : "No recipients selected";
+  const typeClass = COACHING_CARD_TYPES.Play.textClass;
+  return (
+    <PlayAssignmentCardFrame label={draft.play_name}>
+      <Link
+        draggable={false}
+        href={playbookDetailPath(address, "play", draft.play_id, "assign")}
+        className="block rounded-md px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-custom-primary-100"
+      >
+        <div className="min-w-0 space-y-2 text-xs">
+          <div className="flex min-w-0 items-center gap-1.5 text-[11px] leading-4">
+            <span className={`font-medium ${typeClass}`}>Play</span>
+            <span className="ml-auto rounded bg-[#fd9038]/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#9a4800] dark:text-[#fd9038]">
+              Draft
+            </span>
+            <ChevronRight size={14} className="shrink-0 text-custom-text-300" aria-hidden="true" />
+          </div>
+          <div className="flex items-center gap-1.5 text-[11px] text-custom-text-300">
+            <Layers3 size={12} className="shrink-0" aria-hidden="true" />
+            <span>Playbook</span>
+          </div>
+          <p className={`break-words text-sm font-semibold leading-5 ${typeClass}`}>{draft.play_name}</p>
+          {draft.title !== draft.play_name && (
+            <p className="break-words leading-[1.45] text-custom-text-200">Assignment: {draft.title}</p>
+          )}
+          <p className="flex items-center gap-1.5 text-[11px] text-custom-text-200">
+            <UsersRound size={13} className="shrink-0" aria-hidden="true" />
+            {selection}
+          </p>
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="rounded border border-custom-border-200 px-2 py-1 text-[10px] text-custom-text-200">
+              Edited {formatDate(draft.updated_at)}
+            </span>
+            {draft.due_date && (
+              <span className="inline-flex items-center gap-1.5 rounded border border-custom-border-200 px-2 py-1 text-[10px] text-custom-text-200">
+                <CalendarDays size={12} aria-hidden="true" /> Due {formatDate(draft.due_date)}
+              </span>
+            )}
+          </div>
+        </div>
+      </Link>
+    </PlayAssignmentCardFrame>
+  );
+}
+
+function PlayerCard({
+  card,
+  address,
+  label,
+  locked,
+  archived,
+  onMove,
+}: {
+  card: PlayBoardCard;
+  address: ProgramAddress;
+  label: string;
+  locked: boolean;
+  archived: boolean;
+  onMove: (card: PlayBoardCard, stage: CoachStage) => void;
+}) {
+  const ref = useRef<HTMLAnchorElement>(null);
+  const { getProjectIdentifierById } = useProject();
+  const next = archived ? undefined : nextStage(card.stage);
+  useEffect(() => {
+    if (!ref.current || !next || locked) return;
+    return draggable({ element: ref.current, getInitialData: () => ({ playCardId: card.id, destination: next }) });
+  }, [card.id, locked, next]);
+
+  return (
+    <PlayAssignmentCardFrame label={card.issue.coaching_card_data?.player?.name || card.issue.name} cardId={card.id}>
+      <Link
+        ref={ref}
+        href={playbookDetailPath(address, "copy", card.id)}
+        className="block rounded-t-md px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-custom-primary-100"
+      >
+        <CoachingCardKanbanDetails
+          issue={card.issue}
+          projectIdentifier={getProjectIdentifierById(address.projectId)}
+          stageLabel={label}
+        />
+      </Link>
+      {(card.due_date || next || card.competition_film) && (
+        <div className="flex flex-wrap items-center gap-2 px-3 pb-2.5 text-xs text-custom-text-200">
+          {card.due_date && (
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarDays size={13} /> Due {formatDate(card.due_date)}
+            </span>
+          )}
+          {next && (
+            <button
+              type="button"
+              className={`${buttonClass} ml-auto min-h-7 px-2 py-1 text-xs`}
+              disabled={locked}
+              onClick={() => onMove(card, next)}
+            >
+              {next === "practiced" ? "Mark practiced" : "Verify on film"}
+            </button>
+          )}
+          {card.competition_film && (
+            <a
+              className={`${buttonClass} min-h-7 min-w-0 px-2 py-1 text-xs`}
+              href={filmUrl(address, card.competition_film)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Film size={13} className="shrink-0" />
+              <span className="break-words">{card.competition_film.title}</span>
+            </a>
+          )}
+        </div>
+      )}
+    </PlayAssignmentCardFrame>
+  );
+}
+
+function StageColumn({
+  address,
+  stage,
+  label,
+  cards,
+  count,
+  collapsed,
+  onCollapse,
+  locked,
+  archived,
+  onDrop,
+  onMove,
+}: {
+  address: ProgramAddress;
+  stage: PlayAssignmentStage;
+  label: string;
+  cards: PlayBoardCard[];
+  count: number;
+  collapsed: string[];
+  onCollapse: (_kind: "group_by" | "sub_group_by", id: string) => void;
+  locked: boolean;
+  archived: boolean;
+  onDrop: (id: string, target: PlayAssignmentStage) => void;
+  onMove: (card: PlayBoardCard, stage: CoachStage) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(false);
+  const hidden = collapsed.includes(stage);
+  useEffect(() => {
+    if (!ref.current || archived || locked) return;
+    return dropTargetForElements({
+      element: ref.current,
+      canDrop: ({ source }) => typeof source.data.playCardId === "string" && source.data.destination === stage,
+      onDragEnter: () => setOver(true),
+      onDragLeave: () => setOver(false),
+      onDrop: ({ source }) => {
+        setOver(false);
+        if (typeof source.data.playCardId === "string") onDrop(source.data.playCardId, stage);
+      },
+    });
+  }, [archived, hidden, locked, onDrop, stage]);
+
+  return (
+    <KanbanColumn
+      id={`play-stage-${stage}`}
+      label={label}
+      collapsed={hidden}
+      className="max-w-[calc(100dvw-3rem)]"
+      header={
+        <HeaderGroupByCard
+          column_id={stage}
+          title={label}
+          count={count}
+          group_by="state"
+          sub_group_by={null}
+          issuePayload={{}}
+          collapsedGroups={{ group_by: collapsed, sub_group_by: [] }}
+          handleCollapsedGroups={onCollapse}
+          disableIssueCreation
+        />
+      }
+    >
+      <div
+        ref={ref}
+        data-play-stage-drop={stage}
+        className={`grid min-h-36 content-start gap-2 rounded-md ${over ? "bg-custom-primary-100/10" : ""}`}
+      >
+        {cards.length ? (
+          cards.map((card) => (
+            <PlayerCard
+              key={card.id}
+              card={card}
+              address={address}
+              label={label}
+              locked={locked}
+              archived={archived}
+              onMove={onMove}
+            />
+          ))
+        ) : (
+          <p className="px-2 py-3 text-xs text-custom-text-300">
+            {count ? "More cards below" : "No Play cards in this stage."}
+          </p>
+        )}
+      </div>
+    </KanbanColumn>
+  );
+}
+
+function playPlayer(card: PlayBoardCard) {
+  return card.issue.coaching_card_data?.player?.name || card.issue.name;
+}
+
+function PlayBoard({
+  address,
+  sport,
+  status,
+  play,
+  assignment,
+}: {
+  address: ProgramAddress;
+  sport: string;
+  status: "active" | "archived";
+  play?: string;
+  assignment?: string;
+}) {
+  const rows = useSWRInfinite<PlayBoardPage>(
+    (index, previous) =>
+      previous && !previous.next
+        ? null
+        : [...playAssignmentsKey(address), "board", status, play, assignment, index + 1],
+    (key: readonly unknown[]) => playbookService.assignmentBoard(address, status, Number(key.at(-1)), play, assignment),
+    { shouldRetryOnError: false, revalidateOnFocus: true }
+  );
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [draftPage, setDraftPage] = useState(1);
+  const showDrafts = status === "active" && !assignment;
+  const drafts = useSWR(
+    showDrafts ? [...playAssignmentsKey(address), "drafts", play, draftPage] : null,
+    () => playbookService.assignments(address, "drafts", draftPage, play),
+    { shouldRetryOnError: false }
+  );
+  const draftCount = drafts.data?.count ?? drafts.data?.results.length ?? 0;
+  const toggleColumn = (_kind: "group_by" | "sub_group_by", id: string) => {
+    setCollapsed((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  };
+  const [saving, setSaving] = useState(false);
+  const [verify, setVerify] = useState<PlayBoardCard>();
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const scroll = useRef<HTMLDivElement>(null);
+  const labels = stageLabels(sport);
+  const first = rows.data?.[0];
+  const all = [...new Map(rows.data?.flatMap((page) => page.results.map((card) => [card.id, card] as const))).values()];
+  const archived = status === "archived";
+  const update = async (card: PlayBoardCard, stage: CoachStage, film?: PlayFilm) => {
+    if (saving || archived) return;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const saved = await playbookService.advanceAssignment(address, card.publication_id, card.id, stage, film);
+      await rows.mutate(
+        (pages) =>
+          pages?.map((page) => ({
+            ...page,
+            counts: {
+              ...page.counts,
+              [card.stage]: Math.max(0, page.counts[card.stage] - 1),
+              [saved.stage]: page.counts[saved.stage] + 1,
+            },
+            results: page.results.map((item) => (item.id === card.id ? { ...item, ...saved } : item)),
+          })),
+        { revalidate: false }
+      );
+      setCollapsed((current) => current.filter((item) => item !== saved.stage));
+      setVerify(undefined);
+      setNotice(`${playPlayer(card)} moved to ${labels[saved.stage]}.`);
+      void rows.mutate();
+    } catch (failure) {
+      setError(playbookError(failure));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const onMove = (card: PlayBoardCard, stage: CoachStage) => {
+    if (archived || saving || nextStage(card.stage) !== stage) return;
+    if (stage === "competition") {
+      setError("");
+      setVerify(card);
+    } else void update(card, stage);
+  };
+  const onDrop = (id: string, stage: PlayAssignmentStage) => {
+    const card = all.find((item) => item.id === id);
+    if (card && (stage === "practiced" || stage === "competition")) onMove(card, stage);
+  };
+
+  if (!first)
+    return (
+      <div className="px-4 py-5">
+        <Feedback error={rows.error} onRetry={() => void rows.mutate()} />
+      </div>
+    );
+  const visibleStages = [...stages, ...secondaryStages.filter((stage) => first.counts[stage] > 0)];
+  const hasMore = Boolean(rows.data?.at(-1)?.next);
+  const showPagesLink = !archived && !assignment && !play && !all.length;
+  return (
+    <section aria-label="Play assignments board" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {first.assignment && (
+        <div className="border-b border-custom-border-200 px-4 py-3 sm:px-6">
+          <h1 className="break-words text-base font-semibold">{first.assignment.title}</h1>
+          <p className="text-xs text-custom-text-200">
+            Sent {formatDate(first.assignment.sent_at)} · {first.assignment.recipient_count}{" "}
+            {first.assignment.recipient_count === 1 ? "player" : "players"}
+          </p>
+        </div>
+      )}
+      {error && !verify && (
+        <p role="alert" className="px-4 py-2 text-sm text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
+      <p role="status" className="sr-only">
+        {notice}
+      </p>
+      <div className="border-b border-custom-border-200 px-4 py-2 sm:hidden">
+        <select
+          aria-label="Jump to stage"
+          className="w-full rounded-md border border-custom-border-200 bg-custom-background-100 px-2 py-1.5 text-sm text-custom-text-100"
+          value=""
+          onChange={(event) => {
+            const stage = event.target.value;
+            const scroller = scroll.current;
+            const column = scroller?.querySelector(`#play-stage-${stage}`);
+            if (!scroller || !column) return;
+            setCollapsed((current) => current.filter((item) => item !== stage));
+            scroller.scrollLeft += column.getBoundingClientRect().left - scroller.getBoundingClientRect().left - 16;
+          }}
+        >
+          <option value="" disabled>
+            Jump to stage
+          </option>
+          {showDrafts && <option value="drafted">Drafted ({draftCount})</option>}
+          {visibleStages.map((stage) => (
+            <option key={stage} value={stage}>
+              {labels[stage]} ({first.counts[stage]})
+            </option>
+          ))}
+        </select>
+      </div>
+      <div
+        ref={scroll}
+        className="horizontal-scrollbar vertical-scrollbar min-h-0 min-w-0 flex-1 overflow-auto bg-custom-background-90"
+        aria-label="Play stages"
+        tabIndex={0}
+      >
+        <div className="flex min-h-full w-max min-w-full items-stretch gap-4 px-4 pb-4 pt-2 sm:px-6">
+          {showDrafts && (
+            <KanbanColumn
+              id="play-stage-drafted"
+              label="Drafted"
+              collapsed={collapsed.includes("drafted")}
+              className="max-w-[calc(100dvw-3rem)]"
+              header={
+                <HeaderGroupByCard
+                  column_id="drafted"
+                  title="Drafted"
+                  count={draftCount}
+                  group_by="state"
+                  sub_group_by={null}
+                  issuePayload={{}}
+                  collapsedGroups={{ group_by: collapsed, sub_group_by: [] }}
+                  handleCollapsedGroups={toggleColumn}
+                  disableIssueCreation
+                />
+              }
+            >
+              <div className="grid min-h-36 content-start gap-2">
+                {!drafts.data || drafts.error ? (
+                  <Feedback error={drafts.error} onRetry={() => void drafts.mutate()} />
+                ) : drafts.data.results.length ? (
+                  <ul aria-label="Assignment drafts" className="grid gap-2">
+                    {drafts.data.results.map(
+                      (row) =>
+                        "play_id" in row && (
+                          <li key={row.id}>
+                            <DraftCard address={address} draft={row} />
+                          </li>
+                        )
+                    )}
+                  </ul>
+                ) : (
+                  <p className="px-2 py-3 text-xs text-custom-text-300">No saved assignment drafts.</p>
+                )}
+                {(drafts.data?.previous || drafts.data?.next) && (
+                  <nav className="flex gap-2" aria-label="Assignment draft pages">
+                    <button
+                      type="button"
+                      className={buttonClass}
+                      disabled={!drafts.data.previous}
+                      aria-label="Previous draft page"
+                      onClick={() => setDraftPage((page) => page - 1)}
+                    >
+                      <ChevronLeft size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className={buttonClass}
+                      disabled={!drafts.data.next}
+                      aria-label="Next draft page"
+                      onClick={() => setDraftPage((page) => page + 1)}
+                    >
+                      <ChevronRight size={15} />
+                    </button>
+                  </nav>
+                )}
+              </div>
+            </KanbanColumn>
+          )}
+          {visibleStages.map((stage) => (
+            <StageColumn
+              key={stage}
+              address={address}
+              stage={stage}
+              label={labels[stage]}
+              cards={all.filter((card) => card.stage === stage)}
+              count={first.counts[stage]}
+              collapsed={collapsed}
+              onCollapse={toggleColumn}
+              locked={saving || Boolean(verify)}
+              archived={archived}
+              onDrop={onDrop}
+              onMove={onMove}
+            />
+          ))}
+        </div>
+      </div>
+      {(rows.error || hasMore || showPagesLink) && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-custom-border-200 px-4 py-2 sm:px-6">
+          {rows.error && <Feedback error={rows.error} onRetry={() => void rows.mutate()} />}
+          {hasMore && (
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={rows.isValidating}
+              onClick={() => void rows.setSize(rows.size + 1)}
+            >
+              {rows.isValidating ? "Loading cards…" : "Load more cards"}
+            </button>
+          )}
+          {showPagesLink && (
+            <Link href={programPagesPath(address)} className={buttonClass}>
+              Open Pages
+            </Link>
+          )}
+        </div>
+      )}
+      {verify && (
+        <CompetitionFilmDialog
+          address={address}
+          player={playPlayer(verify)}
+          busy={saving}
+          error={error}
+          onClose={() => {
+            setVerify(undefined);
+            setError("");
+          }}
+          onVerify={(film) => void update(verify, "competition", film)}
+        />
+      )}
+    </section>
+  );
+}
+
+export function PlayAssignmentTracking({ address, sport }: { address: ProgramAddress; sport?: string | null }) {
+  const params = useSearchParams();
+  const status = tabs.find((tab) => tab.status === params.get("status"))?.status ?? "active";
+  const assignment = params.get("assignment") || undefined;
+  const play = params.get("play") || undefined;
+  if (!sport)
+    return (
+      <div className="grid justify-items-start gap-3 p-4">
+        <p role="status" className="text-sm">
+          Play assignments are unavailable in this program.
+        </p>
+        <Link className={buttonClass} href={programWorkItemsPath(address)}>
+          Back to Work items
+        </Link>
+      </div>
+    );
+  return (
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-custom-border-200 px-4 sm:px-6">
+        <nav aria-label="Assignment status" className="flex flex-wrap gap-1">
+          {tabs.map((tab) => (
+            <Link
+              key={tab.status}
+              href={playAssignmentsPath(address, {
+                status: tab.status,
+                play,
+                assignment,
+              })}
+              aria-current={status === tab.status ? "page" : undefined}
+              className={`border-b-2 px-3 py-2 text-sm ${status === tab.status ? "border-custom-primary-100 font-medium text-custom-primary-100" : "border-transparent text-custom-text-200 hover:text-custom-text-100"}`}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </nav>
+        {(play || assignment) && (
+          <Link className={`${buttonClass} my-1 min-h-7 py-1 text-xs`} href={playAssignmentsPath(address, { status })}>
+            Show all cards
+          </Link>
+        )}
+      </div>
+      <PlayBoard
+        key={`${status}:${play}:${assignment}`}
+        address={address}
+        sport={sport}
+        status={status}
+        play={play}
+        assignment={assignment}
+      />
+    </div>
+  );
+}
