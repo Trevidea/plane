@@ -88,6 +88,7 @@ def write_play_publication(entry, actor, values, fingerprint, state, recipients,
     now = timezone.now().isoformat()
     for player, recipient in recipients:
         card = Issue(
+            work_item_type=Issue.WorkItemType.COACHING_CARD,
             project=project,
             state=state,
             name=values["title"],
