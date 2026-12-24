@@ -462,6 +462,7 @@ def _player_card_response(card, player_id, restricted_user=None, annotation_cach
             card_data=data,
             clip_thumbnail=lambda clip, media: player_clip_thumbnail_url(card, restricted_user, clip, media),
         )
+        viewed_at = personal["progress"]["completed_at"]
         clips = [
             {
                 "id": clip["key"],
@@ -487,9 +488,9 @@ def _player_card_response(card, player_id, restricted_user=None, annotation_cach
             "playlists": [{"id": str(card.id), "name": "Assigned feedback", "clips": clips}],
             "review": {
                 **data["review"],
-                "viewed_at": personal["progress"]["completed_at"],
+                "viewed_at": viewed_at,
                 "recipient_count": 1,
-                "viewed_count": int(personal["progress"]["completed_at"] is not None),
+                "viewed_count": int(viewed_at is not None),
             },
             "summary": {
                 "playlist_count": 1,
@@ -1104,7 +1105,13 @@ class CoachingCardReviewCompleteEndpoint(BaseAPIView):
         if (
             data.get("card_type") == PLAY_CARD_TYPE
             and not PlaybookPublishedCard.objects.filter(
-                issue=card, recipient=player, recipient_user=request.user, publication__deleted_at__isnull=True
+                issue=card,
+                issue__is_draft=False,
+                recipient=player,
+                recipient_id=card.roster_player_id,
+                recipient_user=request.user,
+                publication__project_id=card.project_id,
+                publication__deleted_at__isnull=True,
             ).exists()
         ):
             return Response({"detail": "Coaching card not found."}, status=status.HTTP_404_NOT_FOUND)

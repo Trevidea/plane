@@ -34,7 +34,7 @@ export const CoachingCardFooter = ({
 
   const clips = card.playlists.flatMap((playlist) => playlist.clips);
   const firstClip = clips[0];
-  const clipTitle = firstClip?.title || card.summary.primary_clip_title || "Video clip";
+  const clipTitle = firstClip?.title || card?.summary?.primary_clip_title || "Video clip";
   const clipMeta = clips.length > 1 ? `${clips.length} clips` : formatClipDuration(firstClip?.duration_seconds);
   const source = getCoachingCardSource(card, workspaceSlug, issue.project_id, projectIdentifier);
   const evidenceUrl = card.primary_clip?.source_url || firstClip?.source_url || "";

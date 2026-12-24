@@ -64,16 +64,18 @@ def player_activities(user, *, writable=False):
     # Only the roster scopes above can include an archived program, and only for assigned cards.
     issues = Issue.issue_objects.all() if writable else Issue.issue_objects.including_archived_projects()
     is_play = Q(coaching_card_data__card_type=PLAY_CARD_TYPE)
-    exact_play = Q(
+    ordinary_activity = Q(published_play__isnull=True) & (~is_play | Q(coaching_card_data__card_type__isnull=True))
+    published_for_user = Q(
         published_play__recipient_id=F("roster_player_id"),
+        published_play__recipient__user=user,
         published_play__recipient_user=user,
+        published_play__publication__project_id=F("project_id"),
         published_play__publication__deleted_at__isnull=True,
+        is_draft=False,
     )
     return (
         issues.filter(assigned)
-        .filter(
-            (Q(published_play__isnull=True) & (~is_play | Q(coaching_card_data__card_type__isnull=True))) | exact_play
-        )
+        .filter(ordinary_activity | published_for_user)
         .select_related("project__workspace", "state")
         .distinct()
     )

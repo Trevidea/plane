@@ -712,9 +712,11 @@ def test_publish_consumes_matching_draft_and_verified_play_archives_after_14_day
 
 
 def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
-    session_client, playbook, complete_draft
+    session_client, playbook, complete_draft, create_user
 ):
     project, url, _ = playbook
+    create_user.display_name = "Playbook Coach"
+    create_user.save(update_fields=["display_name"])
     route, draft = complete_draft
     play = session_client.post(f"{route}create-page/", {"expected_revision": draft["revision"]}, format="json").json()
     assert play["revision"] == 1
@@ -754,6 +756,7 @@ def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
     cards = {card.roster_player_id: card for card in Issue.objects.filter(pk__in=published.json()["card_ids"])}
     assert set(cards) == {first.pk, second.pk}
     for card in cards.values():
+        assert card.work_item_type == Issue.WorkItemType.COACHING_CARD
         assert card.coaching_card_data["card_type"] == "Play"
         assert card.coaching_card_data["recipient_ids"] == [str(card.roster_player_id)]
         assert card.state.lifecycle_role == "assigned"
@@ -788,9 +791,21 @@ def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
     player_base = root.replace("/api/", "/api/player/")
     own = f"{player_base}activities/{cards[first.id].id}/play-copy/"
     others = f"{player_base}activities/{cards[second.id].id}/play-copy/"
+    Issue.objects.filter(pk=cards[first.id].id).update(work_item_type=Issue.WorkItemType.TASK)
     session_client.force_authenticate(user=first.user)
+    mine_path = f"{root}coaching-cards/mine/"
+    mine = session_client.get(mine_path)
+    assert mine.status_code == 200, mine.data
+    assigned = {row["id"]: row for row in mine.json()["results"]}
+    assert str(cards[second.id].id) not in assigned
+    mobile_card = assigned[str(cards[first.id].id)]
+    assert mobile_card["name"] == values["title"]
+    assert mobile_card["target_date"] == values["due_date"]
+    assert mobile_card["coaching_card_data"]["card_type"] == "Play"
+    assert mobile_card["coaching_card_data"]["feedback"] == values["note"]
+    assert mobile_card["coaching_card_data"]["metadata"]["author"] == {"name": create_user.display_name}
     assert session_client.get(own).status_code == 200
-    feed = f"{root}coaching-cards/mine/"
+    feed = mine_path
     mine = session_client.get(f"{feed}?card_type=play").json()["results"]
     own_card = next(row for row in mine if row["id"] == str(cards[first.id].id))
     assert all(row["roster_player_id"] == str(first.pk) for row in mine)
@@ -836,11 +851,26 @@ def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
     )
     assert studied["play_stage"] == "studied"
     assert studied["coaching_card_data"]["review"]["viewed_at"]
+    refreshed = session_client.get(mine_path).json()["results"]
+    reviewed_card = next(row for row in refreshed if row["id"] == str(cards[first.id].id))
+    assert reviewed_card["coaching_card_data"]["review"] == studied["coaching_card_data"]["review"]
+    Issue.objects.filter(pk=cards[first.id].id).update(is_draft=True)
+    assert str(cards[first.id].id) not in {row["id"] for row in session_client.get(mine_path).json()["results"]}
+    assert session_client.get(own).status_code == 404
+    Issue.objects.filter(pk=cards[first.id].id).update(is_draft=False)
+    foreign_program, _ = make_program(project.workspace, "Other Team", "Basketball")
+    PlaybookPublication.objects.filter(pk=batch.pk).update(project=foreign_program)
+    assert str(cards[first.id].id) not in {row["id"] for row in session_client.get(mine_path).json()["results"]}
+    assert session_client.post(f"{card_endpoint}review-complete/", {}, format="json").status_code == 404
+    PlaybookPublication.objects.filter(pk=batch.pk).update(project=project)
     RosterPlayer.objects.filter(pk=first.pk).update(user=replacement)
     assert public_request.get(diagram_url).status_code == 404
     session_client.force_authenticate(user=replacement)
+    assert session_client.get(mine_path).json()["results"] == []
     assert session_client.get(f"{feed}?card_type=play").json()["results"] == []
+    assert session_client.get(own).status_code == 404
     assert session_client.get(f"{own}?view=mobile").status_code == 404
+    assert session_client.post(f"{card_endpoint}review-complete/", {}, format="json").status_code == 404
     RosterPlayer.objects.filter(pk=first.pk).update(user=first.user)
     session_client.force_authenticate(user=playbook[2].member)
     summaries = session_client.get(f"{url}assignments/").json()["results"]
