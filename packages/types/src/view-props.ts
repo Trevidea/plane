@@ -98,6 +98,7 @@ export type TIssueParams =
   | "issue_type"
   | "layout"
   | "coaching_cards"
+  | "exclude_play_cards"
   | "calendar_filters"
   | "expand"
   | "filters";

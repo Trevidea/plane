@@ -26,7 +26,7 @@ const ProjectIssuesLayout = observer(function ProjectIssuesLayout({ children }: 
         mobileHeader={showAssignments ? undefined : <ProjectIssuesMobileHeader />}
       />
       <ContentWrapper className="flex min-h-0 flex-col">
-        {sport && (
+        {(sport || (showAssignments && config.isLoading)) && (
           <nav
             aria-label="Work items views"
             className="flex shrink-0 flex-wrap gap-2 border-b border-custom-border-200 px-4 sm:px-6"
@@ -47,14 +47,10 @@ const ProjectIssuesLayout = observer(function ProjectIssuesLayout({ children }: 
           </nav>
         )}
         <div className="min-h-0 flex-1">
-          {!showAssignments ? (
-            children
-          ) : config.isLoading ? (
-            <p role="status" className="px-4 py-5 text-sm text-custom-text-200">
-              Loading assignments…
-            </p>
+          {showAssignments ? (
+            <PlayAssignmentTracking address={address} sport={sport} loading={config.isLoading} />
           ) : (
-            <PlayAssignmentTracking address={address} sport={sport} />
+            children
           )}
         </div>
       </ContentWrapper>

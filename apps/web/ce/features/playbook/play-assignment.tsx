@@ -4,7 +4,7 @@ import useSWR from "swr";
 import { v4 as uuidv4 } from "uuid";
 import { Dialog } from "@headlessui/react";
 import { TOAST_TYPE, setToast } from "@plane/propel/toast";
-import { Button, EModalWidth, ModalCore } from "@plane/ui";
+import { Button, EModalWidth, Loader, ModalCore } from "@plane/ui";
 import {
   CreateCardModal,
   PlayPublishRejected,
@@ -18,6 +18,43 @@ import { AssignmentFilm, filmStatusKey } from "./assignment-film";
 import { playAssignmentsPath } from "./routes";
 
 const roster = new RosterService();
+
+function CreateCardSkeleton() {
+  return (
+    <>
+      <p role="status" className="sr-only">
+        Loading assignment draft
+      </p>
+      <div
+        aria-hidden="true"
+        className="grid items-start gap-5 motion-safe:animate-pulse md:grid-cols-[280px_minmax(0,1fr)]"
+      >
+        <div className="space-y-2 md:border-r md:border-custom-border-200 md:pr-5">
+          <Loader.Item width="3rem" height="1.25rem" />
+          <Loader.Item width="70%" height="1.5rem" />
+          <div className="h-24 md:h-52">
+            <Loader.Item width="100%" height="100%" />
+          </div>
+        </div>
+        <div className="grid gap-4">
+          <div className="grid gap-2">
+            <Loader.Item width="4rem" height="1rem" />
+            <div className="grid grid-cols-2 gap-2">
+              <Loader.Item width="100%" height="2.5rem" />
+              <Loader.Item width="100%" height="2.5rem" />
+            </div>
+            <Loader.Item width="100%" height="2.5rem" />
+          </div>
+          <div className="grid gap-2">
+            <Loader.Item width="5rem" height="1rem" />
+            <Loader.Item width="100%" height="2.5rem" />
+            <Loader.Item width="100%" height="4rem" />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
 
 export function PlayAssignment({
   address,
@@ -52,21 +89,21 @@ export function PlayAssignment({
   );
   if (draft.error || draft.isValidating || !draft.data || film.isLoading) {
     return (
-      <ModalCore isOpen handleClose={onClose} width={EModalWidth.LG}>
-        <div className="space-y-3 p-5">
-          <Dialog.Title as="h2" className="text-lg font-semibold">
+      <ModalCore isOpen handleClose={onClose} width={draft.error ? EModalWidth.LG : EModalWidth.XXXXL}>
+        <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
+          <Dialog.Title as="h2" className="shrink-0 px-5 pb-3 pt-4 text-xl font-semibold">
             Create Card
           </Dialog.Title>
-          {draft.error ? (
-            <p role="alert" className="text-sm">
-              {playbookError(draft.error)}
-            </p>
-          ) : (
-            <p role="status" className="text-sm">
-              Loading assignment draft…
-            </p>
-          )}
-          <div className="flex gap-2">
+          <div className="min-h-0 overflow-y-auto px-5 pb-5">
+            {draft.error ? (
+              <p role="alert" className="text-sm">
+                {playbookError(draft.error)}
+              </p>
+            ) : (
+              <CreateCardSkeleton />
+            )}
+          </div>
+          <div className="flex shrink-0 justify-end gap-2 border-t border-custom-border-200 px-5 py-3">
             <Button variant="neutral-primary" size="sm" onClick={onClose}>
               Cancel
             </Button>
