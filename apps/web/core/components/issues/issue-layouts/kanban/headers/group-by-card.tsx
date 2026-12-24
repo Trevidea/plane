@@ -84,7 +84,7 @@ export const HeaderGroupByCard: FC<IHeaderGroupByCard> = observer((props) => {
         title: "Success!",
         message: "Work items added to the cycle successfully.",
       });
-    } catch (error) {
+    } catch {
       setToast({
         type: TOAST_TYPE.ERROR,
         title: "Error!",
@@ -147,7 +147,10 @@ export const HeaderGroupByCard: FC<IHeaderGroupByCard> = observer((props) => {
         <WorkFlowGroupTree groupBy={group_by} groupId={column_id} />
 
         {sub_group_by === null && (
-          <div
+          <button
+            type="button"
+            aria-label={`${verticalAlignPosition ? "Expand" : "Collapse"} ${title}`}
+            aria-expanded={!verticalAlignPosition}
             className="flex h-[20px] w-[20px] flex-shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-sm transition-all hover:bg-custom-background-80"
             onClick={() => handleCollapsedGroups("group_by", column_id)}
           >
@@ -156,7 +159,7 @@ export const HeaderGroupByCard: FC<IHeaderGroupByCard> = observer((props) => {
             ) : (
               <Minimize2 width={14} strokeWidth={2} />
             )}
-          </div>
+          </button>
         )}
 
         {!disableIssueCreation &&

@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from plane.app.views.base import BaseAPIView
 from plane.app.views.player import PlayerProgramQuerySerializer, _eligible_roster
 from plane.db.models import CardStageHistory, CommentReaction, IssueReaction, PlayerActivityProgress, Project
-from plane.utils.coaching_card import COACHING_CARD_CATEGORY
+from plane.utils.coaching_card import COACHING_CARD_CATEGORY, PLAY_CARD_TYPE
 from plane.utils.player_activity_access import (
     activity_data,
     comment_data,
@@ -119,6 +119,8 @@ class PlayerProgressEndpoint(PlayerActivityBase):
     @transaction.atomic
     def patch(self, request, slug, project_id, issue_id):
         issue = self.activity(request, slug, project_id, issue_id)
+        if (issue.coaching_card_data or {}).get("card_type") == PLAY_CARD_TYPE:
+            raise serializers.ValidationError("Use the Play acknowledgment to record review.")
         values = ProgressSerializer(data=request.data)
         values.is_valid(raise_exception=True)
         # Lock the issue to serialize first submissions for this activity.

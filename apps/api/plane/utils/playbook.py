@@ -7,6 +7,13 @@ from plane.db.models.project import ROLE
 
 _PLAYBOOK_STAFF_ROLES = (ROLE.ADMIN.value, ROLE.MEMBER.value)
 _SPORT_PRESETS = json.loads(Path(__file__).with_name("playbook-sports.json").read_text(encoding="utf-8"))
+PLAY_STAGES = {"assigned": "shared", "reviewed": "studied", "practice": "practiced", "verified": "competition"}
+
+
+def play_stage(role, has_evidence):
+    if role == "verified" and not has_evidence:
+        return "legacy_verified"
+    return PLAY_STAGES.get(role, "unavailable")
 
 
 def can_author_playbook_drafts(user, project):

@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils.html import strip_tags
 
 from plane.db.models import (
@@ -16,6 +16,7 @@ from plane.db.models import (
     RosterPlayer,
     WorkspaceMember,
 )
+from plane.utils.coaching_card import PLAY_CARD_TYPE
 from plane.utils.coaching_card_clips import normalize_card_clips
 from plane.utils.player_access import player_card_roster_queryset, player_roster_queryset
 from plane.utils.player_card_annotations import player_clip_drawings
@@ -62,7 +63,20 @@ def player_activities(user, *, writable=False):
         )
     # Only the roster scopes above can include an archived program, and only for assigned cards.
     issues = Issue.issue_objects.all() if writable else Issue.issue_objects.including_archived_projects()
-    return issues.filter(assigned).select_related("project__workspace", "state").distinct()
+    is_play = Q(coaching_card_data__card_type=PLAY_CARD_TYPE)
+    exact_play = Q(
+        published_play__recipient_id=F("roster_player_id"),
+        published_play__recipient_user=user,
+        published_play__publication__deleted_at__isnull=True,
+    )
+    return (
+        issues.filter(assigned)
+        .filter(
+            (Q(published_play__isnull=True) & (~is_play | Q(coaching_card_data__card_type__isnull=True))) | exact_play
+        )
+        .select_related("project__workspace", "state")
+        .distinct()
+    )
 
 
 def progress_data(progress):

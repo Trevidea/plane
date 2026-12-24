@@ -15,11 +15,13 @@ export function DiagramField({
   onUpload,
   onRemove,
   compact = false,
+  main = false,
 }: {
   savedUrl?: string;
   onUpload: (image: Blob) => Promise<void>;
   onRemove: () => Promise<void>;
   compact?: boolean;
+  main?: boolean;
 }) {
   const fileId = useId();
   const photoId = useId();
@@ -184,6 +186,7 @@ export function DiagramField({
               <input
                 id={fileId}
                 type="file"
+                data-playbook-field={main ? "diagram" : undefined}
                 accept={imageTypes}
                 className="sr-only"
                 onChange={(e) => {
@@ -236,10 +239,12 @@ export function FilmField({
   address,
   selected,
   onChange,
+  competition = false,
 }: {
   address: ProgramAddress;
   selected: PlayFilm[];
   onChange: (clips: PlayFilm[]) => void;
+  competition?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -253,10 +258,12 @@ export function FilmField({
   );
   const packageId = manifest.data?.id;
   const artifacts = useSWR(
-    packageId ? ["playbook-clips", address.workspaceSlug, address.projectId, packageId, search, cursor] : null,
+    packageId
+      ? ["playbook-clips", address.workspaceSlug, address.projectId, packageId, search, cursor, competition]
+      : null,
     () => {
       const params = new URLSearchParams({ q: search, per_page: "20" });
-      filmFormats.forEach((format) => params.append("formats", format));
+      (competition ? ["mp4"] : filmFormats).forEach((format) => params.append("formats", format));
       if (cursor) params.set("cursor", cursor);
       return mediaLibrary.getArtifacts(address.workspaceSlug, address.projectId, packageId!, params);
     }
@@ -328,14 +335,15 @@ export function FilmField({
                 <span className="min-w-0 break-words">{item.title || item.name}</span>
                 <button
                   type="button"
-                  disabled={added || selected.length >= 8}
+                  disabled={added || (!competition && selected.length >= 8)}
                   className={buttonClass}
                   onClick={() =>
-                    packageId && onChange([...selected, { package_id: packageId, artifact_id: item.name }])
+                    packageId &&
+                    onChange([...(competition ? [] : selected), { package_id: packageId, artifact_id: item.name }])
                   }
                 >
                   {!added && <Plus size={14} />}
-                  {added ? "Added" : "Add"}
+                  {added ? (competition ? "Selected" : "Added") : competition ? "Select" : "Add"}
                 </button>
               </li>
             );

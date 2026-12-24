@@ -232,6 +232,24 @@ def test_neutral_sport_can_create_and_browse_a_play(session_client, workspace, c
     assert f"<td><p>{position}</p></td><td><p>{job}</p></td>" in created.json()["description_html"]
     listed = session_client.get(f"{url}plays/").json()["results"]
     assert [(row["id"], row["unit"]) for row in listed] == [(created.json()["id"], unit)]
+    player = linked_play_recipient(program, "Neutral sport player")
+    play_url = f"{url}plays/{created.json()['id']}/"
+    selection = {"expected_revision": created.json()["revision"], "player_ids": [str(player.pk)]}
+    preview = session_client.post(f"{play_url}recipient-preview/", selection, format="json").json()
+    sent = session_client.post(
+        f"{play_url}publish/",
+        {
+            **selection,
+            "title": "Study the example play",
+            "request_id": str(uuid4()),
+            "recipient_version": preview["recipient_version"],
+            "preview_player_ids": [str(player.pk)],
+        },
+        format="json",
+    )
+    assert sent.status_code == 201, sent.data
+    result = session_client.get(f"{url}assignments/{sent.json()['publication_id']}/").json()
+    assert result["counts"]["shared"] == 1 and result["recipients"][0]["stage"] == "shared"
 
 
 @pytest.fixture
@@ -575,7 +593,7 @@ def test_assignment_draft_is_private_and_rejects_stale_saves(session_client, pla
 
 
 def test_publish_consumes_matching_draft_and_verified_play_archives_after_14_days(
-    session_client, playbook, complete_draft, create_user, monkeypatch
+    session_client, playbook, complete_draft, create_user, monkeypatch, local_playbook_film
 ):
     project, url, _ = playbook
     route, draft = complete_draft
@@ -585,6 +603,14 @@ def test_publish_consumes_matching_draft_and_verified_play_archives_after_14_day
     content = {"title": "Study this play", "player_ids": [str(player.pk)]}
     draft_url = f"{play_url}assignment-draft/"
     saved = session_client.put(draft_url, {"expected_revision": 0, "content": content}, format="json").json()
+    tracking = f"{url}assignments/"
+    assert [row["id"] for row in session_client.get(f"{tracking}?status=drafts").json()["results"]] == [saved["id"]]
+    colleague = User.objects.create(email="tracking-coach@example.com", username="tracking-coach")
+    WorkspaceMember.objects.create(workspace=project.workspace, member=colleague, role=15)
+    enroll(project, colleague)
+    session_client.force_authenticate(user=colleague)
+    assert session_client.get(f"{tracking}?status=drafts").json()["results"] == []
+    session_client.force_authenticate(user=create_user)
     selection = {"expected_revision": play["revision"], "player_ids": [str(player.pk)]}
     preview = session_client.post(f"{play_url}recipient-preview/", selection, format="json").json()
     body = {
@@ -604,17 +630,47 @@ def test_publish_consumes_matching_draft_and_verified_play_archives_after_14_day
     response = session_client.post(f"{play_url}publish/", body, format="json")
     assert response.status_code == 201, response.data
     assert session_client.get(draft_url).json()["content"] is None
+    assert session_client.get(f"{tracking}?status=drafts").json()["results"] == []
     assert session_client.post(f"{play_url}publish/", body, format="json").json()["idempotent_replay"]
     card_id = response.json()["card_ids"][0]
+    batch_id = response.json()["publication_id"]
+    detail = f"{tracking}{batch_id}/"
+    transition_url = f"{detail}cards/{card_id}/stage/"
+    batch = session_client.get(f"{tracking}?play_id={play['id']}").json()["results"][0]
+    assert batch["id"] == batch_id and batch["counts"]["shared"] == 1
+    assert session_client.get(f"{tracking}?play_id={uuid4()}").json()["results"] == []
+    assert session_client.post(transition_url, {"stage": "practiced"}, format="json").status_code == 400
+    assert (
+        session_client.post(f"{detail}cards/{uuid4()}/stage/", {"stage": "practiced"}, format="json").status_code == 404
+    )
     route = url.replace("/playbook/", f"/coaching-cards/{card_id}/")
     session_client.force_authenticate(user=player.user)
+    assert session_client.get(detail).status_code == 403
+    assert session_client.post(transition_url, {"stage": "practiced"}, format="json").status_code == 403
     assert session_client.post(f"{route}review-complete/", {}, format="json").status_code == 200
     session_client.force_authenticate(user=create_user)
-    for role in ("practice", "verified"):
-        state = State.objects.get(project=project, lifecycle_role=role)
-        result = session_client.post(f"{route}transition/", {"stage_id": str(state.pk)}, format="json")
-        assert result.status_code == 200, result.data
+    assert session_client.get(detail).json()["recipients"][0]["stage"] == "studied"
+    assert session_client.post(transition_url, {"stage": "practiced"}, format="json").status_code == 200
+    state = State.objects.get(project=project, lifecycle_role="verified")
+    assert session_client.post(f"{route}transition/", {"stage_id": str(state.pk)}, format="json").status_code == 400
+    assert session_client.post(transition_url, {"stage": "competition"}, format="json").status_code == 400
+    film = {"package_id": "training", "artifact_id": "synthetic"}
+    assert (
+        session_client.post(
+            transition_url, {"stage": "competition", "film": {**film, "artifact_id": "remote"}}, format="json"
+        ).status_code
+        == 400
+    )
+    result = session_client.post(transition_url, {"stage": "competition", "film": film}, format="json")
+    assert result.status_code == 200, result.data
+    assert result.json()["competition_film"] == {**film, "title": "Synthetic drill"}
+    assert session_client.get(detail).json()["counts"]["competition"] == 1
     publication = PlaybookPublishedCard.objects.get(issue_id=card_id)
+    PlaybookPublishedCard.objects.filter(pk=publication.pk).update(competition_film=None)
+    legacy = session_client.get(detail).json()
+    assert legacy["counts"]["competition"] == 0 and legacy["counts"]["legacy_verified"] == 1
+    assert legacy["recipients"][0]["stage"] == "legacy_verified"
+    PlaybookPublishedCard.objects.filter(pk=publication.pk).update(competition_film=publication.competition_film)
     verified_at = publication.verified_at
     assert verified_at is not None
     PlaybookPublishedCard.objects.filter(pk=publication.pk).update(verified_at=None)
@@ -632,6 +688,13 @@ def test_publish_consumes_matching_draft_and_verified_play_archives_after_14_day
     assert IssueActivity.objects.filter(issue_id=card_id, field="archived_at").count() == 1
     assert Issue.objects.get(pk=ordinary.pk).archived_at is None
     assert Issue.objects.get(pk=card_id).archived_at == timezone.now().date()
+    assert session_client.get(tracking).json()["results"] == []
+    assert session_client.get(f"{tracking}?status=archived").json()["results"][0]["id"] == batch_id
+    assert session_client.get(detail).json()["recipients"][0]["archived"] is True
+    assert session_client.get(f"{tracking}board/?assignment_id={batch_id}").json()["results"] == []
+    archived_board = session_client.get(f"{tracking}board/?assignment_id={batch_id}&status=archived").json()
+    assert archived_board["counts"]["competition"] == 1
+    assert archived_board["results"][0]["id"] == card_id
     session_client.force_authenticate(user=player.user)
     archive_copy = url.replace("/api/", "/api/player/").replace("/playbook/", f"/activities/{card_id}/play-copy/")
     assert session_client.get(archive_copy).status_code == 200
@@ -718,6 +781,35 @@ def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
     others = f"{player_base}activities/{cards[second.id].id}/play-copy/"
     session_client.force_authenticate(user=first.user)
     assert session_client.get(own).status_code == 200
+    feed = f"{root}coaching-cards/mine/"
+    mine = session_client.get(f"{feed}?card_type=play").json()["results"]
+    own_card = next(row for row in mine if row["id"] == str(cards[first.id].id))
+    assert all(row["roster_player_id"] == str(first.pk) for row in mine)
+    assert own_card["play_stage"] == "shared"
+    assert own_card["target_date"] == values["due_date"]
+    assert own_card["coaching_card_data"]["card_type"] == "Play"
+    assert own_card["coaching_card_data"]["feedback"] == values["note"]
+    assert "recipient_ids" not in own_card["coaching_card_data"]
+    assert "competition_film" not in own_card
+    assert session_client.get(f"{feed}?card_type=coaching").json()["results"] == []
+    assert (
+        session_client.patch(own.replace("play-copy/", "progress/"), {"percent": 100}, format="json").status_code == 400
+    )
+    mobile_copy = session_client.get(f"{own}?view=mobile")
+    assert mobile_copy.status_code == 200
+    assert mobile_copy["Cache-Control"] == "private, no-store"
+    assert session_client.get(f"{others}?view=mobile").status_code == 404
+    blocks = mobile_copy.json()["blocks"]
+    assert any("Catch at the elbow" in block["text"] for block in blocks)
+    assert not any("Updated instructions" in block["text"] for block in blocks)
+    diagram_url = next(block["url"] for block in blocks if block["kind"] == "image")
+    public_request = APIClient()
+    streamed_diagram = public_request.get(diagram_url)
+    assert streamed_diagram.status_code == 200
+    assert streamed_diagram["Content-Type"] == "image/webp"
+    assert streamed_diagram["Cache-Control"] == "private, no-store"
+    assert public_request.get(diagram_url.replace("/diagram.webp", "/video.mp4")).status_code == 404
+    assert Issue.objects.get(pk=cards[first.id].id).state.lifecycle_role == "assigned"
     assert session_client.get(f"{own}images/1/")["Content-Type"] == "image/webp"
     assert session_client.get(f"{own}images/99/").status_code == 404
     assert session_client.get(others).status_code == 404
@@ -728,6 +820,34 @@ def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
     assert reviewed.status_code == 200, reviewed.data
     assert Issue.objects.get(pk=cards[first.id].id).state.lifecycle_role == "reviewed"
     assert Issue.objects.get(pk=cards[second.id].id).state.lifecycle_role == "assigned"
+    studied = next(
+        row
+        for row in session_client.get(f"{feed}?card_type=play").json()["results"]
+        if row["id"] == str(cards[first.id].id)
+    )
+    assert studied["play_stage"] == "studied"
+    assert studied["coaching_card_data"]["review"]["viewed_at"]
+    RosterPlayer.objects.filter(pk=first.pk).update(user=replacement)
+    assert public_request.get(diagram_url).status_code == 404
+    session_client.force_authenticate(user=replacement)
+    assert session_client.get(f"{feed}?card_type=play").json()["results"] == []
+    assert session_client.get(f"{own}?view=mobile").status_code == 404
+    RosterPlayer.objects.filter(pk=first.pk).update(user=first.user)
+    session_client.force_authenticate(user=playbook[2].member)
+    summaries = session_client.get(f"{url}assignments/").json()["results"]
+    assert [(entry["id"], entry["counts"]["shared"], entry["counts"]["studied"]) for entry in summaries] == [
+        (new_publish.json()["publication_id"], 2, 0),
+        (str(batch.pk), 1, 1),
+    ]
+    board_url = f"{url}assignments/board/"
+    all_cards = session_client.get(board_url).json()
+    assert all_cards["counts"]["shared"] == 3 and all_cards["counts"]["studied"] == 1
+    focused = session_client.get(f"{board_url}?assignment_id={batch.pk}").json()
+    assert set(row["id"] for row in focused["results"]) == {str(card.pk) for card in cards.values()}
+    assert focused["assignment"]["id"] == str(batch.pk)
+    assert session_client.get(f"{board_url}?assignment_id={uuid4()}").status_code == 404
+    session_client.force_authenticate(user=first.user)
+    assert session_client.get(board_url).status_code == 403
 
 
 @pytest.fixture
@@ -843,9 +963,16 @@ def test_published_film_is_private_and_revocation_does_not_change_the_play(
     assert response["Content-Type"] == "video/mp4"
     assert response["Cache-Control"] == "private, no-store"
     assert b"".join(response.streaming_content) == local_playbook_film.read_bytes()[:8]
+    signed_film = session_client.get(f"{player_copy}?view=mobile").json()["film"]
+    assert len(signed_film) == 1 and signed_film[0]["title"] == "Synthetic drill"
+    signed_response = APIClient().get(signed_film[0]["url"], HTTP_RANGE="bytes=0-7")
+    assert signed_response.status_code == 206
+    assert b"".join(signed_response.streaming_content) == local_playbook_film.read_bytes()[:8]
     session_client.force_authenticate(user=coach)
     assert session_client.post(f"{approval_url}{approval}/revoke/", {}, format="json").status_code == 204
     assert session_client.post(approval_url, approval_payload, format="json").json()["id"] != approval
     assert session_client.get(copy).json() == {**before, "film": [{**before["film"][0], "playback_url": None}]}
     session_client.force_authenticate(user=player.user)
     assert session_client.get(f"{player_copy}film/1/").status_code == 404
+    assert session_client.get(f"{player_copy}?view=mobile").json()["film"] == []
+    assert APIClient().get(signed_film[0]["url"]).status_code == 404

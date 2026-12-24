@@ -39,7 +39,9 @@ import { usePlatformOS } from "@/hooks/use-platform-os";
 // plane web
 import { CommonProjectBreadcrumbs } from "../breadcrumbs/common";
 
-export const IssuesHeader = observer(({ teamActivity = false }: { teamActivity?: boolean }) => {
+type IssuesHeaderProps = { teamActivity?: boolean; playAssignments?: boolean };
+
+export const IssuesHeader = observer(({ teamActivity = false, playAssignments = false }: IssuesHeaderProps) => {
   // router
   const router = useAppRouter();
   const { workspaceSlug, projectId } = useParams() as { workspaceSlug: string; projectId: string };
@@ -61,7 +63,7 @@ export const IssuesHeader = observer(({ teamActivity = false }: { teamActivity?:
   const SPACE_APP_URL = (SPACE_BASE_URL.trim() === "" ? window.location.origin : SPACE_BASE_URL) + SPACE_BASE_PATH;
   const publishedURL = `${SPACE_APP_URL}/issues/${currentProjectDetails?.anchor}`;
 
-  const issuesCount = teamActivity ? undefined : getGroupIssueCount(undefined, undefined, false);
+  const issuesCount = teamActivity || playAssignments ? undefined : getGroupIssueCount(undefined, undefined, false);
   const isCoachingBoard = Boolean(currentProjectDetails?.sport?.trim());
   const canUserCreateIssue = allowPermissions(
     [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
@@ -98,7 +100,7 @@ export const IssuesHeader = observer(({ teamActivity = false }: { teamActivity?:
             </Tooltip>
           ) : null}
         </div>
-        {!teamActivity && currentProjectDetails?.anchor ? (
+        {!teamActivity && !playAssignments && currentProjectDetails?.anchor ? (
           <Link
             prefetch={false}
             href={publishedURL}
@@ -124,7 +126,7 @@ export const IssuesHeader = observer(({ teamActivity = false }: { teamActivity?:
             />
             <EventFilters />
           </>
-        ) : (
+        ) : !playAssignments ? (
           <div className="hidden gap-3 md:flex">
             <HeaderFilters
               projectId={projectId}
@@ -133,7 +135,7 @@ export const IssuesHeader = observer(({ teamActivity = false }: { teamActivity?:
               canUserCreateIssue={canUserCreateIssue}
             />
           </div>
-        )}
+        ) : null}
         {teamActivity && canUserCreateIssue && (
           <>
             <Menu as="div" className="relative">

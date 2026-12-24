@@ -125,6 +125,7 @@ class PlaybookPublishedCard(models.Model):
     recipient = models.ForeignKey("db.RosterPlayer", on_delete=models.SET_NULL, null=True)
     recipient_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     verified_at = models.DateTimeField(null=True, db_index=True)
+    competition_film = models.JSONField(null=True)
     auto_archived_at = models.DateTimeField(null=True)
 
     class Meta:

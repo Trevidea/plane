@@ -29,6 +29,7 @@ from plane.utils.coaching_card import COACHING_CARD_CATEGORY, COACHING_CARD_KIND
 from plane.utils.coaching_card_clips import CLIP_TYPES, mutate_card_clips
 from plane.utils.coaching_card_media import build_uploaded_video_card_source, choose_card_context_value
 from plane.utils.player_card_annotations import player_card_annotations
+from plane.utils.playbook import play_stage
 from plane.utils.roster_membership import eligible_roster_group_players
 from plane.utils.coaching_card_stages import assigned_stage_id, can_edit_card_recipients
 from plane.utils.media_library import (
@@ -242,6 +243,7 @@ class CardTransitionSerializer(serializers.Serializer):
 class CoachingCardMineQuerySerializer(serializers.Serializer):
     limit = serializers.IntegerField(min_value=1, max_value=100, default=50)
     offset = serializers.IntegerField(min_value=0, default=0)
+    card_type = serializers.ChoiceField(choices=("play", "coaching"), required=False)
 
 
 class CoachingCardUpdateSerializer(serializers.Serializer):
@@ -421,6 +423,31 @@ def _linked_player(request, project_id, slug):
 def _player_card_response(card, player_id, restricted_user=None, annotation_cache=None):
     response = _card_response(card)
     response["coach_id"] = str(card.created_by_id) if card.created_by_id else None
+    stored = card.coaching_card_data or {}
+    if stored.get("card_type") == PLAY_CARD_TYPE:
+        coach = ((stored.get("metadata") or {}).get("author") or {}).get("name")
+        return {
+            **response,
+            "roster_player_id": player_id,
+            "member_id": player_id,
+            "position_group": None,
+            "parent_id": None,
+            "target_date": card.target_date,
+            "play_stage": play_stage(
+                card.state.lifecycle_role if card.state else None, bool(card.published_play.competition_film)
+            ),
+            "coaching_card_data": {
+                "kind": COACHING_CARD_KIND,
+                "card_type": PLAY_CARD_TYPE,
+                "title": card.name,
+                "feedback": stored.get("feedback") or "",
+                "metadata": {
+                    "created_at": card.created_at,
+                    "author": {"name": coach} if isinstance(coach, str) and "@" not in coach else {},
+                },
+                "review": _player_review_response(stored, player_id, [str(player_id)]),
+            },
+        }
     data = player_card_annotations(card, annotation_cache)
     recipient_ids = data.pop("recipient_ids", None) or ([str(card.roster_player_id)] if card.roster_player_id else [])
     data.pop("recipients", None)
@@ -723,20 +750,19 @@ class CoachingCardMineEndpoint(BaseAPIView):
         query.is_valid(raise_exception=True)
         limit = query.validated_data["limit"]
         offset = query.validated_data["offset"]
-        cards = Issue.issue_objects.filter(
-            Q(roster_player=player) | Q(coaching_card_data__recipient_ids__contains=[str(player.id)]),
-            project_id=project_id,
-            category=COACHING_CARD_CATEGORY,
-        ).order_by("-created_at", "-id")
-        restricted_user = request.user
-        if restricted_user is not None:
-            from plane.utils.player_activity_access import player_activities
+        from plane.utils.player_activity_access import player_activities
 
-            cards = (
-                player_activities(request.user)
-                .filter(project_id=project_id, category=COACHING_CARD_CATEGORY)
-                .order_by("-created_at", "-id")
-            )
+        is_play = Q(coaching_card_data__card_type=PLAY_CARD_TYPE)
+        cards = (
+            player_activities(request.user)
+            .filter(project_id=project_id, category=COACHING_CARD_CATEGORY)
+            .select_related("published_play")
+            .order_by("-created_at", "-id")
+        )
+        if query.validated_data.get("card_type") == "play":
+            cards = cards.filter(is_play)
+        elif query.validated_data.get("card_type") == "coaching":
+            cards = cards.filter(published_play__isnull=True)
         annotation_cache = {}
         response = Response(
             {
@@ -746,7 +772,7 @@ class CoachingCardMineEndpoint(BaseAPIView):
                 "results": [
                     {
                         **_player_card_response(
-                            card, player.id, restricted_user=restricted_user, annotation_cache=annotation_cache
+                            card, player.id, restricted_user=request.user, annotation_cache=annotation_cache
                         ),
                         "read_only": player.status in ("inactive", "removed"),
                     }
@@ -1078,7 +1104,7 @@ class CoachingCardReviewCompleteEndpoint(BaseAPIView):
         if (
             data.get("card_type") == PLAY_CARD_TYPE
             and not PlaybookPublishedCard.objects.filter(
-                issue=card, recipient=player, recipient_user=request.user
+                issue=card, recipient=player, recipient_user=request.user, publication__deleted_at__isnull=True
             ).exists()
         ):
             return Response({"detail": "Coaching card not found."}, status=status.HTTP_404_NOT_FOUND)

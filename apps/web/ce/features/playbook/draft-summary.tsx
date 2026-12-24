@@ -185,7 +185,7 @@ export function DraftReview({
                 className={`flex items-center gap-1 text-xs ${completed[index] ? "text-custom-primary-100" : "text-custom-text-200"}`}
               >
                 {completed[index] && <Check size={13} aria-hidden="true" />}
-                {completed[index] ? (index < 3 ? "Complete" : "Included") : index < 3 ? "Required" : "Skipped"}
+                {completed[index] ? (index < 3 ? "Complete" : "Included") : index < 3 ? "Incomplete" : "Skipped"}
               </span>
             </div>
             <button

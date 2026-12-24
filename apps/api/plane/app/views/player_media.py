@@ -448,6 +448,10 @@ class PlayerSignedMediaEndpoint(BaseAPIView):
             from .private_card_attachments import signed_attachment_media
 
             return signed_attachment_media(request, grant, token, resource)
+        if "play_asset" in grant:
+            from .playbook_copies import signed_play_media
+
+            return signed_play_media(request, grant, resource)
         user = get_object_or_404(User, pk=grant["user"])
         card = _assigned(user, grant["slug"], grant["project"], grant["card"])
         if "thumbnail" in grant:
