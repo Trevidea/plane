@@ -113,8 +113,8 @@ export function PlaybookDetail({ workspaceSlug, projectId }: ProgramAddress) {
         config={config.data}
         initial={draftQuery.data}
         onExit={() => router.push(base)}
-        onCreate={(entry, assign) => {
-          router.replace(playbookDetailPath(address, "play", entry.id, assign ? "assign" : undefined));
+        onCreate={(entry) => {
+          router.replace(playbookDetailPath(address, "play", entry.id, "assign"));
         }}
       />
     );

@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from importlib import import_module
 from io import BytesIO, StringIO
 import json
@@ -210,6 +210,7 @@ def diagram_upload():
     [
         ("American Football", "Offense", "Slot receiver", "Settle in the open zone"),
         ("Cricket", "Fielding", "Mid-off", "Back up the throw"),
+        (None, "Offense", "Quarterback", "Read the safety"),
     ],
 )
 def test_neutral_sport_can_create_and_browse_a_play(session_client, workspace, create_user, sport, unit, position, job):
@@ -247,6 +248,12 @@ def test_neutral_sport_can_create_and_browse_a_play(session_client, workspace, c
         },
         format="json",
     )
+    if sport is None:
+        assert sent.status_code == 400, sent.data
+        assert "The program needs a sport" in str(sent.json()["sport"])
+        board = session_client.get(f"{url}assignments/board/")
+        assert board.status_code == 200 and board.json()["results"] == []
+        return
     assert sent.status_code == 201, sent.data
     result = session_client.get(f"{url}assignments/{sent.json()['publication_id']}/").json()
     assert result["counts"]["shared"] == 1 and result["recipients"][0]["stage"] == "shared"
@@ -315,6 +322,40 @@ def test_generic_pages_and_page_content_do_not_expose_plays(session_client, play
     assert session_client.get(f"{generic}{play['id']}/").status_code == 403
     assert session_client.get(f"{generic}{play['id']}/description/").status_code == 403
     assert session_client.post(f"{generic}{play['id']}/access/", {"access": 0}, format="json").status_code == 403
+
+
+def test_saved_play_keeps_editor_resize_settings(session_client, playbook, complete_draft):
+    _, url, _ = playbook
+    route, draft = complete_draft
+    play = session_client.post(f"{route}create-page/", {"expected_revision": draft["revision"]}, format="json").json()
+    detail = f"{url}plays/{play['id']}/"
+    assert 'width="760px"' in play["editor_html"]
+    response = session_client.patch(
+        detail,
+        {
+            "name": play["name"],
+            "expected_revision": play["revision"],
+            "description_html": (
+                f'<img src="{detail}diagram/" width="824.40625px" height="600px">'
+                '<p><a href="https://example.test/scouting">Scouting notes</a> '
+                '<a href="javascript:alert(1)">Unsafe link</a></p>'
+                '<table><tbody><tr><th colspan="2" rowspan="2" colwidth="280,180"><p>Detail</p></th>'
+                '<td colwidth="9999"><p>Instructions</p></td></tr></tbody></table>'
+            ),
+        },
+        format="json",
+    )
+    assert response.status_code == 200, response.data
+    saved = session_client.get(detail).json()["editor_html"]
+    assert 'width="824px"' in saved and "height=" not in saved
+    assert 'colwidth="280,180"' in saved and "9999" not in saved
+    assert 'colspan="2"' in saved and 'rowspan="2"' in saved
+    assert 'href="https://example.test/scouting"' in saved and "javascript:" not in saved
+    entry = PlaybookEntry.objects.get(page_id=play["id"])
+    assert entry.page.description["content"][0]["attrs"]["width"] == "824px"
+    snapshot, _ = freeze_page(entry)
+    assert 'width="824px"' in snapshot and 'colwidth="280,180"' in snapshot
+    assert 'colspan="2"' in snapshot and 'rowspan="2"' in snapshot
 
 
 def test_saved_play_staff_read_edit_and_diagram_permissions(session_client, playbook, workspace, complete_draft):
@@ -454,10 +495,50 @@ def test_sequence_diagram_stays_with_the_step_and_is_readable_on_the_page(sessio
     assert session_client.get(f"{url}plays/{saved['id']}/diagram/?step={other}").status_code == 404
 
 
+def test_create_play_requires_started_optional_rows_to_be_completed(session_client, playbook, complete_draft):
+    _, url, _ = playbook
+    route, draft = complete_draft
+    step = str(uuid4())
+    content = {
+        **draft["content"],
+        "sequence": [{"id": step, "text": ""}],
+        "counters": [{"if_they": "Switch", "we": ""}],
+    }
+
+    def update(revision):
+        saved = session_client.patch(route, {"expected_revision": revision, "content": content}, format="json")
+        assert saved.status_code == 200, saved.data
+        return saved.json()["revision"]
+
+    def create(revision):
+        return session_client.post(f"{route}create-page/", {"expected_revision": revision}, format="json")
+
+    incomplete_counter = create(update(draft["revision"]))
+    assert incomplete_counter.status_code == 400
+    assert "Complete both fields" in incomplete_counter.json()["counters"]
+    content["counters"][0]["we"] = "Slip the screen"
+    revision = update(session_client.get(route).json()["revision"])
+    uploaded = session_client.put(
+        f"{route}diagram/?step={step}",
+        {"image": diagram_upload(), "expected_revision": revision},
+        format="multipart",
+    )
+    assert uploaded.status_code == 200, uploaded.data
+    revision = uploaded.json()["revision"]
+    incomplete_step = create(revision)
+    assert incomplete_step.status_code == 400
+    assert "Describe sequence step 1" in incomplete_step.json()["sequence"]
+    content["sequence"][0]["text"] = "Open at the elbow"
+    created = create(update(revision))
+    assert created.status_code == 201, created.data
+    assert "Slip the screen" in created.json()["description_html"]
+    assert f"{url}plays/{created.json()['id']}/diagram/?step={step}" in created.json()["description_html"]
+
+
 def test_create_page_resolves_only_local_program_film_links(
     session_client, playbook, complete_draft, settings, tmp_path
 ):
-    project, _, _ = playbook
+    project, url, _ = playbook
     route, draft = complete_draft
     settings.MEDIA_LIBRARY_ROOT = tmp_path
     package = tmp_path / "projects" / str(project.pk) / "packages" / "training"
@@ -466,7 +547,15 @@ def test_create_page_resolves_only_local_program_film_links(
         json.dumps(
             {
                 "artifacts": [
-                    {"name": "horns", "format": "mp4", "title": "Practice", "link": "https://fixture.invalid/clip"}
+                    {
+                        "name": "horns",
+                        "format": "mp4",
+                        "title": "Practice",
+                        "description": "Flare against the scout team.",
+                        "link": "https://fixture.invalid/clip",
+                        "meta": {"duration_seconds": 12},
+                    },
+                    {"name": "horns-poster", "format": "thumbnail", "link": "horns"},
                 ]
             }
         )
@@ -489,10 +578,49 @@ def test_create_page_resolves_only_local_program_film_links(
     assert "/packages/training/artifacts/horns/file/" in html
     assert "fixture.invalid" not in html
     assert created.json()["film"] == [{"package_id": "training", "artifact_id": "horns", "title": "Practice"}]
+    assert "<h2>Film</h2>" not in created.json()["editor_html"]
+    assert created.json()["film_cards"] == [
+        {
+            "package_id": "training",
+            "artifact_id": "horns",
+            "title": "Practice",
+            "available": True,
+            "thumbnail_id": "horns-poster",
+            "description": "Flare against the scout team.",
+            "duration": 12,
+            "format": "mp4",
+            "playback_source": None,
+        }
+    ]
     frozen, images = freeze_page(PlaybookEntry.objects.get(page_id=created.json()["id"]))
     assert "Film" not in frozen
     assert "/packages/" not in frozen
     assert len(images) == 1
+
+    play_url = f"{url}plays/{created.json()['id']}/"
+    updated = session_client.patch(
+        play_url,
+        {
+            "expected_revision": created.json()["revision"],
+            "name": "Updated play",
+            "description_html": "<p>New coaching note</p><h2>Film</h2><ul><li><p>Scout team notes</p></li></ul>",
+            "preserve_film": True,
+        },
+        format="json",
+    )
+    assert updated.status_code == 200, updated.data
+    assert "New coaching note" in updated.json()["editor_html"]
+    assert "Scout team notes" in updated.json()["editor_html"]
+    assert "/packages/training/artifacts/horns/file/" in updated.json()["description_html"]
+    assert updated.json()["film_cards"] == created.json()["film_cards"]
+
+    (package / "manifest.json").unlink()
+    unavailable = session_client.get(play_url)
+    assert unavailable.status_code == 200
+    assert unavailable.json()["film"] == []
+    assert unavailable.json()["film_cards"] == [
+        {"package_id": "training", "artifact_id": "horns", "title": "Practice", "available": False}
+    ]
 
 
 def test_play_recipient_preview_deduplicates_groups_and_never_creates_cards(
@@ -567,7 +695,7 @@ def test_assignment_draft_is_private_and_rejects_stale_saves(session_client, pla
     content = {
         "title": "Study this play",
         "note": "Private note",
-        "due_date": "2027-01-09",
+        "due_date": (timezone.localdate() + timedelta(days=2)).isoformat(),
         "player_ids": [str(player.pk)],
     }
     saved = session_client.put(endpoint, {"expected_revision": 0, "content": content}, format="json")
@@ -599,6 +727,63 @@ def test_assignment_draft_is_private_and_rejects_stale_saves(session_client, pla
     assert fresh["revision"] == current["revision"] and fresh["id"] != current["id"]
     assert session_client.put(endpoint, {**own_draft, "content": content}, format="json").status_code == 409
     assert session_client.get(endpoint).json() == fresh
+
+
+def test_assignment_due_date_uses_coach_timezone_and_allows_publish_replays(
+    session_client, playbook, complete_draft, create_user, monkeypatch
+):
+    project, url, _ = playbook
+    create_user.user_timezone = "America/Los_Angeles"
+    create_user.save(update_fields=["user_timezone"])
+    route, draft = complete_draft
+    play = session_client.post(f"{route}create-page/", {"expected_revision": draft["revision"]}, format="json").json()
+    player = linked_play_recipient(project, "Deadline Guard")
+    play_url = f"{url}plays/{play['id']}/"
+    selection = {"expected_revision": play["revision"], "player_ids": [str(player.pk)]}
+    preview = session_client.post(f"{play_url}recipient-preview/", selection, format="json").json()
+    instant = datetime(2027, 1, 12, 3, tzinfo=UTC)
+    monkeypatch.setattr(timezone, "now", lambda: instant)
+    yesterday, today, tomorrow = "2027-01-10", "2027-01-11", "2027-01-12"
+    draft_url = f"{play_url}assignment-draft/"
+    publish_url = f"{play_url}publish/"
+    draft_revision = {"expected_revision": 0}
+    content = {"title": "Study this play", "player_ids": selection["player_ids"], "due_date": yesterday}
+    rejected_draft = session_client.put(draft_url, {**draft_revision, "content": content}, format="json")
+    assert rejected_draft.status_code == 400
+    assert rejected_draft.json() == {"due_date": "Due date must be today or later."}
+
+    values = {
+        **selection,
+        "request_id": str(uuid4()),
+        "title": content["title"],
+        "preview_player_ids": selection["player_ids"],
+        "recipient_version": preview["recipient_version"],
+        "due_date": yesterday,
+    }
+    rejected_publish = session_client.post(publish_url, values, format="json")
+    assert rejected_publish.status_code == 400
+    assert rejected_publish.json() == rejected_draft.json()
+    assert not PlaybookPublication.objects.filter(project=project).exists()
+
+    for due_date in (today, tomorrow, None):
+        saved = session_client.put(
+            draft_url, {**draft_revision, "content": {**content, "due_date": due_date}}, format="json"
+        )
+        assert saved.status_code == 200, saved.data
+        assert saved.json()["content"]["due_date"] == due_date
+        draft_revision = {"expected_revision": saved.json()["revision"], "expected_draft_id": saved.json()["id"]}
+
+    values["due_date"] = today
+    published = session_client.post(publish_url, values, format="json")
+    assert published.status_code == 201, published.data
+    [card_id] = published.json()["card_ids"]
+    instant += timedelta(days=1)
+    replay = session_client.post(publish_url, values, format="json")
+    assert replay.status_code == 200
+    assert replay.json()["idempotent_replay"]
+    assert replay.json()["card_ids"] == [card_id]
+    assert Issue.objects.get(pk=card_id).target_date.isoformat() == today
+    assert PlaybookPublication.objects.filter(project=project).count() == 1
 
 
 def test_publish_consumes_matching_draft_and_verified_play_archives_after_14_days(
@@ -731,7 +916,7 @@ def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
         "preview_player_ids": [str(first.pk)],
         "title": "Study Horns Flare",
         "note": "Run <today>",
-        "due_date": "2027-01-12",
+        "due_date": (timezone.localdate() + timedelta(days=2)).isoformat(),
     }
     preview = f"{url}plays/{play['id']}/recipient-preview/"
     selected = {"expected_revision": 1, "recipient_groups": values["recipient_groups"]}

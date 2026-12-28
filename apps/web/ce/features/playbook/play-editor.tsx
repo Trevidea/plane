@@ -3,19 +3,22 @@ import Link from "next/link";
 import { ArrowLeft, ListChecks, Save, UserRoundPlus } from "lucide-react";
 import { DocumentEditorWithRef } from "@plane/editor";
 import type { EditorRefApi, TFileHandler } from "@plane/editor";
+import { buildArtifactFileUrl } from "@/plane-web/features/media-library/utils/media-artifact-url";
 import type { ProgramAddress, SavedPlay } from "@/services/playbook.service";
 import { diagramUrl, playbookError, playbookService } from "@/services/playbook.service";
 import { TextField, buttonClass, primaryClass } from "./fields";
+import { FilmGallery } from "./film-gallery";
 import { PlayAssignment } from "./play-assignment";
+import styles from "./play-document.module.css";
 import { playAssignmentsPath } from "./routes";
 
 function comparableHtml(html: string) {
   const template = document.createElement("template");
   template.innerHTML = html;
-  // The image node writes display dimensions when it loads, not just when a coach edits.
+  // The image node calculates its aspect ratio on load; width is an editable setting.
   template.content.querySelectorAll("img, image-component").forEach((image) => {
     for (const name of image.getAttributeNames()) {
-      if (name !== "src" && name !== "alt") image.removeAttribute(name);
+      if (name !== "src" && name !== "alt" && name !== "width") image.removeAttribute(name);
     }
   });
   return template.innerHTML;
@@ -92,7 +95,7 @@ export function PlayEditor({
     setError("");
     try {
       const result = await playbookService.savePlay(address, play.id, play.revision, name, document.html);
-      editor.current?.setEditorValue(result.description_html, false);
+      editor.current?.setEditorValue(result.editor_html, false);
       const committed = editor.current?.getDocument();
       if (committed) savedBody.current = comparableHtml(committed.html);
       setPlay(result);
@@ -143,7 +146,7 @@ export function PlayEditor({
           )}
         </div>
       </header>
-      <main className="mx-auto grid w-full max-w-4xl gap-4 px-4 py-5 sm:px-6">
+      <main className={`${styles.layout} mx-auto grid w-full grid-cols-1 gap-4 px-4 py-5 sm:px-6`}>
         <div className="grid gap-2">
           <h1 className="break-words text-xl font-semibold">{play.name}</h1>
           <div className="flex flex-wrap gap-2 text-xs text-custom-text-300">
@@ -164,12 +167,12 @@ export function PlayEditor({
             <TextField label="Play name" value={name} maxLength={255} onChange={setName} inputRef={nameInput} />
           </fieldset>
         )}
-        <div className="border-t border-custom-border-200 pt-3">
+        <div className={`${styles.document} border-t border-custom-border-200 pt-3`}>
           <DocumentEditorWithRef
             id={initial.id}
             ref={editor}
             editable={play.can_edit && !saving}
-            value={play.description_html}
+            value={play.editor_html}
             fileHandler={fileHandler}
             mentionHandler={{ renderComponent: () => null }}
             flaggedExtensions={[]}
@@ -185,6 +188,23 @@ export function PlayEditor({
             containerClassName="min-h-48"
           />
         </div>
+        <FilmGallery
+          clips={play.film_cards.map((clip) => {
+            const id = `${clip.package_id}/${clip.artifact_id}`;
+            if (!clip.available) return { id, title: clip.title };
+            const context = { ...address, packageId: encodeURIComponent(clip.package_id) };
+            return {
+              id,
+              title: clip.title,
+              description: clip.description,
+              duration: clip.duration,
+              thumbnail: clip.thumbnail_id ? buildArtifactFileUrl(context, clip.thumbnail_id) : undefined,
+              src: clip.playback_source || buildArtifactFileUrl(context, clip.artifact_id),
+              hls: clip.format === "m3u8",
+              libraryHref: `/${address.workspaceSlug}/projects/${address.projectId}/media-library/${encodeURIComponent(clip.artifact_id)}`,
+            };
+          })}
+        />
       </main>
       {assigning && (
         <PlayAssignment

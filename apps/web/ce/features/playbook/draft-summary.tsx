@@ -53,10 +53,12 @@ export function DraftReview({
   diagramUrl,
   stepDiagram,
   completed,
+  sequenceIncomplete,
   onEdit,
 }: SummaryProps & {
   stepDiagram: (id: string) => string | undefined;
   completed: boolean[];
+  sequenceIncomplete: boolean;
   onEdit: (step: number) => void;
 }) {
   const basics = content.basics;
@@ -70,8 +72,8 @@ export function DraftReview({
     ["Labels", basics?.labels?.join(", ")],
   ].filter(([, value]) => value?.trim());
   const assignments = (content.assignments || []).filter((row) => !row.not_in_play && row.job?.trim());
-  const sequence = (content.sequence || []).filter((row) => row.text.trim());
-  const counters = (content.counters || []).filter((row) => row.if_they?.trim() && row.we?.trim());
+  const sequence = (content.sequence || []).filter((row) => row.text.trim() || stepDiagram(row.id));
+  const counters = (content.counters || []).filter((row) => row.if_they?.trim() || row.we?.trim());
   const coaching = (content.coaching_points || []).filter((value) => value.trim());
   const when = (content.use_when || []).filter((value) => value.trim());
   const film = content.film || [];
@@ -108,7 +110,7 @@ export function DraftReview({
                 const url = stepDiagram(row.id);
                 return (
                   <li key={row.id} className="break-words">
-                    {row.text}
+                    {row.text.trim() || "Description missing"}
                     {url && (
                       <div className="mt-2 max-w-xs">
                         <Diagram url={url} alt="Sequence step diagram" />
@@ -124,11 +126,11 @@ export function DraftReview({
               {counters.map((row, i) => (
                 <li key={i} className="grid gap-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-2">
                   <span className="break-words">
-                    <strong>If they:</strong> {row.if_they}
+                    <strong>If they:</strong> {row.if_they?.trim() || "Condition missing"}
                   </span>
                   <ArrowRight aria-hidden="true" size={15} className="mt-0.5 hidden text-custom-text-300 sm:block" />
                   <span className="break-words">
-                    <strong>We:</strong> {row.we}
+                    <strong>We:</strong> {row.we?.trim() || "Response missing"}
                   </span>
                 </li>
               ))}
@@ -185,7 +187,13 @@ export function DraftReview({
                 className={`flex items-center gap-1 text-xs ${completed[index] ? "text-custom-primary-100" : "text-custom-text-200"}`}
               >
                 {completed[index] && <Check size={13} aria-hidden="true" />}
-                {completed[index] ? (index < 3 ? "Complete" : "Included") : index < 3 ? "Incomplete" : "Skipped"}
+                {completed[index]
+                  ? index < 3
+                    ? "Complete"
+                    : "Included"
+                  : index < 3 || (index === 3 && sequenceIncomplete)
+                    ? "Incomplete"
+                    : "Skipped"}
               </span>
             </div>
             <button

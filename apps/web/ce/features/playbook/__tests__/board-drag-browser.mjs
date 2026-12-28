@@ -118,7 +118,22 @@ try {
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await practiced.getByRole("button", { name: "Verify on film" }).click();
   await dialog.getByRole("heading", { name: "Verify on competition film" }).waitFor();
-  console.log("PASS: Draft is the only stage badge; drag, transition rules, and film verification still work.");
+  cards[0].stage = "studied";
+  await page.route(
+    (url) => url.pathname === trackingPath.replace(/assignments\/$/, "config/"),
+    (route) => route.fulfill({ json: { sport: null, preset: "neutral", units: [], positions: [], labels: [] } })
+  );
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await column("studied").locator(`[data-coaching-card-id="${first.id}"]`).waitFor();
+  const actions = card(first.id).getByRole("button", { name: /^Actions for / });
+  await actions.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Mark practiced" }).waitFor();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await practiced.waitFor();
+  assert.deepEqual(moves, ["practiced", "practiced"]);
+  console.log("PASS: drag, keyboard stage transitions, sport-neutral tracking, and film verification.");
 } finally {
   await browser.close();
 }

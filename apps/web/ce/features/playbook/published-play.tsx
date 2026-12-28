@@ -9,8 +9,10 @@ import { Loader } from "@plane/ui";
 import type { ProgramAddress, PublishedPlay } from "@/services/playbook.service";
 import { playbookCopyPath } from "@/services/playbook.service";
 import { buttonClass } from "./fields";
+import { FilmGallery } from "./film-gallery";
+import styles from "./play-document.module.css";
 
-const contentClass = "mx-auto grid w-full max-w-4xl grid-cols-1 gap-4 px-4 py-6 sm:px-6";
+const contentClass = `${styles.layout} mx-auto grid w-full grid-cols-1 gap-4 px-4 py-6 sm:px-6`;
 
 export function PublishedPlayLayout({ back, children }: { back: string; children: ReactNode }) {
   return (
@@ -49,7 +51,7 @@ export function PublishedPlaySkeleton() {
         </div>
         <div className="grid gap-4">
           <Loader.Item width="7rem" height="1.5rem" />
-          <div className="aspect-[4/3] w-full max-w-xs">
+          <div className="aspect-[4/3] w-full max-w-md">
             <Loader.Item width="100%" height="100%" />
           </div>
           <Loader.Item width="70%" height="1rem" />
@@ -99,40 +101,29 @@ export function PublishedPlayView({
           {[copy.unit, copy.category, ...copy.labels].filter(Boolean).join(" · ")}
         </p>
       </header>
-      <DocumentEditorWithRef
-        id={copy.id}
-        editable={false}
-        value={copy.rendered_html}
-        fileHandler={files}
-        mentionHandler={{ renderComponent: () => null }}
-        flaggedExtensions={[]}
-        disabledExtensions={["issue-embed", "slash-commands", "ai"]}
-        extendedEditorProps={undefined}
-        containerClassName="min-h-48 min-w-0 [&_.table-wrapper]:max-w-full [&_.table-wrapper_col]:!w-auto [&_.table-wrapper_table]:!w-full [&_.table-wrapper_table]:!min-w-0 [&_.table-wrapper_td]:[overflow-wrap:anywhere] [&_.table-wrapper_th]:[overflow-wrap:anywhere]"
+      <div className={styles.document}>
+        <DocumentEditorWithRef
+          id={copy.id}
+          editable={false}
+          value={copy.rendered_html}
+          fileHandler={files}
+          mentionHandler={{ renderComponent: () => null }}
+          flaggedExtensions={[]}
+          disabledExtensions={["issue-embed", "slash-commands", "ai"]}
+          extendedEditorProps={undefined}
+          containerClassName="min-h-48"
+        />
+      </div>
+      <FilmGallery
+        clips={(copy.film ?? []).map((clip) => ({
+          id: String(clip.index),
+          title: clip.title,
+          src:
+            clip.playback_url === `${playbookCopyPath(address, issueId)}film/${clip.index}/`
+              ? `${API_BASE_URL.replace(/\/$/, "")}${clip.playback_url}`
+              : undefined,
+        }))}
       />
-      {Boolean(copy.film?.length) && (
-        <section aria-label="Film clips" className="grid gap-3 border-t border-custom-border-200 pt-4">
-          <h2 className="text-base font-semibold">Film</h2>
-          {copy.film?.map((clip) => (
-            <figure key={clip.index} className="grid min-w-0 gap-2">
-              <figcaption className="break-words text-sm font-medium">{clip.title}</figcaption>
-              {clip.playback_url === `${playbookCopyPath(address, issueId)}film/${clip.index}/` ? (
-                // Media Library does not currently provide caption tracks for imported recordings.
-                // eslint-disable-next-line jsx-a11y/media-has-caption
-                <video
-                  controls
-                  preload="none"
-                  aria-label={clip.title}
-                  className="aspect-video w-full max-w-xl rounded bg-black"
-                  src={`${API_BASE_URL.replace(/\/$/, "")}${clip.playback_url}`}
-                />
-              ) : (
-                <p className="text-sm text-custom-text-300">This clip is no longer available.</p>
-              )}
-            </figure>
-          ))}
-        </section>
-      )}
     </article>
   );
 }

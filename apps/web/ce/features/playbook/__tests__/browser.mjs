@@ -124,18 +124,18 @@ try {
   await newPlay.click();
   const review = page.getByRole("button", { name: "7 Review" });
   const blockers = page.getByRole("group", { name: "Required before creating a play" });
-  const createPage = page.getByRole("button", { name: "Create page", exact: true });
   const createAndAssign = page.getByRole("button", { name: "Create and assign", exact: true });
   const focused = (locator) => locator.and(page.locator(":focus")).waitFor({ state: "attached" });
   await review.click();
-  assert(await createPage.isDisabled());
+  assert.equal(await page.getByRole("button", { name: "Create page", exact: true }).count(), 0);
   assert(await createAndAssign.isDisabled());
-  await createPage.locator("..").hover();
-  await page.getByRole("tooltip").filter({ hasText: "Enter a play name." }).waitFor();
+  await createAndAssign.locator("..").hover();
+  await page.getByRole("tooltip").filter({ hasText: "Complete the required fields above." }).waitFor();
   await blockers.getByRole("button", { name: "Choose a unit." }).waitFor();
   await blockers.getByRole("button", { name: /Add a diagram/ }).waitFor();
-  await page.getByRole("button", { name: "Fix required fields" }).click();
+  assert.equal(await page.getByRole("button", { name: "Fix required fields" }).count(), 0);
   const nameIssue = blockers.getByRole("button", { name: "Enter a play name." });
+  await nameIssue.focus();
   await focused(nameIssue);
   await nameIssue.press("Enter");
   await focused(page.getByLabel("Play name", { exact: true }));
@@ -202,11 +202,32 @@ try {
   await upload.dispatchEvent("drop", { dataTransfer });
   await dataTransfer.dispose();
   await page.getByAltText("Diagram to crop").waitFor();
+  const cropSelection = page.locator(".ReactCrop__crop-selection");
+  const corner = cropSelection.locator(".ReactCrop__drag-handle.ord-nw");
+  const resetCrop = page.getByRole("button", { name: "Reset crop" });
+  await corner.waitFor();
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await corner.waitFor();
+  const original = await cropSelection.boundingBox();
+  const dragCorner = async () => {
+    const { x, y, width, height } = await corner.boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2 + 36, y + height / 2 + 24, { steps: 6 });
+    await page.mouse.up();
+    assert((await cropSelection.boundingBox()).width < original.width);
+  };
+  await dragCorner();
+  await resetCrop.click();
+  assert.equal((await cropSelection.boundingBox()).width, original.width);
+  await dragCorner();
   await page.getByRole("button", { name: "Use diagram" }).click();
   const diagramEditor = page.getByRole("region", { name: "Diagram", exact: true });
   const savedDiagramImage = diagramEditor.getByAltText("Saved play diagram");
   await savedDiagramImage.waitFor();
   await savedDiagramImage.evaluate((image) => image.decode());
+  assert((await savedDiagramImage.evaluate((image) => image.naturalWidth)) < 240);
   const desktopEditor = await diagramEditor.boundingBox();
   await page.setViewportSize({ width: 2560, height: 1440 });
   const rail = await page.getByRole("navigation", { name: "Play form steps" }).boundingBox();
@@ -234,7 +255,7 @@ try {
     );
     return header?.closest("header").offsetWidth >= window.innerWidth - 20;
   });
-  assert(await createPage.isDisabled());
+  assert(await createAndAssign.isDisabled());
   const jobIssue = blockers.getByRole("button", { name: /a job or mark it Not in this play/ });
   await jobIssue.waitFor();
   assert.equal(await blockers.getByRole("button", { name: /Add a diagram/ }).count(), 0);
@@ -253,6 +274,8 @@ try {
   const positions = page.getByRole("checkbox", { name: "Not in this play" });
   for (let index = 0; index < 5; index += 1) await positions.nth(index).check();
   await review.click();
+  await createAndAssign.locator("..").hover();
+  await page.getByRole("tooltip").filter({ hasText: "Include at least one position in the play." }).waitFor();
   await blockers.getByRole("button", { name: "Include at least one position in the play." }).click();
   await focused(positions.first());
   await positions.nth(4).uncheck();
@@ -286,7 +309,6 @@ try {
     .waitFor();
   assert.equal(await sidePreview.count(), 0);
   assert.equal(await blockers.count(), 0);
-  assert(await createPage.isEnabled());
   assert(await createAndAssign.isEnabled());
   if (draftScreenshots) {
     await page.screenshot({ path: `${draftScreenshots}-review.png` });
@@ -346,9 +368,24 @@ try {
   const assignmentTitle = "Study for Friday";
   await composer.getByLabel("Title").fill(assignmentTitle);
   await composer.getByLabel("Coaching note (optional)").fill(savedNote);
-  await composer.getByLabel("Due date (optional)").fill("2027-01-09");
+  const dueDate = composer.getByLabel("Due date (optional)");
+  const minimumDueDate = await dueDate.getAttribute("min");
+  assert.match(minimumDueDate, /^\d{4}-\d{2}-\d{2}$/);
+  const yesterday = new Date(Date.parse(minimumDueDate) - 86_400_000).toISOString().slice(0, 10);
+  await dueDate.fill(yesterday);
+  await composer.getByText("Due date must be today or later.", { exact: true }).waitFor();
+  assert(await composer.getByRole("button", { name: "Save draft", exact: true }).isDisabled());
+  assert(await composer.getByRole("button", { name: /^(Preview recipients|Publish 1 card)$/ }).isDisabled());
+  await dueDate.fill(minimumDueDate);
   await composer.getByRole("button", { name: "Save draft", exact: true }).click();
   await composer.getByText("Draft saved", { exact: true }).waitFor();
+  await composer.getByLabel("Coaching note (optional)").fill("An unsaved edit");
+  await composer.getByText("Unsaved changes", { exact: true }).waitFor();
+  assert.equal(await composer.getByText("Draft saved", { exact: true }).count(), 0);
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await composer.getByRole("button", { name: "Cancel" }).click();
+  assert.equal(await composer.getByLabel("Coaching note (optional)").inputValue(), "An unsaved edit");
+  await composer.getByLabel("Coaching note (optional)").fill(savedNote);
   await composer.getByRole("button", { name: "Cancel" }).click();
   await composerTitle.waitFor({ state: "hidden" });
   await page.waitForURL((url) => url.searchParams.has("play") && !url.searchParams.has("action"));
@@ -371,7 +408,7 @@ try {
   await draftLink.click();
   await composerTitle.waitFor();
   assert.equal(await composer.getByLabel("Coaching note (optional)").inputValue(), savedNote);
-  assert.equal(await composer.getByLabel("Due date (optional)").inputValue(), "2027-01-09");
+  assert.equal(await composer.getByLabel("Due date (optional)").inputValue(), minimumDueDate);
   if (testFilm) {
     await composer.getByRole("list", { name: "Included film" }).getByText(testFilm, { exact: true }).waitFor();
   }
@@ -500,6 +537,15 @@ try {
   await page.waitForFunction(() =>
     Array.from(document.querySelectorAll('img[src*="/diagram/?step="]')).some((image) => image.naturalWidth > 0)
   );
+  assert((await savedDiagram.boundingBox()).width > 600, "The main diagram should be large before manual resizing.");
+  assert(
+    await page
+      .locator(".table-wrapper")
+      .evaluateAll((wrappers) =>
+        wrappers.every((wrapper) => wrapper.querySelector("table").clientWidth >= wrapper.clientWidth - 26)
+      ),
+    "Play tables should use the document width."
+  );
   assert(await page.getByRole("button", { name: "Save changes" }).isDisabled());
   const revisedPlayId = new URL(page.url()).searchParams.get("play");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -573,7 +619,10 @@ try {
         )
     );
     if (testFilm) {
-      const video = page.locator("video").filter({ visible: true });
+      const clip = page.getByRole("region", { name: "Film clips" }).getByRole("button", { name: `Play ${testFilm}` });
+      await clip.click();
+      const player = page.getByRole("dialog", { name: testFilm });
+      const video = player.locator("video");
       await video.waitFor();
       assert.equal(await video.getAttribute("aria-label"), testFilm);
       await video.evaluate(async (element) => {
@@ -585,6 +634,9 @@ try {
         return element?.videoWidth > 0 && element.currentTime > 0.15;
       });
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+      await page.keyboard.press("Escape");
+      await player.waitFor({ state: "hidden" });
+      assert(await clip.evaluate((button) => button === document.activeElement));
     }
     if (PLAYBOOK_SCREENSHOT) await page.screenshot({ path: PLAYBOOK_SCREENSHOT });
   }

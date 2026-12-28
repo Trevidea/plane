@@ -145,7 +145,7 @@ export const CoachingCardPeekContent = observer(
       (first
         ? `${first.jersey_number ? `#${first.jersey_number.replace(/^#/, "")} — ` : ""}${first.name}`
         : "Unassigned");
-    const progress = cardStageProgress(config?.stages ?? [], issue.state_id);
+    const progress = cardStageProgress(config?.stages ?? [], issue.state_id, isPlay);
     const actions = getCardStageActions(config, issue.state_id);
     const currentRole = getCardStageRole(config?.stages.find((stage) => stage.id === issue.state_id));
     const nextRole = currentRole === "reviewed" ? "practice" : currentRole === "practice" ? "verified" : undefined;
