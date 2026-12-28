@@ -263,6 +263,14 @@ for (const names of [
       CoachingCardKanbanDetails
     );
     assert.match(delivered, /Delivered delivery-date/);
+    assert.ok(delivered.includes(`title="${names[1]}"`));
+    const withoutStageBadge = render(
+      { state_id: "s1", coaching_card_data: card },
+      { cardStageConfig: renamed, showStageBadge: false },
+      CoachingCardKanbanDetails
+    );
+    assert.ok(!withoutStageBadge.includes(`title="${names[1]}"`));
+    assert.match(withoutStageBadge, /Delivered delivery-date/);
     const reviewed = render(
       { state_id: "s2", coaching_card_data: card },
       { cardStageConfig: renamed },
