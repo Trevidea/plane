@@ -11,14 +11,16 @@ import {
   Archive,
   ArrowLeft,
   CalendarDays,
+  Check,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
   Film,
   Layers3,
+  MoreHorizontal,
   UsersRound,
 } from "lucide-react";
-import { Dialog } from "@headlessui/react";
+import { Dialog, Menu } from "@headlessui/react";
 import { Tooltip } from "@plane/propel/tooltip";
 import { CustomMenu, EModalWidth, Loader, ModalCore } from "@plane/ui";
 import { CoachingCardKanbanDetails } from "@/components/issues/issue-layouts/kanban/coaching-card-details";
@@ -291,7 +293,7 @@ function PlayerCard({
       <Link
         draggable={false}
         href={href}
-        className={`block rounded-t-md px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-custom-primary-100${next && !locked ? " cursor-[inherit]" : ""}`}
+        className={`block rounded-t-md px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-custom-primary-100${next && !locked ? " cursor-[inherit]" : ""}${next === "practiced" ? " pr-11" : ""}`}
       >
         <CoachingCardKanbanDetails
           issue={card.issue}
@@ -299,6 +301,34 @@ function PlayerCard({
           showStageBadge={false}
         />
       </Link>
+      {next === "practiced" && (
+        <div className="absolute right-2 top-2">
+          <Menu as="div" className="relative">
+            <Menu.Button
+              aria-label={`Actions for ${playPlayer(card)}`}
+              title="Play card actions"
+              disabled={locked}
+              className="grid size-7 place-items-center rounded text-custom-text-200 hover:bg-custom-background-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-custom-primary-100 disabled:opacity-50"
+            >
+              <MoreHorizontal size={15} aria-hidden="true" />
+            </Menu.Button>
+            <Menu.Items className="absolute right-0 top-full z-20 mt-1 w-40 rounded-md border border-custom-border-200 bg-custom-background-100 p-1 shadow-custom-shadow-rg focus:outline-none">
+              <Menu.Item>
+                {({ active }) => (
+                  <button
+                    type="button"
+                    onClick={() => onMove(card, "practiced")}
+                    className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs ${active ? "bg-custom-background-80" : ""}`}
+                  >
+                    <Check size={14} aria-hidden="true" />
+                    Mark practiced
+                  </button>
+                )}
+              </Menu.Item>
+            </Menu.Items>
+          </Menu>
+        </div>
+      )}
       {(card.due_date || next === "competition" || card.competition_film) && (
         <div className="flex flex-wrap items-center gap-2 px-3 pb-2.5 text-xs text-custom-text-200">
           {card.due_date && (
@@ -436,19 +466,21 @@ function playPlayer(card: PlayBoardCard) {
 function PlayBoard({
   address,
   sport,
+  enabled,
   status,
   play,
   assignment,
 }: {
   address: ProgramAddress;
   sport?: string | null;
+  enabled: boolean;
   status: "active" | "archived";
   play?: string;
   assignment?: string;
 }) {
   const rows = useSWRInfinite<PlayBoardPage>(
     (index, previous) =>
-      !sport || (previous && !previous.next)
+      !enabled || (previous && !previous.next)
         ? null
         : [...playAssignmentsKey(address), "board", status, play, assignment, index + 1],
     (key: readonly unknown[]) => playbookService.assignmentBoard(address, status, Number(key.at(-1)), play, assignment),
@@ -458,7 +490,7 @@ function PlayBoard({
   const [draftPage, setDraftPage] = useState(1);
   const showDrafts = status === "active" && !assignment;
   const drafts = useSWR(
-    showDrafts && sport ? [...playAssignmentsKey(address), "drafts", play, draftPage] : null,
+    showDrafts && enabled ? [...playAssignmentsKey(address), "drafts", play, draftPage] : null,
     () => playbookService.assignments(address, "drafts", draftPage, play),
     { shouldRetryOnError: false }
   );
@@ -770,14 +802,16 @@ export function PlayAssignmentViewActions({ address }: { address: ProgramAddress
 export function PlayAssignmentTracking({
   address,
   sport,
+  enabled,
   loading,
 }: {
   address: ProgramAddress;
   sport?: string | null;
+  enabled: boolean;
   loading?: boolean;
 }) {
   const { status, assignment, play } = usePlayAssignmentView();
-  if (!sport && !loading)
+  if (!enabled && !loading)
     return (
       <div className="grid justify-items-start gap-3 p-4">
         <p role="status" className="text-sm">
@@ -794,6 +828,7 @@ export function PlayAssignmentTracking({
         key={`${status}:${play}:${assignment}`}
         address={address}
         sport={sport}
+        enabled={enabled}
         status={status}
         play={play}
         assignment={assignment}

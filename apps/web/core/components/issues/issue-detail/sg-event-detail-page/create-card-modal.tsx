@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronDown, PanelsTopLeft, UserRound, X } from "lucide-react";
 import { Dialog } from "@headlessui/react";
@@ -18,6 +18,7 @@ import {
   formatCardPlayer,
   hasCardContextMetadata,
   getLinkedCardPlayers,
+  playDueDateMinimum,
 } from "./create-card-model";
 import type { CardContextValues, CardFormValues, CardPriority, CardType } from "./create-card-model";
 import { CardClipThumbnail, CreateCardPreview } from "./create-card-preview";
@@ -36,6 +37,8 @@ type PlaySource = {
   diagram: string;
   unit: string;
   category: string;
+  timeZone: string;
+  publishBlockedReason?: string;
   initialFilm: string[];
   renderFilm: (selected: string[], onChange: (ids: string[]) => void, disabled: boolean) => ReactNode;
   draft: PlayAssignmentDraft;
@@ -88,6 +91,7 @@ export const CreateCardModal = ({
   const [title, setTitle] = useState(playSource?.draft.content?.title ?? playSource?.name ?? "");
   const [feedback, setFeedback] = useState(playSource?.draft.content?.note ?? "");
   const [dueDate, setDueDate] = useState(playSource?.draft.content?.due_date ?? "");
+  const [dateCheckedAt, setDateCheckedAt] = useState(() => new Date());
   const [filmIds, setFilmIds] = useState(
     playSource?.draft.content ? (playSource.draft.content.film_approval_ids ?? []) : (playSource?.initialFilm ?? [])
   );
@@ -127,37 +131,64 @@ export const CreateCardModal = ({
   const pickedGroups = assignmentType === "group" ? selectedGroups.map((group) => group.assignment) : [];
   const selection = JSON.stringify([pickedIds, pickedGroups]);
   const confirmed = preview?.selection === selection ? preview : null;
+  const minimumDueDate = playSource ? playDueDateMinimum(playSource.timeZone, dateCheckedAt) : undefined;
+  const dueDateInPast = Boolean(minimumDueDate && dueDate && dueDate < minimumDueDate && !retryPayload);
+  const draftValues: PlayAssignmentValues = {
+    title: title.trim(),
+    note: feedback.trim(),
+    due_date: dueDate || null,
+    film_approval_ids: filmIds,
+    player_ids: assignmentType === "player" ? selectedPlayerIds : [],
+    recipient_groups:
+      assignmentType === "group"
+        ? selectedGroupIds.map((id) =>
+            id.startsWith("position:") ? { position_group: id.slice("position:".length) } : { roster_group_id: id }
+          )
+        : [],
+  };
+  const draftSnapshot = JSON.stringify(draftValues);
+  const [savedSnapshot, setSavedSnapshot] = useState(draftSnapshot);
+  const unsavedDraft = Boolean(playSource && draftSnapshot !== savedSnapshot);
+  const warnBeforeLeaving = unsavedDraft || Boolean(retryPayload);
+  useEffect(() => {
+    if (!warnBeforeLeaving) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [warnBeforeLeaving]);
   const canSubmit =
     !isSubmitting &&
     !savingDraft &&
+    !dueDateInPast &&
     (Boolean(retryPayload) ||
       ((playSource ? pickedIds.length + pickedGroups.length > 0 : Boolean(onSubmit) && totalTags > 0) &&
+        !playSource?.publishBlockedReason &&
         title.trim().length > 0 &&
         (assignmentType !== "group" ||
           !selectedGroupIds.length ||
           (!groupLoading && !groupError && !groupUnavailable))));
   const handleClose = () => {
-    if (!isSubmitting && !savingDraft) onClose();
+    if (isSubmitting || savingDraft) return;
+    if (retryPayload && !window.confirm("This assignment may already have been published. Close without checking?"))
+      return;
+    if (!retryPayload && unsavedDraft && !window.confirm("Close without saving changes to this assignment draft?"))
+      return;
+    onClose();
+  };
+  const checkDueDate = () => {
+    if (!playSource || !dueDate || retryPayload) return true;
+    const now = new Date();
+    setDateCheckedAt(now);
+    return dueDate >= playDueDateMinimum(playSource.timeZone, now);
   };
   const saveDraft = async () => {
-    if (!playSource || isSubmitting || savingDraft || retryPayload) return;
+    if (!playSource || isSubmitting || savingDraft || retryPayload || !checkDueDate()) return;
     setSavingDraft(true);
     setDraftNotice("");
     setSubmitError("");
     try {
-      await playSource.onSaveDraft({
-        title: title.trim(),
-        note: feedback.trim(),
-        due_date: dueDate || null,
-        film_approval_ids: filmIds,
-        player_ids: assignmentType === "player" ? selectedPlayerIds : [],
-        recipient_groups:
-          assignmentType === "group"
-            ? selectedGroupIds.map((id) =>
-                id.startsWith("position:") ? { position_group: id.slice("position:".length) } : { roster_group_id: id }
-              )
-            : [],
-      });
+      await playSource.onSaveDraft(draftValues);
+      setSavedSnapshot(draftSnapshot);
       setDraftNotice("Draft saved");
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "Unable to save this draft.");
@@ -190,7 +221,7 @@ export const CreateCardModal = ({
         className="flex max-h-[calc(100dvh-2rem)] min-h-0 flex-col"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (!canSubmit) return;
+          if (!checkDueDate() || !canSubmit) return;
           setIsSubmitting(true);
           setSubmitError("");
           try {
@@ -411,16 +442,35 @@ export const CreateCardModal = ({
                 />
               </section>
               {playSource ? (
-                <label className="block text-sm text-custom-text-200">
-                  Due date (optional)
+                <div>
+                  <label htmlFor="create-card-due-date" className="block text-sm text-custom-text-200">
+                    Due date (optional)
+                  </label>
                   <input
+                    id="create-card-due-date"
                     type="date"
+                    min={minimumDueDate}
                     value={dueDate}
+                    aria-invalid={dueDateInPast || undefined}
+                    aria-describedby={dueDateInPast ? "create-card-due-date-error" : undefined}
                     readOnly={savingDraft || Boolean(retryPayload) || isSubmitting}
-                    onChange={(event) => setDueDate(event.target.value)}
+                    onFocus={() => setDateCheckedAt(new Date())}
+                    onChange={(event) => {
+                      setDateCheckedAt(new Date());
+                      setDueDate(event.target.value);
+                    }}
                     className="mt-2 block w-full rounded border border-custom-border-300 bg-custom-background-90 px-3 py-2"
                   />
-                </label>
+                  {dueDateInPast && (
+                    <p
+                      id="create-card-due-date-error"
+                      role="alert"
+                      className="mt-1 text-xs text-red-600 dark:text-red-400"
+                    >
+                      Due date must be today or later.
+                    </p>
+                  )}
+                </div>
               ) : (
                 <>
                   <fieldset>
@@ -563,6 +613,7 @@ export const CreateCardModal = ({
           <div className="min-w-0 flex-1 text-[11px] text-custom-text-300">
             {playSource ? (
               <div id="create-card-submit-status">
+                {playSource.publishBlockedReason && <p role="status">{playSource.publishBlockedReason}</p>}
                 {confirmed && (
                   <p aria-live="polite" className="break-words">
                     {confirmed.card_count} {confirmed.card_count === 1 ? "card" : "cards"} for{" "}
@@ -570,7 +621,7 @@ export const CreateCardModal = ({
                   </p>
                 )}
                 {retryPayload && submitError && <p>Retry this publish to confirm whether the cards were created.</p>}
-                {draftNotice && <p role="status">{draftNotice}</p>}
+                {(unsavedDraft || draftNotice) && <p role="status">{unsavedDraft ? "Unsaved changes" : draftNotice}</p>}
               </div>
             ) : (
               <p>
@@ -612,7 +663,7 @@ export const CreateCardModal = ({
                   type="button"
                   variant="neutral-primary"
                   size="sm"
-                  disabled={isSubmitting || savingDraft || Boolean(retryPayload)}
+                  disabled={isSubmitting || savingDraft || Boolean(retryPayload) || dueDateInPast}
                   onClick={() => void saveDraft()}
                 >
                   {savingDraft ? "Saving…" : "Save draft"}

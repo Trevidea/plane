@@ -1,32 +1,37 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Lock } from "lucide-react";
-import { Loader } from "@plane/ui";
 import draftStyles from "./draft-controls.module.css";
 import { buttonClass } from "./fields";
+import playStyles from "./play-document.module.css";
+
+// Keep the route fallback renderable without the client UI bundle.
+function SkeletonBlock({ width, height, className = "" }: { width: string; height: string; className?: string }) {
+  return <div className={`rounded-md bg-custom-background-80 ${className}`} style={{ width, height }} />;
+}
 
 function DraftFormSkeleton() {
   return (
     <div className="grid px-4 @[46rem]/play-draft:grid-cols-[12rem_minmax(0,68rem)] @[46rem]/play-draft:px-6">
       <div className="border-b border-custom-border-200 py-3 @[46rem]/play-draft:hidden">
-        <Loader.Item width="100%" height="2.25rem" />
+        <SkeletonBlock width="100%" height="2.25rem" />
       </div>
       <div className="hidden space-y-4 py-6 pr-4 @[46rem]/play-draft:block">
-        <Loader.Item width="72%" height="1.5rem" />
+        <SkeletonBlock width="72%" height="1.5rem" />
         {Array.from({ length: 7 }, (_, index) => (
-          <Loader.Item key={index} width="90%" height="1.5rem" />
+          <SkeletonBlock key={index} width="90%" height="1.5rem" />
         ))}
       </div>
       <div className="min-w-0 pb-7 pt-5 @[46rem]/play-draft:border-l @[46rem]/play-draft:border-custom-border-200 @[46rem]/play-draft:px-6 @[46rem]/play-draft:pt-6">
         <div className="mb-5 flex items-center gap-3 border-b border-custom-border-200 pb-4">
-          <Loader.Item width="2.5rem" height="2.5rem" className="shrink-0" />
-          <Loader.Item width="6rem" height="1.25rem" />
+          <SkeletonBlock width="2.5rem" height="2.5rem" className="shrink-0" />
+          <SkeletonBlock width="6rem" height="1.25rem" />
         </div>
         <div className="grid gap-4 @[34rem]/play-draft:grid-cols-2">
           {Array.from({ length: 6 }, (_, index) => (
             <div key={index} className={`grid gap-1.5 ${index === 0 || index === 5 ? "col-span-full" : ""}`}>
-              <Loader.Item width="5rem" height="1rem" />
-              <Loader.Item width="100%" height={index === 5 ? "3.5rem" : "2.25rem"} />
+              <SkeletonBlock width="5rem" height="1rem" />
+              <SkeletonBlock width="100%" height={index === 5 ? "3.5rem" : "2.25rem"} />
             </div>
           ))}
         </div>
@@ -37,21 +42,21 @@ function DraftFormSkeleton() {
 
 function SavedPlaySkeleton() {
   return (
-    <div className="mx-auto grid w-full max-w-4xl gap-4 px-4 py-5 sm:px-6">
+    <div className={`${playStyles.layout} mx-auto grid w-full gap-4 px-4 py-5 sm:px-6`}>
       <div className="grid gap-2">
-        <Loader.Item width="min(16rem, 75%)" height="1.75rem" />
-        <Loader.Item width="9rem" height="1.25rem" />
+        <SkeletonBlock width="min(16rem, 75%)" height="1.75rem" />
+        <SkeletonBlock width="9rem" height="1.25rem" />
       </div>
       <div className="grid gap-1.5">
-        <Loader.Item width="5rem" height="1rem" />
-        <Loader.Item width="100%" height="2.25rem" />
+        <SkeletonBlock width="5rem" height="1rem" />
+        <SkeletonBlock width="100%" height="2.25rem" />
       </div>
       <div className="grid gap-4 border-t border-custom-border-200 pt-4">
-        <Loader.Item width="9rem" height="1.5rem" />
-        <Loader.Item width="90%" height="1rem" />
-        <Loader.Item width="68%" height="1rem" />
-        <div className="aspect-[4/3] w-full max-w-xs">
-          <Loader.Item width="100%" height="100%" />
+        <SkeletonBlock width="9rem" height="1.5rem" />
+        <SkeletonBlock width="90%" height="1rem" />
+        <SkeletonBlock width="68%" height="1rem" />
+        <div className="aspect-[4/3] w-full max-w-md">
+          <SkeletonBlock width="100%" height="100%" />
         </div>
       </div>
     </div>
@@ -61,10 +66,12 @@ function SavedPlaySkeleton() {
 export function PlayEditorPending({
   back,
   draft = false,
+  loadingLabel = draft ? "Loading play draft" : "Loading saved play",
   children,
 }: {
   back: string;
   draft?: boolean;
+  loadingLabel?: string;
   children?: ReactNode;
 }) {
   return (
@@ -96,7 +103,7 @@ export function PlayEditorPending({
         {children ?? (
           <>
             <p role="status" className="sr-only">
-              {draft ? "Loading play draft" : "Loading saved play"}
+              {loadingLabel}
             </p>
             <div aria-hidden="true" className="motion-safe:animate-pulse">
               {draft ? <DraftFormSkeleton /> : <SavedPlaySkeleton />}

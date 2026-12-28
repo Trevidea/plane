@@ -80,7 +80,7 @@ export function DraftForm({
   config: PlaybookConfig;
   initial: PlayDraft;
   onExit: () => void;
-  onCreate: (play: SavedPlay, assign: boolean) => void;
+  onCreate: (play: SavedPlay) => void;
 }) {
   const [content, setContent] = useState(() => hydrate(initial, config));
   const latest = useRef(content);
@@ -94,10 +94,10 @@ export function DraftForm({
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const [discard, setDiscard] = useState(false);
+  const [pendingCrops, setPendingCrops] = useState<string[]>([]);
   const scroll = useRef<HTMLDivElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const stepFocus = useRef<{ field?: DraftField } | null>(null);
-  const firstIssue = useRef<HTMLButtonElement>(null);
   const stepHeadingId = useId();
   const createHintId = useId();
   const dirty = JSON.stringify(content) !== acknowledged.current;
@@ -156,11 +156,11 @@ export function DraftForm({
   }, [busy, conflict, content, dirty, error, save]);
 
   useEffect(() => {
-    if (!dirty && !saving && !busy) return;
+    if (!dirty && !saving && !busy && !pendingCrops.length) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty, saving, busy]);
+  }, [dirty, saving, busy, pendingCrops.length]);
 
   useEffect(() => {
     const request = stepFocus.current;
@@ -195,8 +195,8 @@ export function DraftForm({
       await action(result);
     });
   };
-  const create = (assign: boolean) =>
-    withSave(async (draft) => onCreate(await playbookService.createPage(address, draft.id, draft.revision), assign));
+  const createAndAssign = () =>
+    withSave(async (draft) => onCreate(await playbookService.createPage(address, draft.id, draft.revision)));
   const saveDiagram = (image?: Blob, stepId?: string) =>
     withSave(async (draft) => {
       const result = image
@@ -223,15 +223,18 @@ export function DraftForm({
   const basics = content.basics || {};
   const assignments = content.assignments || [];
   const chosenUnit = config.units.find((unit) => unit.id === basics.unit);
-  const issues = getDraftIssues(content, config, saved.has_diagram);
+  const issues = getDraftIssues(content, config, saved.has_diagram, saved.illustrated_steps);
   const readiness = [0, 1, 2].map((index) => !issues.some((issue) => issue.step === index));
   const createBlocked = issues.length > 0 || busy || conflict;
-  const createHint = conflict ? "Reload the saved draft before creating a play." : issues[0]?.message;
+  const sequenceIncomplete = issues.some((issue) => issue.step === 3);
+  const requiredHint = issues.length > 1 ? "Complete the required fields above." : issues[0]?.message;
+  const createHint = conflict ? "Reload the saved draft before creating a play." : requiredHint;
   const completed = [
     ...readiness,
     Boolean(
-      content.sequence?.some((row) => row.text.trim()) ||
-        content.counters?.some((row) => row.if_they?.trim() && row.we?.trim())
+      !sequenceIncomplete &&
+        (content.sequence?.some((row) => row.text.trim()) ||
+          content.counters?.some((row) => row.if_they?.trim() && row.we?.trim()))
     ),
     Boolean(content.coaching_points?.some((point) => point.trim()) || content.use_when?.some((when) => when.trim())),
     Boolean(content.film?.length),
@@ -243,8 +246,13 @@ export function DraftForm({
   const draftDiagram = saved.has_diagram ? diagramUrl(address, saved.id, "drafts", saved.revision) : undefined;
   const stepDiagram = (id: string) =>
     saved.illustrated_steps.includes(id) ? diagramUrl(address, saved.id, "drafts", saved.revision, id) : undefined;
+  const setCropPending = (id: string, pending: boolean) =>
+    setPendingCrops((ids) => (pending ? (ids.includes(id) ? ids : [...ids, id]) : ids.filter((item) => item !== id)));
+  const confirmDiscardCrops = (ids = pendingCrops) =>
+    !ids.length || window.confirm("Discard the unapplied diagram changes?");
   const moveToStep = (index: number, field?: DraftField) => {
-    if (index === step) return;
+    if (index === step || !confirmDiscardCrops()) return;
+    setPendingCrops([]);
     stepFocus.current = { field };
     setStep(index);
   };
@@ -262,7 +270,9 @@ export function DraftForm({
               aria-label="Back to Pages"
               className={`${buttonClass} size-9 shrink-0 px-0`}
               disabled={busy || conflict}
-              onClick={() => void withSave(async () => onExit()).catch(() => undefined)}
+              onClick={() => {
+                if (confirmDiscardCrops()) void withSave(async () => onExit()).catch(() => undefined);
+              }}
             >
               <ArrowLeft size={16} />
             </button>
@@ -419,7 +429,13 @@ export function DraftForm({
               )}
               {step === 1 && (
                 <>
-                  <DiagramField main savedUrl={draftDiagram} onUpload={saveDiagram} onRemove={() => saveDiagram()} />
+                  <DiagramField
+                    main
+                    savedUrl={draftDiagram}
+                    onUpload={saveDiagram}
+                    onRemove={() => saveDiagram()}
+                    onPendingChange={(pending) => setCropPending("main", pending)}
+                  />
                   <TextField
                     label="Caption (optional)"
                     value={content.diagram_caption}
@@ -444,6 +460,7 @@ export function DraftForm({
                         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
                           <TextField
                             label={`Sequence step ${index + 1}`}
+                            draftField={`step-text-${index}`}
                             value={item.text}
                             maxLength={500}
                             area
@@ -455,7 +472,11 @@ export function DraftForm({
                           />
                           <RemoveButton
                             label={`Remove sequence step ${index + 1}`}
-                            onClick={() => update({ sequence: content.sequence?.filter((row) => row.id !== item.id) })}
+                            onClick={() => {
+                              if (!confirmDiscardCrops(pendingCrops.filter((id) => id === item.id))) return;
+                              setCropPending(item.id, false);
+                              update({ sequence: content.sequence?.filter((row) => row.id !== item.id) });
+                            }}
                           />
                         </div>
                         <details className="group">
@@ -471,6 +492,7 @@ export function DraftForm({
                               compact
                               onUpload={(image) => saveDiagram(image, item.id)}
                               onRemove={() => saveDiagram(undefined, item.id)}
+                              onPendingChange={(pending) => setCropPending(item.id, pending)}
                             />
                           </div>
                         </details>
@@ -521,10 +543,9 @@ export function DraftForm({
                         Required before creating a play
                       </h3>
                       <ul className="ml-6 grid gap-0.5">
-                        {issues.map(({ field, step, message }, index) => (
+                        {issues.map(({ field, step, message }) => (
                           <li key={field}>
                             <button
-                              ref={index === 0 ? firstIssue : undefined}
                               type="button"
                               className="inline-flex min-h-8 w-fit items-center gap-1 text-left text-sm text-custom-primary-100 underline-offset-4 hover:underline focus-visible:underline"
                               onClick={() => moveToStep(step, field)}
@@ -544,6 +565,7 @@ export function DraftForm({
                     diagramUrl={draftDiagram}
                     stepDiagram={stepDiagram}
                     completed={completed}
+                    sequenceIncomplete={sequenceIncomplete}
                     onEdit={moveToStep}
                   />
                 </>
@@ -596,22 +618,8 @@ export function DraftForm({
           {!discard && (
             <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 @[46rem]/play-draft:col-start-2 @[46rem]/play-draft:row-start-1 @[46rem]/play-draft:ml-0 @[46rem]/play-draft:px-6">
               {isReview && createHint && (
-                <span
-                  id={createHintId}
-                  className="basis-full text-right text-xs text-custom-text-200 @[34rem]/play-draft:basis-auto"
-                >
-                  {conflict ? (
-                    createHint
-                  ) : (
-                    <button
-                      type="button"
-                      className="min-h-7 px-1 text-custom-primary-100 underline underline-offset-4"
-                      disabled={busy}
-                      onClick={() => firstIssue.current?.focus()}
-                    >
-                      Fix required fields
-                    </button>
-                  )}
+                <span id={createHintId} className="sr-only">
+                  {createHint}
                 </span>
               )}
               <button
@@ -637,19 +645,10 @@ export function DraftForm({
                   >
                     <button
                       type="button"
-                      className={buttonClass}
-                      aria-describedby={createHint ? createHintId : undefined}
-                      disabled={createBlocked}
-                      onClick={() => void create(false).catch(() => undefined)}
-                    >
-                      Create page
-                    </button>
-                    <button
-                      type="button"
                       className={primaryClass}
                       aria-describedby={createHint ? createHintId : undefined}
                       disabled={createBlocked}
-                      onClick={() => void create(true).catch(() => undefined)}
+                      onClick={() => void createAndAssign().catch(() => undefined)}
                     >
                       Create and assign
                     </button>

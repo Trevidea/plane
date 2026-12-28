@@ -1,25 +1,30 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { ReactCrop } from "react-image-crop";
+import type { PercentCrop } from "react-image-crop";
 import useSWR from "swr";
-import { Camera, Crop, ImagePlus, Plus, Search, Upload, X } from "lucide-react";
+import { Camera, Crop, ImagePlus, Plus, RotateCcw, Search, Upload, X } from "lucide-react";
 import { MediaLibraryService } from "@/services/media-library.service";
 import type { PlayFilm, ProgramAddress } from "@/services/playbook.service";
 import { RemoveButton, buttonClass, inputClass, primaryClass } from "./fields";
+import "react-image-crop/dist/ReactCrop.css";
 
 const mediaLibrary = new MediaLibraryService();
 const filmFormats = ["mp4", "m3u8", "mov", "webm", "m4v"];
 const imageTypes = "image/jpeg,image/png,image/webp";
-const zeroCrop = { left: 0, right: 0, top: 0, bottom: 0 };
+const fullImage: PercentCrop = { unit: "%", x: 0, y: 0, width: 100, height: 100 };
 
 export function DiagramField({
   savedUrl,
   onUpload,
   onRemove,
+  onPendingChange,
   compact = false,
   main = false,
 }: {
   savedUrl?: string;
   onUpload: (image: Blob) => Promise<void>;
   onRemove: () => Promise<void>;
+  onPendingChange: (pending: boolean) => void;
   compact?: boolean;
   main?: boolean;
 }) {
@@ -27,7 +32,8 @@ export function DiagramField({
   const photoId = useId();
   const fileRef = useRef<HTMLImageElement>(null);
   const [preview, setPreview] = useState("");
-  const [crop, setCrop] = useState(zeroCrop);
+  const [crop, setCrop] = useState(fullImage);
+  const [imageReady, setImageReady] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -45,17 +51,19 @@ export function DiagramField({
       return;
     }
     setError("");
-    setCrop(zeroCrop);
+    setCrop(fullImage);
+    setImageReady(false);
     setPreview(URL.createObjectURL(file));
+    onPendingChange(true);
   };
 
   const upload = async () => {
     const source = fileRef.current;
-    if (!source?.naturalWidth || !source.naturalHeight) return;
-    const sx = (source.naturalWidth * crop.left) / 100;
-    const sy = (source.naturalHeight * crop.top) / 100;
-    const width = (source.naturalWidth * (100 - crop.left - crop.right)) / 100;
-    const height = (source.naturalHeight * (100 - crop.top - crop.bottom)) / 100;
+    if (!source?.naturalWidth || !source.naturalHeight || !crop.width || !crop.height) return;
+    const sx = Math.round((source.naturalWidth * crop.x) / 100);
+    const sy = Math.round((source.naturalHeight * crop.y) / 100);
+    const width = Math.max(1, Math.round((source.naturalWidth * (crop.x + crop.width)) / 100) - sx);
+    const height = Math.max(1, Math.round((source.naturalHeight * (crop.y + crop.height)) / 100) - sy);
     const scale = Math.min(2000 / Math.max(width, height), 1);
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(width * scale));
@@ -75,6 +83,7 @@ export function DiagramField({
       if (!image) throw new Error("The diagram could not be prepared.");
       await onUpload(image);
       setPreview("");
+      onPendingChange(false);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The diagram could not be saved.");
     } finally {
@@ -86,38 +95,39 @@ export function DiagramField({
     <div className="grid gap-3">
       {preview ? (
         <>
-          <div className="relative w-fit max-w-full overflow-hidden rounded border border-custom-border-200">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={preview}
-              ref={fileRef}
-              alt="Diagram to crop"
-              className="max-h-80 w-auto max-w-full object-contain"
-              onError={() => setError("The image could not be opened.")}
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute border-2 border-white shadow-[0_0_0_40rem_rgba(0,0,0,0.45)]"
-              style={{ left: `${crop.left}%`, right: `${crop.right}%`, top: `${crop.top}%`, bottom: `${crop.bottom}%` }}
-            />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2" aria-label="Crop edges">
-            {(["left", "right", "top", "bottom"] as const).map((edge) => (
-              <label key={edge} className="grid gap-1 text-sm capitalize">
-                Crop {edge} ({crop[edge]}%)
-                <input
-                  type="range"
-                  min={0}
-                  max={45}
-                  value={crop[edge]}
-                  disabled={busy}
-                  onChange={(e) => setCrop({ ...crop, [edge]: Number(e.target.value) })}
-                />
-              </label>
-            ))}
+          <div className="grid min-w-0 place-items-center rounded-md bg-custom-background-90 px-3 py-4 sm:p-5">
+            <ReactCrop
+              crop={imageReady ? crop : undefined}
+              onChange={(_, percentCrop) => setCrop(percentCrop)}
+              disabled={busy || !imageReady}
+              keepSelection
+              ruleOfThirds
+              minWidth={24}
+              minHeight={24}
+              className="max-w-full"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={preview}
+                ref={fileRef}
+                alt="Diagram to crop"
+                draggable={false}
+                className="max-h-[min(52dvh,32rem)] w-auto max-w-full select-none"
+                onLoad={() => setImageReady(true)}
+                onError={() => {
+                  setImageReady(false);
+                  setError("The image could not be opened.");
+                }}
+              />
+            </ReactCrop>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={primaryClass} disabled={busy} onClick={() => void upload()}>
+            <button
+              type="button"
+              className={primaryClass}
+              disabled={busy || !imageReady || !crop.width || !crop.height}
+              onClick={() => void upload()}
+            >
               <Crop size={15} />
               {busy ? "Saving diagram…" : "Use diagram"}
             </button>
@@ -128,10 +138,21 @@ export function DiagramField({
               onClick={() => {
                 setPreview("");
                 setError("");
+                onPendingChange(false);
               }}
             >
               <X size={15} />
               Cancel
+            </button>
+            <button
+              type="button"
+              className={buttonClass}
+              aria-label="Reset crop"
+              title="Reset crop"
+              disabled={busy || !imageReady || crop === fullImage}
+              onClick={() => setCrop(fullImage)}
+            >
+              <RotateCcw size={15} aria-hidden="true" />
             </button>
           </div>
         </>
@@ -197,7 +218,7 @@ export function DiagramField({
             </label>
             <label
               htmlFor={photoId}
-              className={`${buttonClass} cursor-pointer focus-within:ring-2 focus-within:ring-custom-primary-100`}
+              className={`${buttonClass} hidden cursor-pointer focus-within:ring-2 focus-within:ring-custom-primary-100 [@media(pointer:coarse)]:inline-flex`}
             >
               <Camera size={15} />
               Take photo
@@ -232,6 +253,36 @@ export function DiagramField({
         </p>
       )}
     </div>
+  );
+}
+
+function SelectedFilmTitle({
+  address,
+  clip,
+  listedTitle,
+}: {
+  address: ProgramAddress;
+  clip: PlayFilm;
+  listedTitle?: string;
+}) {
+  const { workspaceSlug, projectId } = address;
+  const { data: title, isLoading } = useSWR(
+    ["playbook-clip-title", workspaceSlug, projectId, clip.package_id, clip.artifact_id],
+    async () => {
+      const artifacts = await mediaLibrary.getArtifactDetail(
+        workspaceSlug,
+        projectId,
+        clip.package_id,
+        clip.artifact_id
+      );
+      return artifacts.find((item) => item.name === clip.artifact_id)?.title || "Untitled clip";
+    },
+    { shouldRetryOnError: false, revalidateOnFocus: false }
+  );
+  return (
+    <span className="min-w-0 break-words">
+      {listedTitle || title || (isLoading ? "Loading clip…" : "Clip unavailable")}
+    </span>
   );
 }
 
@@ -285,9 +336,11 @@ export function FilmField({
               key={`${clip.package_id}/${clip.artifact_id}`}
               className="flex items-center justify-between gap-2 py-1.5 text-sm"
             >
-              <span className="min-w-0 break-words">
-                {results.find((item) => match(clip, item.name))?.title || clip.artifact_id}
-              </span>
+              <SelectedFilmTitle
+                address={address}
+                clip={clip}
+                listedTitle={results.find((item) => match(clip, item.name))?.title}
+              />
               <RemoveButton
                 label={`Remove clip ${index + 1}`}
                 onClick={() => onChange(selected.filter((_, i) => index !== i))}

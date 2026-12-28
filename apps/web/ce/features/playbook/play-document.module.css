@@ -1,0 +1,48 @@
+.layout {
+  max-width: 72rem;
+}
+
+.document {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.document :global(.table-wrapper) {
+  max-width: 100%;
+}
+
+.document :global(.tiptap[contenteditable="true"] .table-wrapper) {
+  padding-inline-end: 24px;
+}
+
+.document :global(.table-wrapper table) {
+  min-width: 100% !important;
+}
+
+.document :global(.table-wrapper :is(th, td)) {
+  overflow-wrap: anywhere;
+}
+
+/* A lazy diagram needs a layout box before its natural dimensions are known. */
+.document :global(img.image-component.hidden[src*="/playbook/"]) {
+  display: block;
+  visibility: hidden;
+}
+
+@container (max-width: 46rem) {
+  .document :global(.table-wrapper table) {
+    width: 100% !important;
+  }
+
+  .document :global(.table-wrapper col) {
+    width: auto !important;
+  }
+
+  .document :global(.table-wrapper colgroup:has(> col:nth-child(2):last-child) > col:first-child) {
+    width: 32% !important;
+  }
+
+  .document :global(.table-wrapper colgroup:has(> col:nth-child(3):last-child) > col:first-child) {
+    width: 24% !important;
+  }
+}

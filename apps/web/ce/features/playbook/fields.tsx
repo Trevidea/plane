@@ -340,11 +340,18 @@ export function Counters({ rows, onChange }: { rows: PlayCounter[]; onChange: (r
           <div className="grid flex-1 gap-2 sm:grid-cols-2">
             <TextField
               label={`If they… (${i + 1})`}
+              draftField={`counter-if-${i}`}
               value={row.if_they}
               maxLength={300}
               onChange={(if_they) => update(i, { if_they })}
             />
-            <TextField label={`We… (${i + 1})`} value={row.we} maxLength={300} onChange={(we) => update(i, { we })} />
+            <TextField
+              label={`We… (${i + 1})`}
+              draftField={`counter-we-${i}`}
+              value={row.we}
+              maxLength={300}
+              onChange={(we) => update(i, { we })}
+            />
           </div>
           <RemoveButton
             label={`Remove counter ${i + 1}`}

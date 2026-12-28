@@ -51,6 +51,11 @@ try {
   await mobile.setViewportSize({ width: 390, height: 844 });
   const playUrl = new URL(detail);
   playUrl.searchParams.set("play", play.id);
+  const routeResponse = await context.request.get(playUrl.href, { headers: { RSC: "1" } });
+  assert(routeResponse.ok(), await routeResponse.text());
+  const routePayload = await routeResponse.text();
+  assert.match(routePayload, /"role":"status","className":"sr-only","children":"Loading play"/);
+  assert.match(routePayload, /"aria-hidden":"true","className":"motion-safe:animate-pulse"/);
   const releaseConfig = await hold(mobile, `${api}config/`);
   const releasePlay = await hold(mobile, `${api}plays/${play.id}/`);
   try {

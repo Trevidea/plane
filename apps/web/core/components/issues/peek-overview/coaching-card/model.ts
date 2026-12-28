@@ -20,17 +20,29 @@ export const canActivateCard = ({
   interactive: boolean;
 }) => !interactive && now >= suppressUntil;
 
+const PLAY_ONLY_STAGE_NAMES = new Set([
+  "shared",
+  "studied",
+  "practiced",
+  "ran in game",
+  "used in match",
+  "used in competition",
+]);
+
 export const cardStageProgress = <T extends { id: string; name: string; order: number }>(
   stages: T[],
-  currentId: string | null
+  currentId: string | null,
+  isPlay = false
 ) => {
   const ordered = [...stages].sort((a, b) => a.order - b.order);
   const currentIndex = ordered.findIndex((stage) => stage.id === currentId);
-  return ordered.map((stage, index) => ({
-    ...stage,
-    status: (index === currentIndex ? "current" : index < currentIndex ? "completed" : "future") as
-      | "current"
-      | "completed"
-      | "future",
-  }));
+  return ordered
+    .map((stage, index) => ({
+      ...stage,
+      status: (index === currentIndex ? "current" : index < currentIndex ? "completed" : "future") as
+        | "current"
+        | "completed"
+        | "future",
+    }))
+    .filter((stage) => isPlay || !PLAY_ONLY_STAGE_NAMES.has(stage.name.trim().toLowerCase()));
 };

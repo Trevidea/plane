@@ -31,9 +31,9 @@ export const TableHeader = Node.create<TableHeaderOptions>({
         default: [DEFAULT_COLUMN_WIDTH],
         parseHTML: (element) => {
           const colwidth = element.getAttribute("colwidth");
-          const value = colwidth ? [parseInt(colwidth, 10)] : null;
+          const value = colwidth?.split(",").map(Number);
 
-          return value;
+          return value?.every((width) => Number.isInteger(width) && width >= 0) ? value : null;
         },
       },
       background: {

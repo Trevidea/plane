@@ -41,3 +41,23 @@ test("a play needs one participating position but does not need optional section
   assignments.push({ position: "WR", job: "Run the slant" });
   assert.deepEqual(fields({ basics, assignments }, neutral, true), []);
 });
+
+test("started optional rows are checked without making blank rows required", () => {
+  const content = {
+    basics: { name: "Quick Slant", unit: "Offense" },
+    assignments: [{ position: "QB", job: "Read the safety" }],
+    sequence: [
+      { id: "blank", text: "" },
+      { id: "illustrated", text: " " },
+    ],
+    counters: [{}, { if_they: "Switch" }, { we: "Slip the screen" }, { if_they: "Blitz", we: "Check down" }],
+  };
+  assert.deepEqual(
+    getDraftIssues(content, neutral, true, ["illustrated"]).map(({ field, step }) => [field, step]),
+    [
+      ["step-text-1", 3],
+      ["counter-we-1", 3],
+      ["counter-if-2", 3],
+    ]
+  );
+});
