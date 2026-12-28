@@ -4,12 +4,23 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { draggable, dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
-import { CalendarDays, ChevronLeft, ChevronRight, ExternalLink, Film, Layers3, UsersRound } from "lucide-react";
+import {
+  Archive,
+  ArrowLeft,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Film,
+  Layers3,
+  UsersRound,
+} from "lucide-react";
 import { Dialog } from "@headlessui/react";
-import { EModalWidth, Loader, ModalCore } from "@plane/ui";
+import { Tooltip } from "@plane/propel/tooltip";
+import { CustomMenu, EModalWidth, Loader, ModalCore } from "@plane/ui";
 import { CoachingCardKanbanDetails } from "@/components/issues/issue-layouts/kanban/coaching-card-details";
 import { COACHING_CARD_TYPES } from "@/components/issues/issue-layouts/kanban/coaching-card-types";
 import { KanbanColumn } from "@/components/issues/issue-layouts/kanban/column";
@@ -41,10 +52,6 @@ const secondaryStages = ["legacy_verified", "unavailable"] as const;
 type CoachStage = "practiced" | "competition";
 const nextStage = (stage: PlayAssignmentStage): CoachStage | undefined =>
   stage === "studied" ? "practiced" : stage === "practiced" ? "competition" : undefined;
-const tabs = [
-  { status: "active", label: "Active" },
-  { status: "archived", label: "Archived" },
-] as const;
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const formatDate = (value: string) => dateFormat.format(new Date(value.length === 10 ? `${value}T00:00:00` : value));
 
@@ -90,7 +97,7 @@ function PlayCardSkeletons({ draft = false }: { draft?: boolean }) {
         >
           <div className="flex justify-between gap-2">
             <Loader.Item width="4.5rem" height="0.75rem" />
-            <Loader.Item width="3.5rem" height="1rem" />
+            {draft && <Loader.Item width="3.5rem" height="1rem" />}
           </div>
           <Loader.Item width="4rem" height="0.75rem" />
           <Loader.Item width="66%" height="1rem" />
@@ -251,7 +258,6 @@ function PlayerCard({
   card,
   address,
   href,
-  label,
   locked,
   archived,
   onMove,
@@ -259,7 +265,6 @@ function PlayerCard({
   card: PlayBoardCard;
   address: ProgramAddress;
   href: string;
-  label: string;
   locked: boolean;
   archived: boolean;
   onMove: (card: PlayBoardCard, stage: CoachStage) => void;
@@ -291,24 +296,24 @@ function PlayerCard({
         <CoachingCardKanbanDetails
           issue={card.issue}
           projectIdentifier={getProjectIdentifierById(address.projectId)}
-          stageLabel={label}
+          showStageBadge={false}
         />
       </Link>
-      {(card.due_date || next || card.competition_film) && (
+      {(card.due_date || next === "competition" || card.competition_film) && (
         <div className="flex flex-wrap items-center gap-2 px-3 pb-2.5 text-xs text-custom-text-200">
           {card.due_date && (
             <span className="inline-flex items-center gap-1.5">
               <CalendarDays size={13} /> Due {formatDate(card.due_date)}
             </span>
           )}
-          {next && (
+          {next === "competition" && (
             <button
               type="button"
               className={`${buttonClass} ml-auto min-h-7 px-2 py-1 text-xs`}
               disabled={locked}
               onClick={() => onMove(card, next)}
             >
-              {next === "practiced" ? "Mark practiced" : "Verify on film"}
+              Verify on film
             </button>
           )}
           {card.competition_film && (
@@ -409,7 +414,6 @@ function StageColumn({
               card={card}
               address={address}
               href={publishedPlayPath(address, card.id, filters)}
-              label={label}
               locked={locked}
               archived={archived}
               onMove={onMove}
@@ -705,6 +709,64 @@ function PlayBoard({
   );
 }
 
+function usePlayAssignmentView() {
+  const params = useSearchParams();
+  return {
+    status: params.get("status") === "archived" ? "archived" : "active",
+    assignment: params.get("assignment") || undefined,
+    play: params.get("play") || undefined,
+  } as const;
+}
+
+export function PlayAssignmentViewActions({ address }: { address: ProgramAddress }) {
+  const router = useRouter();
+  const { status, assignment, play } = usePlayAssignmentView();
+  return (
+    <div className="ml-auto flex shrink-0 items-center gap-1.5 py-1">
+      {(play || assignment) && (
+        <Link className={`${buttonClass} min-h-7 px-2 py-1 text-xs`} href={playAssignmentsPath(address, { status })}>
+          Show all cards
+        </Link>
+      )}
+      {status === "archived" ? (
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <span className="text-xs font-medium text-custom-text-200">Archived</span>
+          <Tooltip tooltipContent="Back to active assignments">
+            <Link
+              aria-label="Back to active assignments"
+              className={`${buttonClass} min-h-7 px-2 py-1 text-xs`}
+              href={playAssignmentsPath(address, { play, assignment })}
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span className="hidden sm:inline">Back to active</span>
+            </Link>
+          </Tooltip>
+        </div>
+      ) : (
+        <Tooltip tooltipContent="Play assignment options">
+          <div>
+            <CustomMenu
+              ariaLabel="Play assignment options"
+              ellipsis
+              placement="bottom-end"
+              closeOnSelect
+              buttonClassName="size-7 justify-center p-0"
+            >
+              <CustomMenu.MenuItem
+                className="flex items-center gap-2"
+                onClick={() => router.push(playAssignmentsPath(address, { status: "archived", play, assignment }))}
+              >
+                <Archive size={14} aria-hidden="true" />
+                View archived assignments
+              </CustomMenu.MenuItem>
+            </CustomMenu>
+          </div>
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
 export function PlayAssignmentTracking({
   address,
   sport,
@@ -714,10 +776,7 @@ export function PlayAssignmentTracking({
   sport?: string | null;
   loading?: boolean;
 }) {
-  const params = useSearchParams();
-  const status = tabs.find((tab) => tab.status === params.get("status"))?.status ?? "active";
-  const assignment = params.get("assignment") || undefined;
-  const play = params.get("play") || undefined;
+  const { status, assignment, play } = usePlayAssignmentView();
   if (!sport && !loading)
     return (
       <div className="grid justify-items-start gap-3 p-4">
@@ -731,29 +790,6 @@ export function PlayAssignmentTracking({
     );
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-custom-border-200 px-4 sm:px-6">
-        <nav aria-label="Assignment status" className="flex flex-wrap gap-1">
-          {tabs.map((tab) => (
-            <Link
-              key={tab.status}
-              href={playAssignmentsPath(address, {
-                status: tab.status,
-                play,
-                assignment,
-              })}
-              aria-current={status === tab.status ? "page" : undefined}
-              className={`border-b-2 px-3 py-2 text-sm ${status === tab.status ? "border-custom-primary-100 font-medium text-custom-primary-100" : "border-transparent text-custom-text-200 hover:text-custom-text-100"}`}
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </nav>
-        {(play || assignment) && (
-          <Link className={`${buttonClass} my-1 min-h-7 py-1 text-xs`} href={playAssignmentsPath(address, { status })}>
-            Show all cards
-          </Link>
-        )}
-      </div>
       <PlayBoard
         key={`${status}:${play}:${assignment}`}
         address={address}

@@ -68,6 +68,54 @@ try {
     await page.unroute(isCopy, pauseCopy);
   }
 
+  const activeCard = page.locator(`[data-coaching-card-id="${card.id}"] > a`);
+  const archiveCardId = "f8dd3d46-37c0-4a5a-9cf8-004670e68be8";
+  const archiveCard = page.locator(`[data-coaching-card-id="${archiveCardId}"] > a`);
+  const archiveUrl = new URL(filteredBoard);
+  archiveUrl.searchParams.set("status", "archived");
+  await page.route(
+    (url) => url.pathname === `${api}assignments/board/` && url.searchParams.get("status") === "archived",
+    async (route) => {
+      assert.equal(new URL(route.request().url()).searchParams.get("assignment_id"), card.publication_id);
+      await route.fulfill({
+        json: {
+          results: [{ ...card, id: archiveCardId, stage: "competition" }],
+          counts: { shared: 0, studied: 0, practiced: 0, competition: 1, legacy_verified: 0, unavailable: 0 },
+          count: 1,
+          assignment: null,
+          next: null,
+          previous: null,
+        },
+      });
+    }
+  );
+  await page.route(
+    (url) => url.pathname === `${api}cards/${archiveCardId}/copy/`,
+    async (route) => {
+      const result = await context.request.get(new URL(copyPath, base).href);
+      assert(result.ok());
+      await route.fulfill({ json: await result.json() });
+    }
+  );
+  const options = page.getByRole("button", { name: "Play assignment options" });
+  const archiveOption = page.getByRole("menuitem", { name: "View archived assignments" });
+  assert.equal(await page.getByRole("navigation", { name: "Assignment status" }).count(), 0);
+  assert.equal(await archiveOption.count(), 0);
+  assert.equal(await archiveCard.count(), 0);
+  await options.click();
+  await archiveOption.click();
+  await page.waitForURL((url) => url.pathname === archiveUrl.pathname && url.search === archiveUrl.search);
+  await archiveCard.waitFor();
+  assert.equal(await activeCard.count(), 0);
+  await archiveCard.click();
+  await back.waitFor();
+  assert.equal(new URL(await back.getAttribute("href"), base).search, archiveUrl.search);
+  await back.click();
+  await archiveCard.waitFor();
+  await page.getByRole("link", { name: "Back to active assignments" }).click();
+  await activeCard.waitFor();
+  await page.waitForURL((url) => url.pathname === filteredBoard.pathname && url.search === filteredBoard.search);
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route(isCopy, (route) => route.fulfill({ status: 404, json: { detail: "Not found." } }));
   detailUrl.searchParams.set("copy", card.id);
@@ -77,7 +125,9 @@ try {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await back.click();
   await page.waitForURL((url) => url.pathname === boardUrl.pathname && url.search === boardUrl.search);
-  console.log("PASS: published play skeleton, filtered board return, and direct-link fallback on mobile.");
+  console.log(
+    "PASS: active-only board, archive menu, filtered returns from both views, and mobile direct-link fallback."
+  );
 } finally {
   await browser.close();
 }

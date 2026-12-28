@@ -398,7 +398,7 @@ try {
     assert.equal(await playerRow.getAttribute("class"), draftFrame);
     const playerLink = playerRow.getByRole("link").first();
     await playerLink.getByText(new RegExp(PLAYBOOK_TEST_PLAYER)).waitFor();
-    await playerLink.getByText("Shared", { exact: true }).waitFor();
+    assert.equal(await playerLink.getByText("Shared", { exact: true }).count(), 0);
     await playerLink.getByText("1 recipient", { exact: true }).waitFor();
     await playerLink.getByText(/Delivered/).waitFor();
     assert.equal(await drafted.count(), 0);
@@ -434,7 +434,7 @@ try {
         .getByRole("group", { name: "Studied", exact: true })
         .locator(`[data-coaching-card-id="${publishedCard}"]`)
         .waitFor();
-      assert(await playerRow.getByRole("button", { name: "Mark practiced" }).isEnabled());
+      assert.equal(await playerRow.getByRole("button", { name: "Mark practiced", exact: true }).count(), 0);
       await playerRow.getByRole("link").first().dragTo(board.locator('[data-play-stage-drop="practiced"]'));
       await board
         .getByRole("group", { name: "Practiced", exact: true })
