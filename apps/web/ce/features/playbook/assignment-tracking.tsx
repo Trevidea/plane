@@ -4,12 +4,25 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { draggable, dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
-import { CalendarDays, ChevronLeft, ChevronRight, ExternalLink, Film, Layers3, UsersRound } from "lucide-react";
-import { Dialog } from "@headlessui/react";
-import { EModalWidth, Loader, ModalCore } from "@plane/ui";
+import {
+  Archive,
+  ArrowLeft,
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Film,
+  Layers3,
+  MoreHorizontal,
+  UsersRound,
+} from "lucide-react";
+import { Dialog, Menu } from "@headlessui/react";
+import { Tooltip } from "@plane/propel/tooltip";
+import { CustomMenu, EModalWidth, Loader, ModalCore } from "@plane/ui";
 import { CoachingCardKanbanDetails } from "@/components/issues/issue-layouts/kanban/coaching-card-details";
 import { COACHING_CARD_TYPES } from "@/components/issues/issue-layouts/kanban/coaching-card-types";
 import { KanbanColumn } from "@/components/issues/issue-layouts/kanban/column";
@@ -41,10 +54,6 @@ const secondaryStages = ["legacy_verified", "unavailable"] as const;
 type CoachStage = "practiced" | "competition";
 const nextStage = (stage: PlayAssignmentStage): CoachStage | undefined =>
   stage === "studied" ? "practiced" : stage === "practiced" ? "competition" : undefined;
-const tabs = [
-  { status: "active", label: "Active" },
-  { status: "archived", label: "Archived" },
-] as const;
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const formatDate = (value: string) => dateFormat.format(new Date(value.length === 10 ? `${value}T00:00:00` : value));
 
@@ -90,7 +99,7 @@ function PlayCardSkeletons({ draft = false }: { draft?: boolean }) {
         >
           <div className="flex justify-between gap-2">
             <Loader.Item width="4.5rem" height="0.75rem" />
-            <Loader.Item width="3.5rem" height="1rem" />
+            {draft && <Loader.Item width="3.5rem" height="1rem" />}
           </div>
           <Loader.Item width="4rem" height="0.75rem" />
           <Loader.Item width="66%" height="1rem" />
@@ -251,7 +260,6 @@ function PlayerCard({
   card,
   address,
   href,
-  label,
   locked,
   archived,
   onMove,
@@ -259,7 +267,6 @@ function PlayerCard({
   card: PlayBoardCard;
   address: ProgramAddress;
   href: string;
-  label: string;
   locked: boolean;
   archived: boolean;
   onMove: (card: PlayBoardCard, stage: CoachStage) => void;
@@ -286,29 +293,57 @@ function PlayerCard({
       <Link
         draggable={false}
         href={href}
-        className={`block rounded-t-md px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-custom-primary-100${next && !locked ? " cursor-[inherit]" : ""}`}
+        className={`block rounded-t-md px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-custom-primary-100${next && !locked ? " cursor-[inherit]" : ""}${next === "practiced" ? " pr-11" : ""}`}
       >
         <CoachingCardKanbanDetails
           issue={card.issue}
           projectIdentifier={getProjectIdentifierById(address.projectId)}
-          stageLabel={label}
+          showStageBadge={false}
         />
       </Link>
-      {(card.due_date || next || card.competition_film) && (
+      {next === "practiced" && (
+        <div className="absolute right-2 top-2">
+          <Menu as="div" className="relative">
+            <Menu.Button
+              aria-label={`Actions for ${playPlayer(card)}`}
+              title="Play card actions"
+              disabled={locked}
+              className="grid size-7 place-items-center rounded text-custom-text-200 hover:bg-custom-background-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-custom-primary-100 disabled:opacity-50"
+            >
+              <MoreHorizontal size={15} aria-hidden="true" />
+            </Menu.Button>
+            <Menu.Items className="absolute right-0 top-full z-20 mt-1 w-40 rounded-md border border-custom-border-200 bg-custom-background-100 p-1 shadow-custom-shadow-rg focus:outline-none">
+              <Menu.Item>
+                {({ active }) => (
+                  <button
+                    type="button"
+                    onClick={() => onMove(card, "practiced")}
+                    className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs ${active ? "bg-custom-background-80" : ""}`}
+                  >
+                    <Check size={14} aria-hidden="true" />
+                    Mark practiced
+                  </button>
+                )}
+              </Menu.Item>
+            </Menu.Items>
+          </Menu>
+        </div>
+      )}
+      {(card.due_date || next === "competition" || card.competition_film) && (
         <div className="flex flex-wrap items-center gap-2 px-3 pb-2.5 text-xs text-custom-text-200">
           {card.due_date && (
             <span className="inline-flex items-center gap-1.5">
               <CalendarDays size={13} /> Due {formatDate(card.due_date)}
             </span>
           )}
-          {next && (
+          {next === "competition" && (
             <button
               type="button"
               className={`${buttonClass} ml-auto min-h-7 px-2 py-1 text-xs`}
               disabled={locked}
               onClick={() => onMove(card, next)}
             >
-              {next === "practiced" ? "Mark practiced" : "Verify on film"}
+              Verify on film
             </button>
           )}
           {card.competition_film && (
@@ -409,7 +444,6 @@ function StageColumn({
               card={card}
               address={address}
               href={publishedPlayPath(address, card.id, filters)}
-              label={label}
               locked={locked}
               archived={archived}
               onMove={onMove}
@@ -432,19 +466,21 @@ function playPlayer(card: PlayBoardCard) {
 function PlayBoard({
   address,
   sport,
+  enabled,
   status,
   play,
   assignment,
 }: {
   address: ProgramAddress;
   sport?: string | null;
+  enabled: boolean;
   status: "active" | "archived";
   play?: string;
   assignment?: string;
 }) {
   const rows = useSWRInfinite<PlayBoardPage>(
     (index, previous) =>
-      !sport || (previous && !previous.next)
+      !enabled || (previous && !previous.next)
         ? null
         : [...playAssignmentsKey(address), "board", status, play, assignment, index + 1],
     (key: readonly unknown[]) => playbookService.assignmentBoard(address, status, Number(key.at(-1)), play, assignment),
@@ -454,7 +490,7 @@ function PlayBoard({
   const [draftPage, setDraftPage] = useState(1);
   const showDrafts = status === "active" && !assignment;
   const drafts = useSWR(
-    showDrafts && sport ? [...playAssignmentsKey(address), "drafts", play, draftPage] : null,
+    showDrafts && enabled ? [...playAssignmentsKey(address), "drafts", play, draftPage] : null,
     () => playbookService.assignments(address, "drafts", draftPage, play),
     { shouldRetryOnError: false }
   );
@@ -705,20 +741,77 @@ function PlayBoard({
   );
 }
 
+function usePlayAssignmentView() {
+  const params = useSearchParams();
+  return {
+    status: params.get("status") === "archived" ? "archived" : "active",
+    assignment: params.get("assignment") || undefined,
+    play: params.get("play") || undefined,
+  } as const;
+}
+
+export function PlayAssignmentViewActions({ address }: { address: ProgramAddress }) {
+  const router = useRouter();
+  const { status, assignment, play } = usePlayAssignmentView();
+  return (
+    <div className="ml-auto flex shrink-0 items-center gap-1.5 py-1">
+      {(play || assignment) && (
+        <Link className={`${buttonClass} min-h-7 px-2 py-1 text-xs`} href={playAssignmentsPath(address, { status })}>
+          Show all cards
+        </Link>
+      )}
+      {status === "archived" ? (
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <span className="text-xs font-medium text-custom-text-200">Archived</span>
+          <Tooltip tooltipContent="Back to active assignments">
+            <Link
+              aria-label="Back to active assignments"
+              className={`${buttonClass} min-h-7 px-2 py-1 text-xs`}
+              href={playAssignmentsPath(address, { play, assignment })}
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span className="hidden sm:inline">Back to active</span>
+            </Link>
+          </Tooltip>
+        </div>
+      ) : (
+        <Tooltip tooltipContent="Play assignment options">
+          <div>
+            <CustomMenu
+              ariaLabel="Play assignment options"
+              ellipsis
+              placement="bottom-end"
+              closeOnSelect
+              buttonClassName="size-7 justify-center p-0"
+            >
+              <CustomMenu.MenuItem
+                className="flex items-center gap-2"
+                onClick={() => router.push(playAssignmentsPath(address, { status: "archived", play, assignment }))}
+              >
+                <Archive size={14} aria-hidden="true" />
+                View archived assignments
+              </CustomMenu.MenuItem>
+            </CustomMenu>
+          </div>
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
 export function PlayAssignmentTracking({
   address,
   sport,
+  enabled,
   loading,
 }: {
   address: ProgramAddress;
   sport?: string | null;
+  enabled: boolean;
   loading?: boolean;
 }) {
-  const params = useSearchParams();
-  const status = tabs.find((tab) => tab.status === params.get("status"))?.status ?? "active";
-  const assignment = params.get("assignment") || undefined;
-  const play = params.get("play") || undefined;
-  if (!sport && !loading)
+  const { status, assignment, play } = usePlayAssignmentView();
+  if (!enabled && !loading)
     return (
       <div className="grid justify-items-start gap-3 p-4">
         <p role="status" className="text-sm">
@@ -731,33 +824,11 @@ export function PlayAssignmentTracking({
     );
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-custom-border-200 px-4 sm:px-6">
-        <nav aria-label="Assignment status" className="flex flex-wrap gap-1">
-          {tabs.map((tab) => (
-            <Link
-              key={tab.status}
-              href={playAssignmentsPath(address, {
-                status: tab.status,
-                play,
-                assignment,
-              })}
-              aria-current={status === tab.status ? "page" : undefined}
-              className={`border-b-2 px-3 py-2 text-sm ${status === tab.status ? "border-custom-primary-100 font-medium text-custom-primary-100" : "border-transparent text-custom-text-200 hover:text-custom-text-100"}`}
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </nav>
-        {(play || assignment) && (
-          <Link className={`${buttonClass} my-1 min-h-7 py-1 text-xs`} href={playAssignmentsPath(address, { status })}>
-            Show all cards
-          </Link>
-        )}
-      </div>
       <PlayBoard
         key={`${status}:${play}:${assignment}`}
         address={address}
         sport={sport}
+        enabled={enabled}
         status={status}
         play={play}
         assignment={assignment}

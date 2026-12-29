@@ -11,11 +11,13 @@ import {
 } from "@/components/issues/issue-detail/sg-event-detail-page/create-card-modal";
 import { useProject } from "@/hooks/store/use-project";
 import { useProjectState } from "@/hooks/store/use-project-state";
+import { useUser } from "@/hooks/store/user";
 import type { ProgramAddress, SavedPlay } from "@/services/playbook.service";
 import { diagramUrl, playbookError, playbookService, playbookStatus } from "@/services/playbook.service";
 import { RosterService } from "@/services/roster.service";
 import { AssignmentFilm, filmStatusKey } from "./assignment-film";
 import { playAssignmentsPath } from "./routes";
+import { usePlaybookConfig } from "./use-playbook-config";
 
 const roster = new RosterService();
 
@@ -68,8 +70,10 @@ export function PlayAssignment({
   const { workspaceSlug, projectId } = address;
   const { getProjectById } = useProject();
   const { fetchProjectStates } = useProjectState();
+  const { data: user } = useUser();
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const project = getProjectById(projectId);
+  const config = usePlaybookConfig(address);
   const players = useSWR(
     `PROJECT_ROSTER_${workspaceSlug}_${projectId}`,
     () => roster.getRoster(workspaceSlug, projectId),
@@ -135,6 +139,9 @@ export function PlayAssignment({
         diagram: diagramUrl(address, play.id, "plays"),
         unit: play.unit,
         category: play.category,
+        timeZone: user?.user_timezone || "UTC",
+        publishBlockedReason:
+          config.data && !config.data.sport ? "Set a sport in Program settings before publishing." : undefined,
         initialFilm: film.data?.results.flatMap((clip) => (clip.id ? [clip.id] : [])) ?? [],
         renderFilm: (selected, onChange, disabled) => (
           <AssignmentFilm

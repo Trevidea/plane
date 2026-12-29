@@ -46,3 +46,46 @@ test("unknown stages are not presented as completed", () => {
   assert.deepEqual(cardStageProgress([], "unknown"), []);
   assert.equal(cardStageProgress([{ id: "one", name: "Observed", order: 0 }], "unknown")[0].status, "future");
 });
+
+test("work item progress excludes play-specific stages without changing play progress", () => {
+  const stages = [
+    "Film Tagged",
+    "Drafted",
+    "Assigned",
+    "Shared",
+    "Player Reviewed",
+    "Practice Check",
+    "Studied",
+    "Practiced",
+    "Verified on Film",
+    "Ran in game",
+    "Closed",
+  ].map((name, order) => ({ id: name, name, order }));
+
+  const progress = cardStageProgress(stages, "Verified on Film", false);
+  assert.deepEqual(
+    progress.map(({ name }) => name),
+    ["Film Tagged", "Drafted", "Assigned", "Player Reviewed", "Practice Check", "Verified on Film", "Closed"]
+  );
+  assert.deepEqual(
+    progress.map(({ status }) => status),
+    ["completed", "completed", "completed", "completed", "completed", "current", "future"]
+  );
+  assert.deepEqual(
+    cardStageProgress(stages, "Verified on Film", true).map(({ name }) => name),
+    stages.map(({ name }) => name)
+  );
+  assert.equal(stages.length, 11);
+});
+
+test("work item progress excludes alternative sport-specific play stage labels", () => {
+  const stages = ["Identify", " shared ", "Used in match", "USED IN COMPETITION", "Verified"].map((name, order) => ({
+    id: name,
+    name,
+    order,
+  }));
+  assert.deepEqual(
+    cardStageProgress(stages, "Verified", false).map(({ name }) => name),
+    ["Identify", "Verified"]
+  );
+});

@@ -32,6 +32,29 @@ try {
 
   const page = await context.newPage();
   await page.route(
+    (url) => url.pathname === trackingPath && url.searchParams.get("status") === "drafts",
+    (route) =>
+      route.fulfill({
+        json: {
+          count: 1,
+          next: null,
+          previous: null,
+          results: [
+            {
+              id: first.id,
+              play_id: first.id,
+              play_name: "Drafted play example",
+              title: "Drafted play example",
+              due_date: null,
+              selected_player_count: 1,
+              selected_group_count: 0,
+              updated_at: first.issue.created_at,
+            },
+          ],
+        },
+      })
+  );
+  await page.route(
     (url) => url.pathname === `${trackingPath}board/`,
     async (route) => {
       const counts = { shared: 0, studied: 0, practiced: 0, competition: 0, legacy_verified: 0, unavailable: 0 };
@@ -59,6 +82,15 @@ try {
   const card = (id) => region.locator(`[data-coaching-card-id="${id}"]`);
   const landing = { x: 130, y: 480 };
   await column("studied").locator(`[data-coaching-card-id="${first.id}"]`).waitFor();
+  assert.equal(await card(first.id).getByRole("button", { name: "Mark practiced", exact: true }).count(), 0);
+  await column("drafted").getByText("Draft", { exact: true }).waitFor();
+  for (const [id, label] of [
+    [first.id, "Studied"],
+    [second.id, "Shared"],
+  ]) {
+    await card(id).getByTitle("Play", { exact: true }).waitFor();
+    assert.equal(await card(id).getByText(label, { exact: true }).count(), 0);
+  }
 
   await card(second.id).dragTo(column("studied"), { sourcePosition: { x: 100, y: 60 }, targetPosition: landing });
   assert.equal(await column("shared").locator(`[data-coaching-card-id="${second.id}"]`).count(), 1);
@@ -71,6 +103,7 @@ try {
   await card(first.id).dragTo(column("practiced"), { sourcePosition: { x: 100, y: 60 }, targetPosition: landing });
   const practiced = column("practiced").locator(`[data-coaching-card-id="${first.id}"]`);
   await practiced.waitFor({ timeout: 5_000 });
+  assert.equal(await practiced.getByText("Practiced", { exact: true }).count(), 0);
   assert.deepEqual(moves, ["practiced"]);
 
   await column("practiced").locator(`[data-coaching-card-id="${first.id}"][draggable="true"]`).waitFor();
@@ -85,9 +118,22 @@ try {
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await practiced.getByRole("button", { name: "Verify on film" }).click();
   await dialog.getByRole("heading", { name: "Verify on competition film" }).waitFor();
-  console.log(
-    "PASS: full-height drops, the card footer drags, Shared cannot move, and verification still requires confirmation."
+  cards[0].stage = "studied";
+  await page.route(
+    (url) => url.pathname === trackingPath.replace(/assignments\/$/, "config/"),
+    (route) => route.fulfill({ json: { sport: null, preset: "neutral", units: [], positions: [], labels: [] } })
   );
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await column("studied").locator(`[data-coaching-card-id="${first.id}"]`).waitFor();
+  const actions = card(first.id).getByRole("button", { name: /^Actions for / });
+  await actions.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Mark practiced" }).waitFor();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await practiced.waitFor();
+  assert.deepEqual(moves, ["practiced", "practiced"]);
+  console.log("PASS: drag, keyboard stage transitions, sport-neutral tracking, and film verification.");
 } finally {
   await browser.close();
 }

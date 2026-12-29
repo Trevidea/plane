@@ -44,10 +44,22 @@ export type PlayDraftContent = {
 type Summary = { id: string; name: string; revision: number; updated_at: string };
 export type PlayDraft = Summary & { content: PlayDraftContent; has_diagram: boolean; illustrated_steps: string[] };
 export type PlaySummary = Summary & { unit: string; category: string; labels: string[] };
+export type SavedPlayFilm = PlayFilm & { title: string } & (
+    | { available: false }
+    | {
+        available: true;
+        thumbnail_id: string | null;
+        description: string;
+        duration: number | string | null;
+        format: string;
+        playback_source: string | null;
+      }
+  );
 export type SavedPlay = PlaySummary & {
-  description_html: string;
+  editor_html: string;
   can_edit: boolean;
   film: (PlayFilm & { title: string })[];
+  film_cards: SavedPlayFilm[];
 };
 export type PublishedPlay = Pick<PlaySummary, "id" | "name" | "revision" | "unit" | "category" | "labels"> & {
   rendered_html: string;
@@ -334,6 +346,7 @@ class PlaybookService extends APIService {
       expected_revision: revision,
       name,
       description_html,
+      preserve_film: true,
     });
   }
 

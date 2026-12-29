@@ -13,6 +13,7 @@ from plane.db.models import (
     PlaybookPublishedImage,
 )
 from plane.utils.coaching_card import COACHING_CARD_CATEGORY, COACHING_CARD_KIND, PLAY_CARD_TYPE
+from plane.utils.playbook_document import set_play_document_defaults
 
 
 def freeze_page(entry):
@@ -52,6 +53,7 @@ def freeze_page(entry):
 
 def bind_snapshot_images(html, image_route, **route_kwargs):
     document = BeautifulSoup(html, "html.parser")
+    set_play_document_defaults(document)
     for image in document.find_all("img"):
         index = int(image.attrs.pop("data-playbook-image"))
         image["src"] = reverse(image_route, kwargs={**route_kwargs, "image_index": index})

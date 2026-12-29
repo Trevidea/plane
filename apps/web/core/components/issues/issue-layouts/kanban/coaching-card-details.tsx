@@ -19,13 +19,13 @@ export const CoachingCardKanbanDetails = ({
   projectIdentifier,
   cardStageConfig,
   headerActions,
-  stageLabel,
+  showStageBadge = true,
 }: {
   issue: Pick<TIssue, "project_id" | "state_id" | "sequence_id" | "created_at" | "name" | "coaching_card_data">;
   projectIdentifier?: string;
   cardStageConfig?: TCoachingCardStageConfig;
   headerActions?: ReactNode;
-  stageLabel?: string;
+  showStageBadge?: boolean;
 }) => {
   const { workspaceSlug } = useParams() as { workspaceSlug: string };
   const { getStateById } = useProjectState();
@@ -105,18 +105,20 @@ export const CoachingCardKanbanDetails = ({
             GP
           </span>
         )}
-        <span
-          className={cn(
-            "ml-auto max-w-[38%] shrink-0 truncate rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase",
-            isDraft && "bg-[#fd9038]/15 text-[#9a4800] dark:text-[#fd9038]",
-            !isDraft && (isResolved || type.label === "Reinforcement") && "text-[#0a1a15]",
-            !isDraft && !isResolved && type.label !== "Reinforcement" && "text-white"
-          )}
-          style={isDraft ? undefined : { backgroundColor: badgeColor }}
-          title={stageLabel || stageName}
-        >
-          {stageLabel || stageBadge}
-        </span>
+        {showStageBadge && (
+          <span
+            className={cn(
+              "ml-auto max-w-[38%] shrink-0 truncate rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase",
+              isDraft && "bg-[#fd9038]/15 text-[#9a4800] dark:text-[#fd9038]",
+              !isDraft && (isResolved || type.label === "Reinforcement") && "text-[#0a1a15]",
+              !isDraft && !isResolved && type.label !== "Reinforcement" && "text-white"
+            )}
+            style={isDraft ? undefined : { backgroundColor: badgeColor }}
+            title={stageName}
+          >
+            {stageBadge}
+          </span>
+        )}
         {headerActions}
       </div>
 

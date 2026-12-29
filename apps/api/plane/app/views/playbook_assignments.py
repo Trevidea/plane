@@ -4,6 +4,7 @@ from hashlib import sha256
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection, transaction
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
@@ -124,6 +125,11 @@ def matches_assignment_draft(draft, expected_id, expected_revision):
     return (draft.pk, draft.revision) == (expected_id, expected_revision) if draft else expected_revision == 0
 
 
+def validate_play_due_date(due_date):
+    if due_date is not None and due_date < timezone.localdate():
+        raise serializers.ValidationError({"due_date": "Due date must be today or later."})
+
+
 class PlaybookAssignmentDraftEndpoint(PlaybookAPIView):
     def get(self, request, slug, project_id, page_id):
         entry = get_object_or_404(plays(self.project), page_id=page_id)
@@ -147,6 +153,7 @@ class PlaybookAssignmentDraftEndpoint(PlaybookAPIView):
         if not matches_assignment_draft(saved, values["expected_draft_id"], values["expected_revision"]):
             return revision_conflict()
         selections = values["content"]
+        validate_play_due_date(selections["due_date"])
         group_ids = {group["roster_group_id"] for group in selections["recipient_groups"] if "roster_group_id" in group}
         if RosterPlayer.objects.filter(project_id=project_id, pk__in=selections["player_ids"]).count() != len(
             selections["player_ids"]
@@ -269,6 +276,8 @@ class PlaybookPublishEndpoint(PlaybookAPIView):
                 draft, values.get("assignment_draft_id"), values["assignment_draft_revision"]
             ):
                 return revision_conflict()
+        # Check new publications only; a retry may arrive after the original deadline.
+        validate_play_due_date(values.get("due_date"))
         players = resolve_play_recipients(project, values, lock=True)
         if (
             sorted(player.pk for player in players) != values["preview_player_ids"]

@@ -7,7 +7,13 @@ import type { TCustomPlaylist, TCustomPlaylistClip } from "@/services/media-libr
 import * as cardModel from "../create-card-model.ts";
 import type { SgTagRow } from "../types";
 
-const { buildCardPlaylists, buildCoachingCardPlaylists, getLinkedCardPlayers } = cardModel;
+const { buildCardPlaylists, buildCoachingCardPlaylists, getLinkedCardPlayers, playDueDateMinimum } = cardModel;
+
+test("the play due date minimum follows the coach's calendar day, not UTC midnight", () => {
+  const now = new Date("2027-01-12T03:00:00Z");
+  assert.equal(playDueDateMinimum("America/Los_Angeles", now), "2027-01-11");
+  assert.equal(playDueDateMinimum("Asia/Kolkata", now), "2027-01-12");
+});
 
 const playlist = (id: string, clips: TCustomPlaylistClip[]): TCustomPlaylist => ({
   id,

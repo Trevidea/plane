@@ -83,6 +83,17 @@ export const formatCardDuration = (seconds: number | null) => {
   return `${String(minutes).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 };
 
+export function playDueDateMinimum(timeZone: string, now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const date = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${date.year}-${date.month}-${date.day}`;
+}
+
 export const buildCardPlaylists = (playlists: TCustomPlaylist[], availableRows: SgTagRow[]): CardPlaylist[] => {
   const rowsById = new Map(availableRows.map((row) => [row.id, row]));
   const rowsBySourceId = new Map<string, SgTagRow>();

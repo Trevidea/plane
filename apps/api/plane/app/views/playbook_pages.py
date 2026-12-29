@@ -1,3 +1,4 @@
+from bs4 import BeautifulSoup
 from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -18,7 +19,14 @@ from plane.app.views.playbook import (
 )
 from plane.db.models import Page, PlaybookDiagram, PlaybookEntry, ProjectPage
 from plane.utils.playbook import can_edit_saved_play, playbook_form_config
-from plane.utils.playbook_document import draft_html, normalize_diagram, play_document, resolve_film, saved_film
+from plane.utils.playbook_document import (
+    draft_html,
+    normalize_diagram,
+    play_document,
+    resolve_film,
+    saved_play_document,
+    separate_film,
+)
 
 
 class DiagramUpload(Revision):
@@ -28,6 +36,7 @@ class DiagramUpload(Revision):
 class UpdatePlay(Revision):
     name = serializers.CharField(max_length=255)
     description_html = serializers.CharField(max_length=120_000, allow_blank=True, trim_whitespace=False)
+    preserve_film = serializers.BooleanField(default=False)
 
 
 class PlaySummary(serializers.ModelSerializer):
@@ -43,7 +52,7 @@ def play_details(entry, user):
     return {
         **PlaySummary(entry).data,
         "description_html": entry.page.description_html,
-        "film": saved_film(entry.project, entry.page.description_html),
+        **saved_play_document(entry.project, entry.page.description_html),
         "can_edit": can_edit_saved_play(user, entry),
     }
 
@@ -134,6 +143,18 @@ def validate_for_creation(draft, config):
         raise serializers.ValidationError(
             {"assignments": "Give each position a job or mark it Not in this play. At least one position needs a job."}
         )
+    for index, counter in enumerate(draft.content.get("counters", []), 1):
+        if bool(counter.get("if_they", "").strip()) != bool(counter.get("we", "").strip()):
+            raise serializers.ValidationError({"counters": f"Complete both fields for counter {index} or remove it."})
+    blank_steps = {
+        step["id"]: index
+        for index, step in enumerate(draft.content.get("sequence", []), 1)
+        if isinstance(step, dict) and not step["text"].strip()
+    }
+    illustrated = PlaybookDiagram.objects.filter(draft=draft, slot__in=blank_steps).values_list("slot", flat=True)
+    first = min((blank_steps[slot] for slot in illustrated), default=None)
+    if first is not None:
+        raise serializers.ValidationError({"sequence": f"Describe sequence step {first} or remove its diagram."})
 
 
 @transaction.atomic
@@ -208,9 +229,11 @@ class PlaybookPlayEndpoint(PlaybookAPIView):
         entry.page.name = form.validated_data["name"]
         url = diagram_path(slug, project_id, page_id)
         allowed = {url, *sequence_urls(entry.source_draft, url).values()}
-        entry.page.description_html, entry.page.description = play_document(
-            form.validated_data["description_html"], allowed
-        )
+        description = form.validated_data["description_html"]
+        if form.validated_data["preserve_film"]:
+            film_html, _ = separate_film(entry.project, BeautifulSoup(entry.page.description_html, "html.parser"))
+            description += film_html
+        entry.page.description_html, entry.page.description = play_document(description, allowed)
         entry.page.updated_by = request.user
         entry.page.save(disable_auto_set_user=True)
         entry.revision += 1
