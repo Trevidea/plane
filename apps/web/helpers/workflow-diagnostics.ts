@@ -1,5 +1,35 @@
 // Browser-only, bounded diagnostics; no business request cancellation or retries.
 export type WorkflowAction = "upload" | "playback" | "coaching-card" | "media-finalization";
+export const playbookWorkflowLabels = {
+  "playbook-draft": "Play draft",
+  "playbook-diagram": "Play diagram",
+  "playbook-film": "Play film selection",
+  "playbook-film-playback": "Play film playback",
+  "playbook-create": "Play creation",
+  "playbook-save": "Play save",
+  "playbook-assignment": "Play assignment",
+  "playbook-stage": "Play stage change",
+  "playbook-load": "Playbook loading",
+} as const;
+export type PlaybookWorkflowStep = keyof typeof playbookWorkflowLabels;
+
+export function playbookRequestWorkflow(url: string, method: string) {
+  const match = url.match(/^\/api\/workspaces\/([^/]+)\/projects\/([^/]+)\/playbook\/([^?]+?)(?:\?.*)?$/);
+  if (!match) return null;
+  const [, workspace, project, path] = match;
+  let step: PlaybookWorkflowStep = "playbook-load";
+  let action: WorkflowAction = "coaching-card";
+  if (/^(?:drafts|plays)\/[^/]+\/diagram\/$/.test(path)) {
+    step = "playbook-diagram";
+    if (method === "put") action = "upload";
+  } else if (/^drafts\/[^/]+\/create-page\/$/.test(path)) step = "playbook-create";
+  else if (/^drafts\/(?:[^/]+\/)?$/.test(path)) step = "playbook-draft";
+  else if (/^film-approvals\//.test(path)) step = "playbook-film";
+  else if (/^plays\/[^/]+\/(?:publish|assignment-draft|recipient-preview)\/$/.test(path)) step = "playbook-assignment";
+  else if (/^assignments\/[^/]+\/cards\/[^/]+\/stage\/$/.test(path)) step = "playbook-stage";
+  else if (/^plays\/[^/]+\/$/.test(path) && method === "patch") step = "playbook-save";
+  return { workspace, project, action, step };
+}
 type Budget = {
   warning_after_ms: number;
   finding_after_ms: number;
@@ -17,6 +47,7 @@ export type WorkflowPolicy = {
 export type WorkflowNotice = {
   operation_id: string;
   action: WorkflowAction;
+  workflow_step?: PlaybookWorkflowStep;
   occurred_at: string;
   elapsed_ms: number;
   status: "slow" | "completed-late" | "failed" | "unverified";
@@ -135,7 +166,7 @@ export class WorkflowObserver {
     this.publish(null);
     this.listeners.clear();
   };
-  start(action: WorkflowAction): WorkflowOperation | null {
+  start(action: WorkflowAction, workflowStep?: PlaybookWorkflowStep): WorkflowOperation | null {
     try {
       if (this.disposed || this.records.size >= 32 || !validWorkflowPolicy(this.policy)) return null;
       const budget = this.policy.operations[action],
@@ -144,6 +175,7 @@ export class WorkflowObserver {
       const notice: WorkflowNotice = {
         operation_id: id,
         action,
+        ...(workflowStep ? { workflow_step: workflowStep } : {}),
         occurred_at: new Date(this.clock.wall()).toISOString(),
         elapsed_ms: 0,
         status: "slow",
@@ -164,6 +196,7 @@ export class WorkflowObserver {
             duration_ms: Math.min(3600000, Math.max(0, duration)),
             policy_id: this.policy.policy_id,
             offset_ms: Math.max(0, offset),
+            ...(workflowStep ? { workflow_step: workflowStep } : {}),
           });
         } catch {
           /* Telemetry cannot fail operations. */
@@ -297,11 +330,32 @@ export function activateWorkflowDiagnostics(observer: WorkflowObserver) {
     observer.dispose();
   };
 }
-export function beginWorkflow(workspace: string, project: string, action: WorkflowAction) {
-  return active?.scope === `${workspace}/${project}` ? active.observer.start(action) : null;
+export function beginWorkflow(
+  workspace: string,
+  project: string,
+  action: WorkflowAction,
+  workflowStep?: PlaybookWorkflowStep
+) {
+  return active?.scope === `${workspace}/${project}` ? active.observer.start(action, workflowStep) : null;
 }
-export function beginCurrentWorkflow(action: WorkflowAction) {
-  return active?.observer.start(action) || null;
+export function beginCurrentWorkflow(action: WorkflowAction, workflowStep?: PlaybookWorkflowStep) {
+  return active?.observer.start(action, workflowStep) || null;
+}
+
+export async function observePlaybookFilm<T>(
+  workspace: string,
+  project: string,
+  run: (headers: Record<string, string>) => Promise<T>
+) {
+  const operation = beginWorkflow(workspace, project, "coaching-card", "playbook-film");
+  try {
+    const result = await run(operation?.headers ?? {});
+    operation?.complete();
+    return result;
+  } catch (error) {
+    operation?.fail();
+    throw error;
+  }
 }
 
 export function observeVideoReadiness(

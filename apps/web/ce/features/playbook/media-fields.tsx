@@ -4,6 +4,7 @@ import type { PercentCrop } from "react-image-crop";
 import useSWR from "swr";
 import { Camera, Crop, ImagePlus, Plus, RotateCcw, Search, Upload, X } from "lucide-react";
 import { Loader } from "@plane/ui";
+import { observePlaybookFilm } from "@/helpers/workflow-diagnostics";
 import { MediaLibraryService } from "@/services/media-library.service";
 import type { PlayFilm, ProgramAddress } from "@/services/playbook.service";
 import { RemoveButton, buttonClass, inputClass, primaryClass } from "./fields";
@@ -270,11 +271,8 @@ function SelectedFilmTitle({
   const { data: title, isLoading } = useSWR(
     ["playbook-clip-title", workspaceSlug, projectId, clip.package_id, clip.artifact_id],
     async () => {
-      const artifacts = await mediaLibrary.getArtifactDetail(
-        workspaceSlug,
-        projectId,
-        clip.package_id,
-        clip.artifact_id
+      const artifacts = await observePlaybookFilm(workspaceSlug, projectId, (headers) =>
+        mediaLibrary.getArtifactDetail(workspaceSlug, projectId, clip.package_id, clip.artifact_id, { headers })
       );
       return artifacts.find((item) => item.name === clip.artifact_id)?.title || "Untitled clip";
     },
@@ -311,7 +309,9 @@ export function FilmField({
     return () => window.clearTimeout(timer);
   }, [query]);
   const manifest = useSWR(["playbook-media", address.workspaceSlug, address.projectId], () =>
-    mediaLibrary.ensureProjectLibrary(address.workspaceSlug, address.projectId, undefined, true)
+    observePlaybookFilm(address.workspaceSlug, address.projectId, (headers) =>
+      mediaLibrary.ensureProjectLibrary(address.workspaceSlug, address.projectId, { headers }, true)
+    )
   );
   const packageId = manifest.data?.id;
   const artifacts = useSWR(
@@ -322,7 +322,9 @@ export function FilmField({
       const params = new URLSearchParams({ q: search, per_page: "20" });
       (competition ? ["mp4"] : filmFormats).forEach((format) => params.append("formats", format));
       if (cursor) params.set("cursor", cursor);
-      return mediaLibrary.getArtifacts(address.workspaceSlug, address.projectId, packageId!, params);
+      return observePlaybookFilm(address.workspaceSlug, address.projectId, (headers) =>
+        mediaLibrary.getArtifacts(address.workspaceSlug, address.projectId, packageId!, params, { headers })
+      );
     }
   );
   const results = Array.isArray(artifacts.data) ? artifacts.data : artifacts.data?.results || [];

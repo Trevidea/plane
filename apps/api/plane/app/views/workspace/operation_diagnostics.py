@@ -34,6 +34,17 @@ ACTIONS = {
     "coaching-card": "acknowledged",
     "media-finalization": "completed",
 }
+PLAYBOOK_STEPS = {
+    "playbook-draft": {"coaching-card"},
+    "playbook-diagram": {"upload", "coaching-card"},
+    "playbook-film": {"coaching-card"},
+    "playbook-film-playback": {"playback"},
+    "playbook-create": {"coaching-card"},
+    "playbook-save": {"coaching-card"},
+    "playbook-assignment": {"coaching-card"},
+    "playbook-stage": {"coaching-card"},
+    "playbook-load": {"coaching-card"},
+}
 
 
 class OperationDiagnosticsThrottle(UserRateThrottle):
@@ -101,12 +112,16 @@ def browser_measurement(body, scope, workspace_id=None):
     required = {"action", "operation_id", "event_name", "occurred_at", "duration_ms", "policy_id", "offset_ms"}
     if (
         not isinstance(body, dict)
-        or set(body) != required
+        or not required <= set(body)
+        or set(body) - required - {"workflow_step"}
         or not isinstance(body["action"], str)
         or body["action"] not in ACTIONS
     ):
         raise ValueError("Invalid measurement")
     action, event = body["action"], body["event_name"]
+    step = body.get("workflow_step")
+    if "workflow_step" in body and (not isinstance(step, str) or action not in PLAYBOOK_STEPS.get(step, ())):
+        raise ValueError("Invalid workflow step")
     if not isinstance(event, str):
         raise ValueError("Invalid event")
     permitted = {
@@ -173,6 +188,7 @@ def browser_measurement(body, scope, workspace_id=None):
         if event.endswith((".waiting", ".budget-exceeded", ".stalled"))
         else "ok",
         "context": {"measurement_origin": "browser", "operation_policy_id": body["policy_id"]},
+        **({"attributes": {"action": step}} if step else {}),
     }
 
 

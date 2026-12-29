@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { createRequire } from "node:module";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import test from "node:test";
 import { pathToFileURL, fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const { build } = require(process.env.ESBUILD_MODULE || "esbuild");
@@ -16,8 +16,14 @@ await build({
   platform: "node",
   format: "esm",
 });
-const { WorkflowObserver, activateWorkflowDiagnostics, beginWorkflow, validWorkflowPolicy, observeVideoReadiness } =
-  await import(pathToFileURL(output));
+const {
+  WorkflowObserver,
+  activateWorkflowDiagnostics,
+  beginWorkflow,
+  validWorkflowPolicy,
+  observeVideoReadiness,
+  playbookRequestWorkflow,
+} = await import(pathToFileURL(output));
 await rm(directory, { recursive: true, force: true });
 const policy = {
   version: 2,
@@ -79,6 +85,32 @@ function setup() {
     },
   };
 }
+test("Playbook routes use specific workflow labels without retaining request content", () => {
+  const prefix = "/api/workspaces/workspace/projects/program/playbook/";
+  for (const [path, method, action, step] of [
+    ["drafts/id/", "patch", "coaching-card", "playbook-draft"],
+    ["drafts/id/diagram/", "put", "upload", "playbook-diagram"],
+    ["drafts/id/create-page/", "post", "coaching-card", "playbook-create"],
+    ["plays/id/", "patch", "coaching-card", "playbook-save"],
+    ["plays/id/publish/", "post", "coaching-card", "playbook-assignment"],
+    ["assignments/id/cards/card/stage/", "post", "coaching-card", "playbook-stage"],
+  ]) {
+    assert.deepEqual(playbookRequestWorkflow(prefix + path + "?private=value", method), {
+      workspace: "workspace",
+      project: "program",
+      action,
+      step,
+    });
+  }
+  assert.equal(playbookRequestWorkflow("/api/users/me/", "get"), null);
+  const value = setup();
+  const operation = value.observer.start("coaching-card", "playbook-stage");
+  value.advance(3000);
+  assert.equal(value.observer.getSnapshot().workflow_step, "playbook-stage");
+  operation.fail();
+  assert.ok(value.events.every((event) => event.workflow_step === "playbook-stage"));
+  assert.equal(value.events.at(-1).event_name, "coaching-card.failed");
+});
 test("large progressing uploads are not marked slow by total duration", () => {
   const value = setup(),
     operation = value.observer.start("upload");

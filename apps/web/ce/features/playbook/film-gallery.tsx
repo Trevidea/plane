@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Film, Play, X } from "lucide-react";
 import { Dialog } from "@headlessui/react";
 import { EModalWidth, ModalCore } from "@plane/ui";
+import { beginCurrentWorkflow, observeVideoReadiness } from "@/helpers/workflow-diagnostics";
 import { HlsVideo } from "@/plane-web/features/media-library/components/hls-video";
 import { formatMediaDurationLabel } from "@/plane-web/features/media-library/utils/media-duration";
 import { buttonClass } from "./fields";
@@ -21,8 +22,16 @@ export type FilmCard = {
 function FilmPlayer({ clip, onClose }: { clip: FilmCard; onClose: () => void }) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const onError = useCallback(() => setFailed(true), []);
   const playerClass = "mx-auto aspect-video w-full max-h-[65dvh] rounded bg-black";
+  useEffect(() => {
+    if (failed || clip.hls || !videoRef.current) return;
+    const diagnostic = observeVideoReadiness(videoRef.current, true, () =>
+      beginCurrentWorkflow("playback", "playbook-film-playback")
+    );
+    return diagnostic.dispose;
+  }, [attempt, clip.hls, clip.src, failed]);
 
   return (
     <ModalCore isOpen handleClose={onClose} width={EModalWidth.XXXXL}>
@@ -70,12 +79,14 @@ function FilmPlayer({ clip, onClose }: { clip: FilmCard; onClose: () => void }) 
             className={playerClass}
             autoPlay
             onError={onError}
+            diagnosticStep="playbook-film-playback"
           />
         ) : (
           // Media Library does not currently provide caption tracks for imported recordings.
           // eslint-disable-next-line jsx-a11y/media-has-caption
           <video
             key={attempt}
+            ref={videoRef}
             aria-label={clip.title}
             src={clip.src}
             poster={clip.thumbnail}

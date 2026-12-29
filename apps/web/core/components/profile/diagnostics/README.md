@@ -27,6 +27,12 @@ Disabled installations show a configuration state instead of mock metrics. No da
 
 ## Display Contract
 
+### Playbook diagnostics
+
+Enabled programs use the existing operation observer to measure Playbook loading, drafts, diagrams, film selection and playback, creation, saves, assignments, and stage changes. Reports name the affected Playbook step while retaining the established request, playback, and upload investigation budgets. Player acknowledgment and cache synchronization are measured separately, with server-side recipient authorization. Only operation identifiers, timing, outcome and an allowlisted step label are collected; play instructions, diagrams, media, player information and request bodies are not included. Failed transmission does not block the workflow. Offline mobile measurements remain in the account-local diagnostic recorder until its normal retention limit.
+
+Deploy the updated Plane Web/API, diagnostics analyzer and player application (including its web gateway) to enable the complete Playbook coverage. Existing installation switches, report access controls and explicit support-sharing consent are unchanged.
+
 - CPU is a measured interval ratio; memory and storage gauges show utilization from the reported totals and available bytes. Missing, invalid, future or older-than-two-minute observations are unknown, not zero.
 - Network shows observed namespace/interface receive/send rates and error/drop counters. It does not claim Internet health, packet loss, jitter or total host bandwidth.
 - Confirmation charts use retained analysis P50/P95 values, preserving missing-value gaps. Counts are per report window, not unique totals across potentially overlapping windows.
