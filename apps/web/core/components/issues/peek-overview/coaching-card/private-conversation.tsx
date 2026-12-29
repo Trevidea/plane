@@ -3,7 +3,7 @@ import { observer } from "mobx-react";
 import useSWR from "swr";
 import { FileText, Image as ImageIcon, Lock, Play, Video } from "lucide-react";
 import { API_BASE_URL } from "@plane/constants";
-import { Avatar, Button, CustomSelect } from "@plane/ui";
+import { Avatar, Button, CustomSelect, Loader } from "@plane/ui";
 import { useUser } from "@/hooks/store/user";
 import { APIService } from "@/services/api.service";
 import { PrivateAttachmentFile, PrivateClipControls, PrivateClipPlayer } from "./private-clip-controls";
@@ -20,6 +20,25 @@ const service = new PrivateThreadService();
 type Props = { issueId: string; workspaceSlug: string; projectId: string; disabled: boolean };
 const basePath = ({ workspaceSlug, projectId, issueId }: Props) =>
   `/api/workspaces/${encodeURIComponent(workspaceSlug)}/projects/${encodeURIComponent(projectId)}/coaching-cards/${encodeURIComponent(issueId)}/private-threads/`;
+
+function ConversationSkeleton() {
+  return (
+    <div aria-hidden="true" className="motion-safe:animate-pulse">
+      {["65%", "42%", "80%"].map((width) => (
+        <div key={width} className="flex gap-3 py-3">
+          <Loader.Item width="1.75rem" height="1.75rem" className="shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex items-center gap-2">
+              <Loader.Item width="5rem" height="0.75rem" />
+              <Loader.Item width="4rem" height="0.625rem" />
+            </div>
+            <Loader.Item width={width} height="0.875rem" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export const CoachPrivateConversation = observer((props: Props) => {
   const { data: currentUser } = useUser();
@@ -57,7 +76,14 @@ export const CoachPrivateConversation = observer((props: Props) => {
           </Button>
         </div>
       ) : isLoading ? (
-        <p className="text-sm">Loading assigned players…</p>
+        <div role="status">
+          <span className="sr-only">Loading assigned players…</span>
+          <div aria-hidden="true" className="flex items-center gap-3 motion-safe:animate-pulse">
+            <Loader.Item width="2rem" height="0.75rem" />
+            <Loader.Item width="min(16rem, 75%)" height="1.875rem" />
+          </div>
+          <ConversationSkeleton />
+        </div>
       ) : !recipient ? (
         <p className="text-sm text-custom-text-300">No eligible linked players are currently assigned.</p>
       ) : (
@@ -199,9 +225,10 @@ function RecipientConversation(props: Props & { coach: string; recipient: string
             Private messages could not be loaded.
           </p>
         ) : isLoading ? (
-          <p role="status" className="py-10 text-center text-sm text-custom-text-300">
-            Loading conversation…
-          </p>
+          <div role="status">
+            <span className="sr-only">Loading conversation…</span>
+            <ConversationSkeleton />
+          </div>
         ) : (
           <>
             {!page?.results.length && (
