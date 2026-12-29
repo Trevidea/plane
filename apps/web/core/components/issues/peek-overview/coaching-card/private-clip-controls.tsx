@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Paperclip, Video } from "lucide-react";
 import { API_BASE_URL } from "@plane/constants";
-import { Button, ImageWithFallback, Input, Tooltip } from "@plane/ui";
+import { Button, ImageWithFallback, Input, Loader, Tooltip } from "@plane/ui";
 import type { APIService } from "@/services/api.service";
 import {
   PRIVATE_ATTACHMENT_TYPES,
@@ -347,7 +347,16 @@ export function PrivateAttachmentFile({
           </Button>
         </>
       ) : !source ? (
-        <p className="text-xs">Loading attachment…</p>
+        <div role="status">
+          <span className="sr-only">Loading attachment…</span>
+          <div aria-hidden="true" className="motion-safe:animate-pulse">
+            {clip.media_type === "image" ? (
+              <Loader.Item width="100%" className="aspect-video max-h-80" />
+            ) : (
+              <Loader.Item width="65%" height="0.875rem" />
+            )}
+          </div>
+        </div>
       ) : source.type === "image" ? (
         <ImageWithFallback
           src={API_BASE_URL + source.path}

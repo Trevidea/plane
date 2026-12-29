@@ -13,11 +13,11 @@ import { EFileAssetType } from "@plane/types";
 // plane utils
 import { cn } from "@plane/utils";
 // components
-import { LogoSpinner } from "@/components/common/logo-spinner";
 import { PageHead } from "@/components/core/page-title";
 import { IssuePeekOverview } from "@/components/issues/peek-overview";
 import type { TPageRootConfig, TPageRootHandlers } from "@/components/pages/editor/page-root";
 import { PageRoot } from "@/components/pages/editor/page-root";
+import { PageContentLoader } from "@/components/pages/loaders/page-content-loader";
 // hooks
 import { useEditorConfig } from "@/hooks/editor";
 import { useEditorAsset } from "@/hooks/store/use-editor-asset";
@@ -157,8 +157,11 @@ const PageDetailsPage = observer(() => {
 
   if ((!page || !id) && !pageDetailsError)
     return (
-      <div className="size-full grid place-items-center">
-        <LogoSpinner />
+      <div role="status" className="size-full overflow-hidden px-4 sm:px-6">
+        <span className="sr-only">Loading page…</span>
+        <div aria-hidden="true" className="mx-auto size-full max-w-[720px] overflow-hidden">
+          <PageContentLoader />
+        </div>
       </div>
     );
 

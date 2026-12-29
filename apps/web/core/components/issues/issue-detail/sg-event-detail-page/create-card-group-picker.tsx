@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { X } from "lucide-react";
 import { Combobox } from "@headlessui/react";
-import { Button } from "@plane/ui";
+import { Button, Loader } from "@plane/ui";
 import { cn } from "@plane/utils";
 import { UserGroupIcon } from "@/components/icons/user-group-icon";
 import type { CardGroupChoice } from "./create-card-model";
@@ -122,7 +122,14 @@ export const CreateCardGroupPicker = ({
                 </Button>
               </>
             ) : isLoading ? (
-              "Loading groups…"
+              <>
+                <span className="sr-only">Loading groups…</span>
+                <div aria-hidden="true" className="flex items-center gap-2 py-1 motion-safe:animate-pulse">
+                  <Loader.Item width="1rem" height="1rem" className="shrink-0" />
+                  <Loader.Item width="min(9rem, 50%)" height="0.75rem" />
+                  <Loader.Item width="3rem" height="0.75rem" className="ml-auto shrink-0" />
+                </div>
+              </>
             ) : hasUnavailableSelection ? (
               "Remove unavailable groups before saving."
             ) : groups.length === 0 ? (
