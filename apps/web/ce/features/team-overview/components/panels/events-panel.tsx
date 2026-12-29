@@ -108,6 +108,7 @@ export function EventsPanel({
       icon={CalendarDays}
       title="Events"
       className="@container/events"
+      scrollable
       action={
         <Link href={base + "/team-activity"} className={linkStyle}>
           Open calendar
