@@ -3,6 +3,7 @@ import { ReactCrop } from "react-image-crop";
 import type { PercentCrop } from "react-image-crop";
 import useSWR from "swr";
 import { Camera, Crop, ImagePlus, Plus, RotateCcw, Search, Upload, X } from "lucide-react";
+import { Loader } from "@plane/ui";
 import { MediaLibraryService } from "@/services/media-library.service";
 import type { PlayFilm, ProgramAddress } from "@/services/playbook.service";
 import { RemoveButton, buttonClass, inputClass, primaryClass } from "./fields";
@@ -279,11 +280,16 @@ function SelectedFilmTitle({
     },
     { shouldRetryOnError: false, revalidateOnFocus: false }
   );
-  return (
-    <span className="min-w-0 break-words">
-      {listedTitle || title || (isLoading ? "Loading clip…" : "Clip unavailable")}
-    </span>
-  );
+  if (!listedTitle && !title && isLoading)
+    return (
+      <div role="status" className="min-w-0 flex-1">
+        <span className="sr-only">Loading clip…</span>
+        <div aria-hidden="true" className="motion-safe:animate-pulse">
+          <Loader.Item width="min(12rem, 80%)" height="0.875rem" />
+        </div>
+      </div>
+    );
+  return <span className="min-w-0 break-words">{listedTitle || title || "Clip unavailable"}</span>;
 }
 
 export function FilmField({
@@ -374,9 +380,20 @@ export function FilmField({
           </button>
         </div>
       ) : manifest.isLoading || artifacts.isLoading ? (
-        <p role="status" className="text-sm">
-          Loading clips…
-        </p>
+        <div role="status">
+          <span className="sr-only">Loading clips…</span>
+          <div
+            aria-hidden="true"
+            className="divide-y divide-custom-border-200 border-y border-custom-border-200 motion-safe:animate-pulse"
+          >
+            {["55%", "42%", "64%", "48%"].map((width) => (
+              <div key={width} className="flex items-center justify-between gap-2 py-2">
+                <Loader.Item width={width} height="0.875rem" />
+                <Loader.Item width="3.5rem" height="2rem" className="shrink-0" />
+              </div>
+            ))}
+          </div>
+        </div>
       ) : results.length === 0 ? (
         <p className="text-sm text-custom-text-300">No matching clips.</p>
       ) : (

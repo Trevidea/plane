@@ -66,9 +66,14 @@ export const CreateCardRosterPicker = ({ players, selectedPlayers, onChange, isL
                   aria-describedby="create-card-roster-status"
                   className="flex min-w-8 flex-1 items-center justify-end gap-2 rounded p-1 text-xs text-custom-text-300 focus-visible:ring-1 focus-visible:ring-custom-primary-100 disabled:opacity-40"
                 >
-                  {!selectedPlayers.length && (
-                    <span className="flex-1 text-left">{isLoading ? "Loading roster…" : "Select players…"}</span>
-                  )}
+                  {!selectedPlayers.length &&
+                    (isLoading && !hasError ? (
+                      <span aria-hidden="true" className="flex flex-1 items-center motion-safe:animate-pulse">
+                        <span className="h-3 w-28 rounded-md bg-custom-background-80" />
+                      </span>
+                    ) : (
+                      <span className="flex-1 text-left">Select players…</span>
+                    ))}
                   <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
                 </Popover.Button>
               </div>
@@ -159,7 +164,7 @@ export const CreateCardRosterPicker = ({ players, selectedPlayers, onChange, isL
             </Button>
           </>
         ) : isLoading ? (
-          "Loading roster players…"
+          <span className="sr-only">Loading roster players…</span>
         ) : players.length === 0 ? (
           "Link players to their accounts in this program’s roster to select them here."
         ) : null}

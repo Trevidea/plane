@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -21,6 +20,8 @@ export const API_BASE_URL="";
 export const useUser=()=>({data:{id:"coach"}});
 export const Tooltip=({children,tooltipContent})=><span title={tooltipContent}>{children}</span>;
 export const Button=({children,onClick,disabled,"aria-label":label})=><button aria-label={label} disabled={disabled} onClick={onClick}>{children}</button>;
+export const Loader=Object.assign(({children})=><div>{children}</div>,{Item:({width,height,className})=><div data-skeleton className={className} style={{width,height}}/>});
+export const ImageWithFallback=({src,alt,onError})=><img src={src} alt={alt} onError={onError}/>;
 `);
 const component=path.join(web,"core/components/issues/peek-overview/coaching-card/private-conversation.tsx");
 await writeFile(path.join(temp,"fixture.tsx"),`
@@ -33,11 +34,19 @@ const until=async check=>{for(let i=0;i<100;i++){if(check())return;await wait();
 const check=(value,message)=>{if(!value)throw new Error(message);};
 const setDraft=async text=>{const field=document.querySelector("textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(field,text);field.dispatchEvent(new Event("input",{bubbles:true}));await wait();};
 const button=text=>[...document.querySelectorAll("button")].find(node=>node.textContent===text);
+const expectSkeleton=async label=>{
+ const status=()=>[...document.querySelectorAll('[role="status"]')].find(node=>node.querySelector('.sr-only')?.textContent===label);
+ await until(()=>status());
+ check(!!status().querySelector('[aria-hidden="true"] [data-skeleton]'),"missing skeleton for "+label);
+};
 (async()=>{
+ await expectSkeleton("Loading assigned players…");await fetch("/control/release/recipients");
+ await expectSkeleton("Loading conversation…");await fetch("/control/release/alpha");
  await until(()=>document.body.textContent.includes("Alpha secret"));
  check(!document.body.textContent.includes("Beta secret"),"other player's messages must be hidden");
  await setDraft("Draft for Alpha");
  const selector=document.querySelector("select");selector.value="beta";selector.dispatchEvent(new Event("change",{bubbles:true}));
+ await expectSkeleton("Loading conversation…");await fetch("/control/release/beta");
  await until(()=>document.body.textContent.includes("Beta secret"));
  check(!document.body.textContent.includes("Alpha secret"),"old player's messages must disappear");
  check(document.querySelector("textarea").value==="","draft must not move to another player");
@@ -63,6 +72,7 @@ const button=text=>[...document.querySelectorAll("button")].find(node=>node.text
   await until(()=>document.body.textContent.includes(name)&&!button("Send private reply").disabled);button("Send private reply").click();
   await until(()=>document.querySelector('button[aria-label="'+label+': '+name+'"]'));
   document.querySelector('button[aria-label="'+label+': '+name+'"]').click();
+  await expectSkeleton("Loading attachment…");await fetch("/control/release/"+name);
   if(type==="application/pdf")await until(()=>[...document.querySelectorAll("a")].some(node=>node.download===name&&node.href.includes("/api/player/media/")));
   else await until(()=>document.querySelector('img[alt="photo.png"]'));
   button("Close attachment").click();
@@ -85,16 +95,18 @@ const {createServer}=await import("node:http");
 const requests=[];let revoked=false;const uploads={};let uploadCount=0;
 const audience={visibility:"private",issue:"card",coach_id:"coach"};
 const messages={alpha:[{id:"alpha-msg",text:"Alpha secret"}],beta:[{id:"beta-msg",text:"Beta secret"}]};
+const gates=new Map(["recipients","alpha","beta","notes.pdf","photo.png"].map(key=>[key,Promise.withResolvers()]));
 const server=createServer(async(req,res)=>{
  const url=new URL(req.url,"http://localhost");
  const json=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(data));};
  if(url.pathname==="/fixture.js")return res.writeHead(200,{"Content-Type":"text/javascript"}).end(bundle.outputFiles[0].text);
  if(url.pathname==="/control/revoke"){revoked=true;return json(200,{});}
+ if(url.pathname.startsWith("/control/release/")){gates.get(url.pathname.split("/").at(-1))?.resolve();return json(200,{});}
  if(url.pathname.startsWith("/api/player/media/")){ res.writeHead(200,{"Content-Type":"image/png"});return res.end(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1kAAAAASUVORK5CYII=","base64")); }
  if(url.pathname.startsWith("/api/")){
   requests.push({method:req.method,path:url.pathname});
   const prefix="/api/workspaces/school/projects/program/coaching-cards/card/private-threads/";
-  if(url.pathname===prefix)return json(200,{...audience,recipients:[{id:"alpha",name:"Alpha"},{id:"beta",name:"Beta"}]});
+  if(url.pathname===prefix){await gates.get("recipients").promise;return json(200,{...audience,recipients:[{id:"alpha",name:"Alpha"},{id:"beta",name:"Beta"}]});}
   const remaining=url.pathname.slice(prefix.length).replace(/\/$/,"");
   const recipient=remaining.split("/")[0];
   if(!["alpha","beta"].includes(recipient))return json(404,{});
@@ -109,6 +121,7 @@ const server=createServer(async(req,res)=>{
   if(remaining.endsWith("/playback")) {
    const item=uploads[remaining.split("/")[2]];
    if(!item)return json(404,{});
+   await gates.get(item.name)?.promise;
    return json(200,{source_url:"/api/player/media/"+"a".repeat(30)+"/attachment."+item.name.split(".").pop(),content_type:item.media_type,mime_type:item.content_type,start_seconds:0,end_seconds:null,expires_at:new Date(Date.now()+300000).toISOString()});
   }
   const serialize=m=>({...audience,recipient_id:recipient,id:m.id,actor:m.actor||recipient,actor_detail:{id:m.actor||recipient,display_name:m.actor==="coach"?"Coach":recipient},access:"PRIVATE",comment_stripped:m.text,...(m.attachment?{attachment:m.attachment}:{}),created_at:"2026-11-03T00:00:00Z"});
@@ -118,18 +131,23 @@ const server=createServer(async(req,res)=>{
    if(body.comment_html.includes("FAIL_FIXTURE"))return json(500,{});
    const msg={id:"reply-"+messages[recipient].length,actor:"coach",text:body.comment_html.replace(/<[^>]*>/g,""),...(body.attachment?{attachment:uploads[body.attachment.id]}:{})};messages[recipient].push(msg);return json(201,serialize(msg));
   }
+  await gates.get(recipient).promise;
   return json(200,{...audience,recipient_id:recipient,limit:50,offset:0,total_count:messages[recipient].length,results:messages[recipient].map(serialize)});
  }
  res.end('<html><body><div id="root"></div><script src="/fixture.js"></script></body></html>');
 });
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+let browser;
 try{
- const child=spawn(process.env.CHROME_PATH||"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",["--headless","--no-sandbox","--disable-gpu","--no-first-run","--disable-background-networking","--user-data-dir="+path.join(temp,"profile"),"--virtual-time-budget=10000","--dump-dom",`http://127.0.0.1:${server.address().port}`]);
- let output="",errors="";child.stdout.on("data",chunk=>output+=chunk);child.stderr.on("data",chunk=>errors+=chunk);
- await new Promise((resolve,reject)=>{child.on("error",reject);child.on("exit",code=>code===0?resolve():reject(new Error("Chrome failed: "+errors.slice(-300))));});
- const failure=output.match(/PRIVATE-CHAT-FAIL:[^<]*/)?.[0];
- assert.ok(output.includes("PRIVATE-CHAT-PASS"),failure||"Private browser fixture did not finish");
+ const { chromium }=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+ browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+ const page=await browser.newPage();
+ page.on("pageerror",error=>console.error(error.message));
+ await page.goto(`http://127.0.0.1:${server.address().port}`,{waitUntil:"domcontentloaded"});
+ const result=page.locator("pre").filter({hasText:/PRIVATE-CHAT-(PASS|FAIL)/});
+ await result.waitFor({timeout:60000});
+ assert.equal(await result.textContent(),"PRIVATE-CHAT-PASS");
  assert.ok(requests.every(r=>r.path.includes("/private-threads/")),"no shared-thread requests allowed");
  assert.ok(requests.some(r=>r.method==="POST"&&r.path.endsWith("/beta/")),"reply must target selected player");
- console.log("Private coach UI: player/draft isolation, text reply, direct raw phone upload, attachment-only sends, image previews, document download links, uncertain-send recovery and revoked-access hiding passed.");
-}finally{server.close();}
+ console.log("Private coach UI: recipient, conversation and attachment skeletons, player/draft isolation, text reply, direct raw phone upload, attachment-only sends, image previews, document download links, uncertain-send recovery and revoked-access hiding passed.");
+ }finally{for(const gate of gates.values())gate.resolve();await browser?.close();server.close();}
