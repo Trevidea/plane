@@ -98,11 +98,11 @@ export const TaskAssignment = observer(function TaskAssignment({
           {inForm && (
             <>
               <Users className="size-3.5 shrink-0" />
-              Assign to
+              <span className="shrink-0 whitespace-nowrap">Assign to</span>
             </>
           )}
           {assignedCoaches.length > 0 && <ButtonAvatars showTooltip userIds={assignedCoaches} />}
-          <span className="truncate">{label}</span>
+          <span className="min-w-0 truncate">{label}</span>
         </span>
       }
       value={selected}
