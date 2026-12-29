@@ -166,6 +166,19 @@ def set_play_document_defaults(document):
                 cell.attrs.setdefault("colwidth", str(width))
 
 
+def film_description(artifact, metadata):
+    for value in (artifact.get("description"), metadata.get("description")):
+        if not isinstance(value, str) or not value.strip():
+            continue
+        document = BeautifulSoup(value, "html.parser")
+        for block in document.find_all(["br", "div", *_BLOCKS, *_HEADINGS]):
+            block.insert_after(" ")
+        text = " ".join(document.get_text().split())
+        if text and text != "File uploaded to the Media Library.":
+            return text[:500].rstrip()
+    return ""
+
+
 def saved_play_document(project, html):
     document = BeautifulSoup(html, "html.parser")
     refs = {}
@@ -211,7 +224,7 @@ def saved_play_document(project, html):
             **item,
             "available": True,
             "thumbnail_id": thumbnail,
-            "description": str(artifact.get("description") or metadata.get("description") or "")[:500],
+            "description": film_description(artifact, metadata),
             "duration": next(
                 (
                     metadata[k]

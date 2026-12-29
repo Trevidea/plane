@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { AxiosInstance, AxiosRequestConfig } from "axios";
 import axios from "axios";
-import { beginWorkflow, failWorkflow } from "@/helpers/workflow-diagnostics";
+import { beginWorkflow, failWorkflow, playbookRequestWorkflow } from "@/helpers/workflow-diagnostics";
 import type { WorkflowOperation } from "@/helpers/workflow-diagnostics";
 
 export abstract class APIService {
@@ -21,6 +21,22 @@ export abstract class APIService {
   private setupInterceptors() {
     const operations = new WeakMap<object, WorkflowOperation>();
     this.axiosInstance.interceptors.request.use((config) => {
+      const workflow = playbookRequestWorkflow(config.url ?? "", config.method ?? "get");
+      if (workflow) {
+        const operation = beginWorkflow(workflow.workspace, workflow.project, workflow.action, workflow.step);
+        if (operation) {
+          operations.set(config, operation);
+          Object.entries(operation.headers).forEach(([name, value]) => config.headers.set(name, value));
+          if (workflow.action === "upload") {
+            const progress = config.onUploadProgress;
+            config.onUploadProgress = (event) => {
+              operation.progress(event.loaded);
+              progress?.(event);
+            };
+          }
+        }
+        return config;
+      }
       const match = config.url?.match(
         /^\/api\/workspaces\/([^/]+)\/projects\/([^/]+)\/(?:coaching-cards\/|issues\/create-coaching-cards\/)/
       );
@@ -41,7 +57,11 @@ export abstract class APIService {
       },
       (error) => {
         if (error.config) {
-          failWorkflow(operations.get(error.config) || null, error);
+          const operation = operations.get(error.config) || null;
+          if (error.config.method === "get" && playbookRequestWorkflow(error.config.url ?? "", "get")) {
+            if (axios.isCancel(error)) operation?.abandon();
+            else operation?.fail();
+          } else failWorkflow(operation, error);
           operations.delete(error.config);
         }
         if (error.response && error.response.status === 401) {

@@ -228,6 +228,7 @@ test("User programs do not request or activate diagnostics capabilities", () => 
     "next/navigation": { useParams: () => ({ workspaceSlug: "team", projectId: "program" }) },
     "@/hooks/use-user-readonly": { useUserReadOnly: () => readOnly },
     "@/helpers/workflow-diagnostics": { operationEndpoint: () => "/operations" },
+    "./model": { submissionLabel: () => "" },
     "@/services/diagnostics.service": {
       DiagnosticsService: class {
         operation(url) {

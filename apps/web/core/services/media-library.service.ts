@@ -423,7 +423,8 @@ export class MediaLibraryService extends APIService {
     workspaceSlug: string,
     projectId: string,
     packageId: string,
-    artifactId: string
+    artifactId: string,
+    config?: AxiosRequestConfig
   ): Promise<TMediaArtifact[]> {
     return this.get(
       `/api/workspaces/${workspaceSlug}/projects/${projectId}/media-library/packages/${packageId}/artifacts/${encodeURIComponent(
@@ -431,7 +432,8 @@ export class MediaLibraryService extends APIService {
       )}/`,
       {
         params: { _fresh: Date.now() },
-      }
+      },
+      config
     )
       .then((response) => response?.data ?? [])
       .catch((error) => {

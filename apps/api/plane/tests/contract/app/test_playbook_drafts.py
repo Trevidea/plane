@@ -3,6 +3,7 @@ from importlib import import_module
 from io import BytesIO, StringIO
 import json
 from types import SimpleNamespace
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -535,8 +536,28 @@ def test_create_play_requires_started_optional_rows_to_be_completed(session_clie
     assert f"{url}plays/{created.json()['id']}/diagram/?step={step}" in created.json()["description_html"]
 
 
+@pytest.mark.parametrize(
+    "description,metadata_description,expected_description",
+    [
+        ("Flare against the scout team.", "", "Flare against the scout team."),
+        (
+            "<p>Watch the <strong>exchange</strong>!</p><p>QB&nbsp;&amp; RB timing<br>Second angle</p>",
+            "",
+            "Watch the exchange! QB & RB timing Second angle",
+        ),
+        ("<p>File uploaded to the Media Library.</p>", "", ""),
+        ("<p>File uploaded to the Media Library.</p>", "<p>Check the timing.</p>", "Check the timing."),
+    ],
+)
 def test_create_page_resolves_only_local_program_film_links(
-    session_client, playbook, complete_draft, settings, tmp_path
+    session_client,
+    playbook,
+    complete_draft,
+    settings,
+    tmp_path,
+    description,
+    metadata_description,
+    expected_description,
 ):
     project, url, _ = playbook
     route, draft = complete_draft
@@ -551,9 +572,9 @@ def test_create_page_resolves_only_local_program_film_links(
                         "name": "horns",
                         "format": "mp4",
                         "title": "Practice",
-                        "description": "Flare against the scout team.",
+                        "description": description,
                         "link": "https://fixture.invalid/clip",
-                        "meta": {"duration_seconds": 12},
+                        "meta": {"duration_seconds": 12, "description": metadata_description},
                     },
                     {"name": "horns-poster", "format": "thumbnail", "link": "horns"},
                 ]
@@ -586,7 +607,7 @@ def test_create_page_resolves_only_local_program_film_links(
             "title": "Practice",
             "available": True,
             "thumbnail_id": "horns-poster",
-            "description": "Flare against the scout team.",
+            "description": expected_description,
             "duration": 12,
             "format": "mp4",
             "playback_source": None,
@@ -897,7 +918,7 @@ def test_publish_consumes_matching_draft_and_verified_play_archives_after_14_day
 
 
 def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
-    session_client, playbook, complete_draft, create_user
+    session_client, playbook, complete_draft, create_user, settings
 ):
     project, url, _ = playbook
     create_user.display_name = "Playbook Coach"
@@ -990,6 +1011,24 @@ def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
     assert mobile_card["coaching_card_data"]["feedback"] == values["note"]
     assert mobile_card["coaching_card_data"]["metadata"]["author"] == {"name": create_user.display_name}
     assert session_client.get(own).status_code == 200
+    settings.CUSTOMER_DIAGNOSTICS_ENABLED = True
+    settings.CUSTOMER_DIAGNOSTICS_WORKSPACE = project.workspace.slug
+    measurement = {
+        "operation_id": "player-test-123",
+        "workflow_step": "playbook-mobile-review",
+        "occurred_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "duration_ms": 250,
+        "outcome": "ok",
+    }
+    with patch("plane.app.views.playbook_diagnostics.logger.info") as emit:
+        assert session_client.post(own + "diagnostics/", measurement, format="json").status_code == 200
+        assert emit.call_args.kwargs["extra"]["attributes"] == {"action": "playbook-mobile-review"}
+        assert session_client.post(others + "diagnostics/", measurement, format="json").status_code == 404
+        assert (
+            session_client.post(own + "diagnostics/", {**measurement, "title": "private"}, format="json").status_code
+            == 400
+        )
+        assert emit.call_count == 1
     feed = mine_path
     mine = session_client.get(f"{feed}?card_type=play").json()["results"]
     own_card = next(row for row in mine if row["id"] == str(cards[first.id].id))

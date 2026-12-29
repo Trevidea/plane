@@ -4,7 +4,8 @@ import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
 import Hls from "hls.js";
 
-import { observeVideoReadiness } from "@/helpers/workflow-diagnostics";
+import { beginCurrentWorkflow, observeVideoReadiness } from "@/helpers/workflow-diagnostics";
+import type { PlaybookWorkflowStep } from "@/helpers/workflow-diagnostics";
 import { resolveHlsPlaybackSource } from "../utils/hls-playback";
 
 type THlsVideoProps = {
@@ -15,6 +16,7 @@ type THlsVideoProps = {
   controls?: boolean;
   videoRef?: RefObject<HTMLVideoElement>;
   onError?: () => void;
+  diagnosticStep?: PlaybookWorkflowStep;
 };
 
 export const HlsVideo = ({
@@ -25,6 +27,7 @@ export const HlsVideo = ({
   controls = true,
   videoRef,
   onError,
+  diagnosticStep,
 }: THlsVideoProps) => {
   const fallbackRef = useRef<HTMLVideoElement | null>(null);
   const targetRef = videoRef ?? fallbackRef;
@@ -32,7 +35,7 @@ export const HlsVideo = ({
   useEffect(() => {
     const video = targetRef.current;
     if (!video || !src) return;
-    const diagnostic = observeVideoReadiness(video, autoPlay);
+    const diagnostic = observeVideoReadiness(video, autoPlay, () => beginCurrentWorkflow("playback", diagnosticStep));
     const playbackSrc = resolveHlsPlaybackSource(src, window.location.origin);
 
     // Prefer MediaSource playback: Chrome can advertise native HLS support
@@ -61,7 +64,7 @@ export const HlsVideo = ({
       video.removeAttribute("src");
       video.load();
     };
-  }, [src, targetRef, onError, autoPlay]);
+  }, [src, targetRef, onError, autoPlay, diagnosticStep]);
 
   return (
     <video

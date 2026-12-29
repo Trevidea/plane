@@ -5,6 +5,7 @@ import { AlertTriangle, Send, X } from "lucide-react";
 import {
   activateWorkflowDiagnostics,
   operationEndpoint,
+  playbookWorkflowLabels,
   validWorkflowPolicy,
   WorkflowObserver,
 } from "@/helpers/workflow-diagnostics";
@@ -53,7 +54,7 @@ function Notice({ observer, sharing }: { observer: WorkflowObserver; sharing: bo
     "coaching-card": "Card request",
     "media-finalization": "Media processing",
   };
-  const title = `${labels[notice.action]} ${notice.status === "completed-late" ? "confirmed after a delay" : notice.status === "failed" ? "reported a failure" : notice.status === "unverified" ? "confirmation is unverified" : notice.action === "upload" ? "progress was delayed" : "is taking longer than expected"}`;
+  const title = `${notice.workflow_step ? playbookWorkflowLabels[notice.workflow_step] : labels[notice.action]} ${notice.status === "completed-late" ? "confirmed after a delay" : notice.status === "failed" ? "reported a failure" : notice.status === "unverified" ? "confirmation is unverified" : notice.action === "upload" ? "progress was delayed" : "is taking longer than expected"}`;
   const canShare = incident?.can_share ?? sharing;
   const canSend = canShare && (!incident || ["not-submitted", "blocked"].includes(incident.submission_status));
   const request = async (mode: "save" | "send" | "status") => {

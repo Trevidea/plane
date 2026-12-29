@@ -1,13 +1,13 @@
 // Real reporting UI, Axios card writes, upload queue and existing job polling.
 // Only loopback fixture responses are used; no customer data or production calls.
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { createServer } from "node:http";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
+import { mkdtemp, readFile, readdir } from "node:fs/promises";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const { build } = require(process.env.ESBUILD_MODULE || "esbuild");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
@@ -79,11 +79,13 @@ try {
       import {WorkflowReporting} from './core/components/profile/diagnostics/workflow-reporting';
       import {MediaLibraryProvider,useMediaLibrary} from './ce/features/media-library/store/media-library-context';
       import {IssueService} from './core/services/issue/issue.service';
+      import {playbookService} from './core/services/playbook.service';
       import {observeVideoReadiness} from './helpers/workflow-diagnostics';
       const issue=new IssueService();
+      function MovePlay(){return <button onClick={()=>void playbookService.advanceAssignment({workspaceSlug:'school',projectId:'${project}'},'assignment','play','practiced').catch(()=>undefined)}>Move play</button>;}
       function Video(){const ref=React.useRef(null);React.useEffect(()=>{const diagnostic=observeVideoReadiness(ref.current,true);return()=>diagnostic.dispose();},[]);return <video aria-label="Playback fixture" ref={ref} autoPlay muted playsInline src="/ready.mp4" style={{width:320,maxWidth:'100%'}}/>;}
       function Controls(){const library=useMediaLibrary();const [playing,setPlaying]=React.useState(false);window.harness={jobs:()=>library.uploadJobs};return <main><h1>Workflow verification</h1><button onClick={()=>void issue.transitionCoachingCard('school','${project}','card','resolved').catch(()=>undefined)}>Move card</button><button onClick={()=>library.enqueueUploadBatch({workspaceSlug:'school',projectId:'${project}',files:[new File([new Uint8Array(32768)],'synthetic.mp4',{type:'video/mp4'})],meta:{source:'web'}})}>Upload video</button><button onClick={()=>library.trackTranscodeJob({workspaceSlug:'school',projectId:'${project}',packageId:'package',artifactId:'artifact',jobId:'job'})}>Track job</button><button onClick={()=>setPlaying(true)}>Play preview</button>{playing?<Video/>:null}</main>;}
-      createRoot(document.getElementById('root')).render(<MediaLibraryProvider><WorkflowReporting/><Controls/></MediaLibraryProvider>);
+      createRoot(document.getElementById('root')).render(<MediaLibraryProvider><WorkflowReporting/><Controls/><MovePlay/></MediaLibraryProvider>);
     `,
     },
     bundle: true,
@@ -114,21 +116,21 @@ try {
                 ? `export const useParams=()=>({workspaceSlug:'school',projectId:'${project}'});export const usePathname=()=>'/school/projects/${project}/media-library';`
                 : name === "staff-permissions"
                   ? `export const useUserReadOnly=()=>false;`
-                : name === "@plane/constants"
-                  ? `export const API_BASE_URL='';`
-                  : name === "@plane/types"
-                    ? `export const EIssueServiceType={ISSUES:'issues'};`
-                    : name === "@plane/utils"
-                      ? `export const getIssuesShouldFallbackToServer=()=>false;`
-                      : name.startsWith("@/local-db/")
-                        ? `export const persistence={};export const updateIssue=()=>{};export const addIssuesBulk=()=>{};export const deleteIssueFromLocal=()=>{};`
-                        : name === "@plane/shared-state"
-                          ? `export class FilterInstance{configManager={setAreConfigsReady(){},registerAll(){}}}`
-                          : name.includes("toast")
-                            ? `export const setToast=()=>{};export const TOAST_TYPE={SUCCESS:'success',ERROR:'error'};`
-                            : name.includes("media-items")
-                              ? `export const getDocumentThumbnailPath=()=>'';`
-                              : `export const mediaLibraryFiltersAdapter={};`,
+                  : name === "@plane/constants"
+                    ? `export const API_BASE_URL='';`
+                    : name === "@plane/types"
+                      ? `export const EIssueServiceType={ISSUES:'issues'};`
+                      : name === "@plane/utils"
+                        ? `export const getIssuesShouldFallbackToServer=()=>false;`
+                        : name.startsWith("@/local-db/")
+                          ? `export const persistence={};export const updateIssue=()=>{};export const addIssuesBulk=()=>{};export const deleteIssueFromLocal=()=>{};`
+                          : name === "@plane/shared-state"
+                            ? `export class FilterInstance{configManager={setAreConfigsReady(){},registerAll(){}}}`
+                            : name.includes("toast")
+                              ? `export const setToast=()=>{};export const TOAST_TYPE={SUCCESS:'success',ERROR:'error'};`
+                              : name.includes("media-items")
+                                ? `export const getDocumentThumbnailPath=()=>'';`
+                                : `export const mediaLibraryFiltersAdapter={};`,
           }));
         },
       },
@@ -163,7 +165,7 @@ try {
   });
   const passed = [];
   for (const width of [1440, 390])
-    for (const scenario of ["card", "upload", "finalization", "playback"]) {
+    for (const scenario of ["card", "playbook", "upload", "finalization", "playback"]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       page.setDefaultTimeout(20000);
       const errors = [],
@@ -174,6 +176,7 @@ try {
         release = [];
       let completed = false;
       page.on("pageerror", (error) => errors.push(error.message));
+      await page.route("**/auth/get-csrf-token/", (route) => route.fulfill({ json: { csrf_token: "fixture" } }));
       await page.route("**/api/**", async (route) => {
         const request = route.request(),
           url = new URL(request.url()),
@@ -192,7 +195,14 @@ try {
             if (submissions.length === 1) return route.fulfill({ status: 503, json: { error: "Fixture failure" } });
             return route.fulfill({
               status: 202,
-              json: { incident: { id: "a".repeat(32), reference: "LOCAL-ONLY", analysis_status: "completed", submission_status: "queued" } },
+              json: {
+                incident: {
+                  id: "a".repeat(32),
+                  reference: "LOCAL-ONLY",
+                  analysis_status: "completed",
+                  submission_status: "queued",
+                },
+              },
             });
           }
           reports.push(request.postDataJSON());
@@ -212,6 +222,10 @@ try {
         if (url.pathname.includes("/coaching-cards/")) {
           await new Promise((resolve) => release.push(resolve));
           return route.fulfill({ json: { id: "card", state_id: "resolved", coaching_card_data: {} } });
+        }
+        if (url.pathname.endsWith("/playbook/assignments/assignment/cards/play/stage/")) {
+          await new Promise((resolve) => release.push(resolve));
+          return route.fulfill({ json: { id: "play", stage: "practiced" } });
         }
         if (url.pathname.endsWith("/media-library/")) return route.fulfill({ json: { id: "package" } });
         if (url.pathname.endsWith("/artifacts/")) {
@@ -246,9 +260,14 @@ try {
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await page.clock.install();
       const action =
-        scenario === "card" ? "coaching-card" : scenario === "finalization" ? "media-finalization" : scenario;
+        scenario === "card" || scenario === "playbook"
+          ? "coaching-card"
+          : scenario === "finalization"
+            ? "media-finalization"
+            : scenario;
       const trigger = {
         card: "Move card",
+        playbook: "Move play",
         upload: "Upload video",
         finalization: "Track job",
         playback: "Play preview",
@@ -258,14 +277,18 @@ try {
           ? request.url().endsWith("/ready.mp4")
           : scenario === "card"
             ? request.url().includes("/coaching-cards/")
-            : scenario === "upload"
-              ? request.url().endsWith("/artifacts/")
-              : request.url().includes("/transcode/jobs/")
+            : scenario === "playbook"
+              ? request.url().endsWith("/stage/")
+              : scenario === "upload"
+                ? request.url().endsWith("/artifacts/")
+                : request.url().includes("/transcode/jobs/")
       );
       await page.getByRole("button", { name: trigger, exact: true }).click();
       await requestStarted;
       await page.clock.fastForward(budgets[action][0] + 500);
       await page.getByRole("complementary", { name: "Operation confirmation issue" }).waitFor();
+      if (scenario === "playbook")
+        await page.getByText("Play stage change is taking longer than expected", { exact: true }).waitFor();
       await page.getByRole("button", { name: "Report issue", exact: true }).click();
       const sendReport = page.getByRole("button", { name: "Send to Kanavio Support", exact: true });
       assert.equal(reports.length, 0, "Opening the dialog must not register or share a report");
@@ -296,6 +319,7 @@ try {
         upload: "upload.acknowledged",
         playback: "playback.ready",
         card: "coaching-card.acknowledged",
+        playbook: "coaching-card.acknowledged",
         finalization: "media-finalization.completed",
       }[scenario];
       await page.evaluate(() => Promise.resolve());
@@ -306,6 +330,11 @@ try {
       assert.equal(event.operation_id, reports[0].operation_id);
       assert.ok(measurements.every((item) => !("file_name" in item) && !("body" in item)));
       if (scenario === "card") assert.equal(business.length, 1, "No automatic card write retry");
+      if (scenario === "playbook") {
+        assert.equal(event.workflow_step, "playbook-stage");
+        assert.equal(business.length, 1, "No automatic Play stage write retry");
+        assert.equal(business[0].headers["x-kanavio-operation-id"], event.operation_id);
+      }
       if (scenario === "upload")
         assert.equal(
           business.filter((item) => item.url.endsWith("/artifacts/")).length,

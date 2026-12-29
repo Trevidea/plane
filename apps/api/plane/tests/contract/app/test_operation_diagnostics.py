@@ -22,6 +22,7 @@ def program(workspace, create_user, settings, tmp_path):
     key.write_text("a" * 43)
     key.chmod(0o600)
     settings.CUSTOMER_DIAGNOSTICS_ENABLED = True
+    settings.WEB_URL = "https://testserver"
     settings.CUSTOMER_DIAGNOSTICS_WORKSPACE = workspace.slug
     settings.CUSTOMER_DIAGNOSTICS_URL = "http://plane-coach:3021"
     settings.CUSTOMER_DIAGNOSTICS_BRIDGE_KEY_FILE = str(key)
@@ -160,6 +161,17 @@ class TestOperationDiagnostics:
         assert record["context"] == {"measurement_origin": "browser", "operation_policy_id": "b" * 64}
         assert record["duration_ms"] == 1200
 
+    def test_playbook_measurement_contains_only_allowlisted_label(self, session_client, workspace, program):
+        with patch("plane.app.views.workspace.operation_diagnostics.logger.info") as emit:
+            response = session_client.post(
+                endpoint(workspace, program, "measurement"),
+                {**measurement(), "workflow_step": "playbook-film-playback"},
+                format="json",
+                HTTP_ORIGIN="https://testserver",
+            )
+        assert response.status_code == 200
+        assert emit.call_args.kwargs["extra"]["attributes"]["action"] == "playbook-film-playback"
+
     @pytest.mark.parametrize(
         "change",
         [
@@ -170,6 +182,8 @@ class TestOperationDiagnostics:
             {"action": []},
             {"file_name": "private.mp4"},
             {"scope": "other/program"},
+            {"workflow_step": "private play title"},
+            {"workflow_step": "playbook-stage"},
         ],
     )
     def test_invalid_measurement_never_reaches_logger(self, session_client, workspace, program, change):
