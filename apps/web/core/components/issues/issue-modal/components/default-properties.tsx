@@ -11,8 +11,8 @@ import { useTranslation } from "@plane/i18n";
 // types
 import type { ISearchIssueResponse, TIssue } from "@plane/types";
 // ui
-// import { CustomMenu } from "@plane/ui";
-import { getDate, getTabIndex, isDateTimePast, renderFormattedPayloadDate } from "@plane/utils";
+import { Avatar } from "@plane/ui";
+import { getDate, getFileURL, getTabIndex, isDateTimePast, renderFormattedPayloadDate } from "@plane/utils";
 // components
 // import { CycleDropdown } from "@/components/dropdowns/cycle";
 import { CategoryDropdown } from "@/components/dropdowns/category-property";
@@ -32,6 +32,7 @@ import { TaskAssignment } from "@/components/issues/issue-detail/task-assignment
 // hooks
 import { parseOppositionTeam, serializeOppositionTeam } from "@/helpers/opposition-team";
 import { useProject } from "@/hooks/store/use-project";
+import { useUser } from "@/hooks/store/user";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // plane web components
 // import { IssueIdentifier } from "@/plane-web/components/issues/issue-details/issue-identifier";
@@ -104,6 +105,7 @@ export const IssueDefaultProperties: React.FC<TIssueDefaultPropertiesProps> = ob
   // store hooks
   const { t } = useTranslation();
   const { getProjectById } = useProject();
+  const { data: currentUser } = useUser();
   const { isMobile } = usePlatformOS();
   // derived values
   const projectDetails = getProjectById(projectId);
@@ -326,6 +328,16 @@ export const IssueDefaultProperties: React.FC<TIssueDefaultPropertiesProps> = ob
               </div>
             )}
           />
+          {(!id || isDraft) && currentUser && (
+            <div
+              className="inline-flex h-7 min-w-0 max-w-56 items-center gap-1.5 whitespace-nowrap rounded border border-custom-border-200 px-2 text-xs text-custom-text-200"
+              title={currentUser.display_name}
+            >
+              <span className="shrink-0">{t("common.created_by")}</span>
+              <Avatar name={currentUser.display_name} src={getFileURL(currentUser.avatar_url ?? "")} size="sm" />
+              <span className="min-w-0 truncate">{currentUser.display_name}</span>
+            </div>
+          )}
         </>
       )}
 
