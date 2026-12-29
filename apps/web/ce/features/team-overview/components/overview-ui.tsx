@@ -108,6 +108,7 @@ export function Panel({
   action,
   children,
   className,
+  scrollable = false,
 }: {
   icon: LucideIcon;
   title: string;
@@ -115,10 +116,11 @@ export function Panel({
   action: ReactNode;
   children: ReactNode;
   className?: string;
+  scrollable?: boolean;
 }) {
   return (
     <section className={cn(surface, "flex flex-col", className)}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-custom-background-80/50 text-custom-text-200">
             <Icon aria-hidden size={16} />
@@ -130,7 +132,18 @@ export function Panel({
         </div>
         <div className="empty:hidden">{action}</div>
       </div>
-      {children}
+      {scrollable ? (
+        <div
+          role="region"
+          aria-label={title}
+          tabIndex={0}
+          className={cn("vertical-scrollbar scrollbar-sm min-h-0 max-h-[clamp(16rem,55dvh,36rem)] grow", insetFocus)}
+        >
+          {children}
+        </div>
+      ) : (
+        children
+      )}
     </section>
   );
 }

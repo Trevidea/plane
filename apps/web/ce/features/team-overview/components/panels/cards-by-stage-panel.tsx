@@ -18,6 +18,7 @@ export function CardsByStagePanel({ base, stages, coaches, activeCount, openStag
       icon={BarChart3}
       title="Cards by stage"
       hint={`${plural(activeCount, "active card")}`}
+      scrollable
       action={
         <Link className={linkStyle} href={base + "/issues"}>
           Open Cards
@@ -41,24 +42,22 @@ export function CardsByStagePanel({ base, stages, coaches, activeCount, openStag
       <h3 className="mb-1 mt-3.5 border-t border-custom-border-200 pt-2.5 text-[12.5px] text-custom-text-300">
         Active cards by coach
       </h3>
-      <div className="max-h-48 overflow-y-auto">
-        {coaches.length ? (
-          coaches.map(([id, coach]) => (
-            <button key={id} className={cn(hoverRow, "min-h-[38px]")} onClick={() => openCoach(id)}>
-              <Initials name={coach.name} />
-              <span className="flex min-w-0 flex-1 flex-col @sm:flex-row @sm:items-center @sm:justify-between @sm:gap-2">
-                <span className="truncate font-medium">{coach.name}</span>
-                <span className={cn(meta, "@sm:shrink-0")}>
-                  {plural(coach.cards.length, "card")} · {coach.waiting} waiting on players
-                </span>
+      {coaches.length ? (
+        coaches.map(([id, coach]) => (
+          <button key={id} className={cn(hoverRow, "min-h-[38px]")} onClick={() => openCoach(id)}>
+            <Initials name={coach.name} />
+            <span className="flex min-w-0 flex-1 flex-col @sm:flex-row @sm:items-center @sm:justify-between @sm:gap-2">
+              <span className="truncate font-medium">{coach.name}</span>
+              <span className={cn(meta, "@sm:shrink-0")}>
+                {plural(coach.cards.length, "card")} · {coach.waiting} waiting on players
               </span>
-              <ChevronRight size={14} className="shrink-0 text-custom-text-300" />
-            </button>
-          ))
-        ) : (
-          <Empty>No active coaching cards.</Empty>
-        )}
-      </div>
+            </span>
+            <ChevronRight size={14} className="shrink-0 text-custom-text-300" />
+          </button>
+        ))
+      ) : (
+        <Empty>No active coaching cards.</Empty>
+      )}
     </Panel>
   );
 }
