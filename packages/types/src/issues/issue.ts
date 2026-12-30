@@ -280,6 +280,7 @@ export type TBaseIssue = {
   year: string | null;
   category: string | null;
   roster_player_id?: string | null;
+  roster_player_ids?: string[];
   position_group?: string | null;
   coaching_card_data?: TCoachingCardData | null;
 

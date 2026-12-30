@@ -6,6 +6,7 @@ import json
 from uuid import UUID
 
 # Django imports
+from django.conf import settings
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
 from django.core.serializers.json import DjangoJSONEncoder
@@ -96,7 +97,9 @@ class IssueListEndpoint(BaseAPIView):
         issue_ids = [issue_id for issue_id in issue_ids.split(",") if issue_id != ""]
 
         # Base queryset with basic filters
-        queryset = Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id, pk__in=issue_ids)
+        queryset = Issue.issue_objects.filter(
+            Issue.visible_in_plane(), workspace__slug=slug, project_id=project_id, pk__in=issue_ids
+        )
 
         # Apply filtering from filterset
         queryset = self.filter_queryset(queryset)
@@ -201,6 +204,7 @@ class IssueListEndpoint(BaseAPIView):
                 "work_item_type",
                 "sg_event_id",
                 "roster_player_id",
+                "roster_player_ids",
                 "position_group",
                 "coaching_card_data",
             )
@@ -281,7 +285,7 @@ class IssueViewSet(BaseViewSet):
         filters = issue_filters(query_params, "GET")
         order_by_param = request.GET.get("order_by", "-created_at")
 
-        issue_queryset = self.get_queryset()
+        issue_queryset = self.get_queryset().filter(Issue.visible_in_plane())
 
         # Apply rich filters
         issue_queryset = self.filter_queryset(issue_queryset)
@@ -486,6 +490,9 @@ class IssueViewSet(BaseViewSet):
     def create(self, request, slug, project_id):
         if request.data.get("category") == COACHING_CARD_CATEGORY:
             return Response({"detail": "Use the coaching card create API."}, status=status.HTTP_400_BAD_REQUEST)
+        kind = request.data.get("work_item_type", Issue.WorkItemType.TASK)
+        if kind == Issue.WorkItemType.TASK and not settings.PLANE_TASKS_ENABLED:
+            return Response({"detail": "Task creation is disabled."}, status=status.HTTP_403_FORBIDDEN)
         project = Project.objects.get(pk=project_id)
 
         serializer = IssueCreateSerializer(
@@ -579,6 +586,7 @@ class IssueViewSet(BaseViewSet):
                     "category",
                     "work_item_type",
                     "sg_event_id",
+                    "roster_player_ids",
                     "roster_player_id",
                     "coaching_card_data",
                 )
@@ -612,6 +620,7 @@ class IssueViewSet(BaseViewSet):
 
         issue = (
             Issue.objects.filter(
+                Issue.visible_in_plane(),
                 project_id=self.kwargs.get("project_id"),
                 workspace__slug=self.kwargs.get("slug"),
                 pk=pk,
@@ -1097,8 +1106,8 @@ class IssuePaginatedViewSet(BaseViewSet):
         # querying issues
         base_queryset = Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id)
 
-        base_queryset = base_queryset.order_by("updated_at")
-        queryset = self.get_queryset().order_by("updated_at")
+        base_queryset = base_queryset.filter(Issue.visible_in_plane()).order_by("updated_at")
+        queryset = self.get_queryset().filter(Issue.visible_in_plane()).order_by("updated_at")
 
         # validation for guest user
         project = Project.objects.get(pk=project_id, workspace__slug=slug)
@@ -1276,7 +1285,7 @@ class IssueDetailEndpoint(BaseAPIView):
                 )
 
         # Apply filtering from filterset
-        issue = self.filter_queryset(issue)
+        issue = self.filter_queryset(issue.filter(Issue.visible_in_plane()))
 
         # Apply legacy filters
         issue = issue.filter(**filters)
@@ -1415,7 +1424,7 @@ class IssueDetailIdentifierEndpoint(BaseAPIView):
 
         # Fetch the issue
         issue = (
-            Issue.objects.filter(project_id=project.id)
+            Issue.objects.filter(Issue.visible_in_plane(), project_id=project.id)
             .filter(workspace__slug=slug)
             .select_related("workspace", "project", "state", "parent")
             .prefetch_related("assignees", "labels", "issue_module__module")

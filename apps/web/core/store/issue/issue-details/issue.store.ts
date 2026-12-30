@@ -196,6 +196,7 @@ export class IssueStore implements IIssueStore {
       coaching_card_data:
         issue.coaching_card_data === undefined ? existingIssue?.coaching_card_data : issue.coaching_card_data,
       roster_player_id: issue.roster_player_id === undefined ? existingIssue?.roster_player_id : issue.roster_player_id,
+      roster_player_ids: issue.roster_player_ids ?? existingIssue?.roster_player_ids,
       position_group: issue.position_group === undefined ? existingIssue?.position_group : issue.position_group,
       target_date: issue?.target_date,
       completed_at: issue?.completed_at,

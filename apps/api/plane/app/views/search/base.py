@@ -84,6 +84,7 @@ class GlobalSearchEndpoint(BaseAPIView):
                 q |= Q(**{f"{field}__icontains": query})
 
         issues = Issue.issue_objects.filter(
+            Issue.visible_in_plane(),
             q,
             project__project_projectmember__member=self.request.user,
             project__project_projectmember__is_active=True,
@@ -355,6 +356,7 @@ class SearchEndpoint(BaseAPIView):
 
                     issues = (
                         Issue.issue_objects.filter(
+                            Issue.visible_in_plane(),
                             q,
                             project__project_projectmember__member=self.request.user,
                             project__project_projectmember__is_active=True,
@@ -561,6 +563,7 @@ class SearchEndpoint(BaseAPIView):
 
                     issues = (
                         Issue.issue_objects.filter(
+                            Issue.visible_in_plane(),
                             q,
                             project__project_projectmember__member=self.request.user,
                             project__project_projectmember__is_active=True,

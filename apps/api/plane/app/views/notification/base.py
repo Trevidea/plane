@@ -34,6 +34,7 @@ class NotificationViewSet(BaseViewSet, BasePaginator):
             super()
             .get_queryset()
             .filter(
+                Issue.visible_references(),
                 workspace__slug=self.kwargs.get("slug"),
                 receiver_id=self.request.user.id,
             )
@@ -57,7 +58,7 @@ class NotificationViewSet(BaseViewSet, BasePaginator):
         )
 
         notifications = (
-            Notification.objects.filter(workspace__slug=slug, receiver_id=request.user.id)
+            Notification.objects.filter(Issue.visible_references(), workspace__slug=slug, receiver_id=request.user.id)
             .filter(entity_name="issue")
             .annotate(is_inbox_issue=Exists(intake_issue))
             .annotate(is_intake_issue=Exists(intake_issue))
@@ -197,6 +198,7 @@ class UnreadNotificationEndpoint(BaseAPIView):
         # Watching Issues Count
         unread_notifications_count = (
             Notification.objects.filter(
+                Issue.visible_references(),
                 workspace__slug=slug,
                 receiver_id=request.user.id,
                 read_at__isnull=True,
@@ -208,6 +210,7 @@ class UnreadNotificationEndpoint(BaseAPIView):
         )
 
         mention_notifications_count = Notification.objects.filter(
+            Issue.visible_references(),
             workspace__slug=slug,
             receiver_id=request.user.id,
             read_at__isnull=True,
@@ -233,7 +236,9 @@ class MarkAllReadNotificationViewSet(BaseViewSet):
         type = request.data.get("type", "all")
 
         notifications = (
-            Notification.objects.filter(workspace__slug=slug, receiver_id=request.user.id, read_at__isnull=True)
+            Notification.objects.filter(
+                Issue.visible_references(), workspace__slug=slug, receiver_id=request.user.id, read_at__isnull=True
+            )
             .select_related("workspace", "project", "triggered_by", "receiver")
             .order_by("snoozed_till", "-created_at")
         )

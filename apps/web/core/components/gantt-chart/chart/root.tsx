@@ -20,6 +20,7 @@ import { getNumberOfDaysBetweenTwoDates, monthView, quarterView, weekView } from
 type ChartViewRootProps = {
   border: boolean;
   title: string;
+  headerContent?: React.ReactNode;
   loaderTitle: string;
   blockIds: string[];
   blockUpdateHandler: (block: any, payload: IBlockUpdateData) => void;
@@ -188,7 +189,9 @@ export const ChartViewRoot: FC<ChartViewRootProps> = observer((props) => {
         handleToday={handleToday}
         loaderTitle={loaderTitle}
         showToday={showToday}
-      />
+      >
+        {props.headerContent}
+      </GanttChartHeader>
       <GanttChartMainContent
         blockIds={blockIds}
         loadMoreBlocks={loadMoreBlocks}

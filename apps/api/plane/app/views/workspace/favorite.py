@@ -10,7 +10,7 @@ from django.db import IntegrityError
 
 # Module imports
 from plane.app.views.base import BaseAPIView
-from plane.db.models import UserFavorite, Workspace
+from plane.db.models import Issue, UserFavorite, Workspace
 from plane.app.serializers import UserFavoriteSerializer
 from plane.app.permissions import allow_permission, ROLE
 
@@ -38,7 +38,7 @@ class WorkspaceFavoriteEndpoint(BaseAPIView):
                 parent_id=None,
             ).exclude(entity_type="page")
         serializer = UserFavoriteSerializer(
-            favorites,
+            favorites.filter(Issue.visible_references(entity_field="entity_type")),
             many=True,
             context=(
                 {
@@ -120,7 +120,7 @@ class WorkspaceFavoriteGroupEndpoint(BaseAPIView):
                 parent_id=favorite_id,
             ).exclude(entity_type="page")
         serializer = UserFavoriteSerializer(
-            favorites,
+            favorites.filter(Issue.visible_references(entity_field="entity_type")),
             many=True,
             context=(
                 {

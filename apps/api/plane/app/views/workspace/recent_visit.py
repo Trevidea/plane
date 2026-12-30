@@ -4,7 +4,7 @@ from plane.utils.user_role_access import has_user_role, user_readonly_projects
 from rest_framework import status
 from rest_framework.response import Response
 
-from plane.db.models import UserRecentVisit
+from plane.db.models import Issue, UserRecentVisit
 from plane.app.serializers import WorkspaceRecentVisitSerializer
 
 # Modules imports
@@ -33,7 +33,9 @@ class UserRecentVisitViewSet(BaseViewSet):
         if entity_name:
             user_recent_visits = user_recent_visits.filter(entity_name=entity_name)
 
-        user_recent_visits = user_recent_visits.filter(entity_name__in=["issue", "page", "project"])
+        user_recent_visits = user_recent_visits.filter(
+            Issue.visible_references(), entity_name__in=["issue", "page", "project"]
+        )
 
         serializer = WorkspaceRecentVisitSerializer(
             user_recent_visits[:20],
