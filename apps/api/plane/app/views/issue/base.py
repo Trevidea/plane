@@ -201,6 +201,7 @@ class IssueListEndpoint(BaseAPIView):
                 "work_item_type",
                 "sg_event_id",
                 "roster_player_id",
+                "roster_player_ids",
                 "position_group",
                 "coaching_card_data",
             )
@@ -579,6 +580,7 @@ class IssueViewSet(BaseViewSet):
                     "category",
                     "work_item_type",
                     "sg_event_id",
+                    "roster_player_ids",
                     "roster_player_id",
                     "coaching_card_data",
                 )

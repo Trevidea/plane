@@ -1,4 +1,5 @@
 "use client";
+import { isEqual } from "lodash-es";
 import { observer } from "mobx-react";
 import useSWR from "swr";
 import { Users } from "lucide-react";
@@ -9,14 +10,15 @@ import { useMember } from "@/hooks/store/use-member";
 import { RosterService } from "@/services/roster.service";
 
 const rosterService = new RosterService();
+const PLAYER_PREFIX = "player:";
 
 type Props = {
-  issue: Pick<TIssue, "assignee_ids" | "roster_player_id">;
+  issue: Pick<TIssue, "assignee_ids" | "roster_player_ids" | "roster_player_id">;
   workspaceSlug: string;
   projectId: string;
   disabled?: boolean;
   tabIndex?: number;
-  onChange: (data: Partial<Pick<TIssue, "assignee_ids" | "roster_player_id">>) => void;
+  onChange: (data: Partial<Pick<TIssue, "assignee_ids" | "roster_player_ids">>) => void;
 };
 
 export const TaskAssignment = observer(function TaskAssignment({
@@ -51,20 +53,21 @@ export const TaskAssignment = observer(function TaskAssignment({
   const roster = players
     .filter((player) => player.program_id === projectId && (player.status === "active" || player.status === "injured"))
     .map((player) => ({
-      value: `player:${player.id}`,
+      value: `${PLAYER_PREFIX}${player.id}`,
       name: player.jersey_number ? `#${player.jersey_number} · ${player.player_name}` : player.player_name,
       role: "Roster player",
     }));
   const assignedCoaches = issue.assignee_ids ?? [];
-  const assignedPlayer = issue.roster_player_id ? `player:${issue.roster_player_id}` : null;
-  const selected = assignedPlayer ? [...assignedCoaches, assignedPlayer] : [...assignedCoaches];
-  const names = assignedCoaches.map((id) => getUserDetails(id)?.display_name || "Unavailable coach");
-  if (assignedPlayer) {
-    names.push(
-      roster.find((player) => player.value === assignedPlayer)?.name ??
+  const playerIds = issue.roster_player_ids ?? (issue.roster_player_id ? [issue.roster_player_id] : []);
+  const selected = [...assignedCoaches, ...playerIds.map((id) => PLAYER_PREFIX + id)];
+  const names = [
+    ...assignedCoaches.map((id) => getUserDetails(id)?.display_name || "Unavailable coach"),
+    ...playerIds.map(
+      (id) =>
+        roster.find((player) => player.value === PLAYER_PREFIX + id)?.name ??
         (isLoading ? "Loading player…" : "Unavailable player")
-    );
-  }
+    ),
+  ];
   const label = names.join(", ") || "None";
   const options = [...coaches, ...roster].map(({ value, name, role }) => ({
     value,
@@ -77,12 +80,16 @@ export const TaskAssignment = observer(function TaskAssignment({
     ),
   }));
 
-  // Coaches are multi-select. Choosing another player replaces the current roster link.
   const updateAssignment = (values: string[]) => {
-    const newPlayer = values.find((value) => value.startsWith("player:") && value !== assignedPlayer);
-    if (newPlayer) onChange({ roster_player_id: newPlayer.slice("player:".length) });
-    else if (assignedPlayer && !values.includes(assignedPlayer)) onChange({ roster_player_id: null });
-    else onChange({ assignee_ids: values.filter((value) => value !== assignedPlayer) });
+    const nextPlayers = values
+      .filter((value) => value.startsWith(PLAYER_PREFIX))
+      .map((value) => value.slice(PLAYER_PREFIX.length));
+    const nextCoaches = values.filter((value) => !value.startsWith(PLAYER_PREFIX));
+    // Only patch the group that changed so an unrelated assignment is preserved.
+    onChange({
+      ...(!isEqual(nextPlayers, playerIds) && { roster_player_ids: nextPlayers }),
+      ...(!isEqual(nextCoaches, assignedCoaches) && { assignee_ids: nextCoaches }),
+    });
   };
 
   const inForm = tabIndex !== undefined;
@@ -101,8 +108,10 @@ export const TaskAssignment = observer(function TaskAssignment({
               <span className="shrink-0 whitespace-nowrap">Assign to</span>
             </>
           )}
-          {assignedCoaches.length > 0 && <ButtonAvatars showTooltip userIds={assignedCoaches} />}
-          <span className="min-w-0 truncate">{label}</span>
+          {assignedCoaches.length > 0 && (!inForm || selected.length === 1) && (
+            <ButtonAvatars showTooltip userIds={assignedCoaches} />
+          )}
+          <span className="min-w-0 truncate">{inForm && names.length > 1 ? `${names.length} selected` : label}</span>
         </span>
       }
       value={selected}
@@ -120,7 +129,7 @@ export const TaskAssignment = observer(function TaskAssignment({
             <button
               type="button"
               className="block w-full px-3 py-1 text-left text-custom-text-300 hover:bg-custom-background-80"
-              onClick={() => onChange({ assignee_ids: [], roster_player_id: null })}
+              onClick={() => onChange({ assignee_ids: [], roster_player_ids: [] })}
             >
               Clear assignments
             </button>
