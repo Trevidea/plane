@@ -240,7 +240,7 @@ class UserWorkspaceDashboardEndpoint(BaseAPIView):
             else {}
         )
         issue_activities = (
-            IssueActivity.objects.filter(**scoped)
+            IssueActivity.objects.filter(Issue.visible_in_plane(prefix="issue__"), **scoped)
             .filter(
                 actor=request.user,
                 workspace__slug=slug,
@@ -254,9 +254,9 @@ class UserWorkspaceDashboardEndpoint(BaseAPIView):
 
         month = request.GET.get("month", 1)
 
+        visible_issues = Issue.issue_objects.filter(Issue.visible_in_plane(), **scoped)
         completed_issues = (
-            Issue.issue_objects.filter(**scoped)
-            .filter(
+            visible_issues.filter(
                 assignees__in=[request.user],
                 workspace__slug=slug,
                 completed_at__month=month,
@@ -269,66 +269,48 @@ class UserWorkspaceDashboardEndpoint(BaseAPIView):
             .order_by("week_in_month")
         )
 
-        assigned_issues = (
-            Issue.issue_objects.filter(**scoped).filter(workspace__slug=slug, assignees__in=[request.user]).count()
-        )
+        assigned_issues = visible_issues.filter(workspace__slug=slug, assignees__in=[request.user]).count()
 
-        pending_issues_count = (
-            Issue.issue_objects.filter(**scoped)
-            .filter(
-                ~Q(state__group__in=["completed", "cancelled"]),
-                workspace__slug=slug,
-                assignees__in=[request.user],
-            )
-            .count()
-        )
+        pending_issues_count = visible_issues.filter(
+            ~Q(state__group__in=["completed", "cancelled"]),
+            workspace__slug=slug,
+            assignees__in=[request.user],
+        ).count()
 
-        completed_issues_count = (
-            Issue.issue_objects.filter(**scoped)
-            .filter(workspace__slug=slug, assignees__in=[request.user], state__group="completed")
-            .count()
-        )
+        completed_issues_count = visible_issues.filter(
+            workspace__slug=slug, assignees__in=[request.user], state__group="completed"
+        ).count()
 
         issues_due_week = (
-            Issue.issue_objects.filter(**scoped)
-            .filter(workspace__slug=slug, assignees__in=[request.user])
+            visible_issues.filter(workspace__slug=slug, assignees__in=[request.user])
             .annotate(target_week=ExtractWeek("target_date"))
             .filter(target_week=timezone.now().date().isocalendar()[1])
             .count()
         )
 
         state_distribution = (
-            Issue.issue_objects.filter(**scoped)
-            .filter(workspace__slug=slug, assignees__in=[request.user])
+            visible_issues.filter(workspace__slug=slug, assignees__in=[request.user])
             .annotate(state_group=F("state__group"))
             .values("state_group")
             .annotate(state_count=Count("state_group"))
             .order_by("state_group")
         )
 
-        overdue_issues = (
-            Issue.issue_objects.filter(**scoped)
-            .filter(
-                ~Q(state__group__in=["completed", "cancelled"]),
-                workspace__slug=slug,
-                assignees__in=[request.user],
-                target_date__lt=timezone.now(),
-                completed_at__isnull=True,
-            )
-            .values("id", "name", "workspace__slug", "project_id", "target_date")
-        )
+        overdue_issues = visible_issues.filter(
+            ~Q(state__group__in=["completed", "cancelled"]),
+            workspace__slug=slug,
+            assignees__in=[request.user],
+            target_date__lt=timezone.now(),
+            completed_at__isnull=True,
+        ).values("id", "name", "workspace__slug", "project_id", "target_date")
 
-        upcoming_issues = (
-            Issue.issue_objects.filter(**scoped)
-            .filter(
-                ~Q(state__group__in=["completed", "cancelled"]),
-                start_date__gte=timezone.now(),
-                workspace__slug=slug,
-                assignees__in=[request.user],
-                completed_at__isnull=True,
-            )
-            .values("id", "name", "workspace__slug", "project_id", "start_date")
-        )
+        upcoming_issues = visible_issues.filter(
+            ~Q(state__group__in=["completed", "cancelled"]),
+            start_date__gte=timezone.now(),
+            workspace__slug=slug,
+            assignees__in=[request.user],
+            completed_at__isnull=True,
+        ).values("id", "name", "workspace__slug", "project_id", "start_date")
 
         return Response(
             {

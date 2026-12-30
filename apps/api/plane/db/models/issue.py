@@ -89,7 +89,9 @@ class IssueManager(SoftDeletionManager):
 
     def sub_issues(self, **filters):
         # A coaching card's parent identifies its source event, not a task hierarchy.
-        return self.filter(parent__isnull=False, **filters).exclude(category=COACHING_CARD_CATEGORY)
+        return self.filter(self.model.visible_in_plane(), parent__isnull=False, **filters).exclude(
+            category=COACHING_CARD_CATEGORY
+        )
 
     def including_archived_projects(self, *, include_archived_issues=False):
         queryset = (
@@ -205,6 +207,19 @@ class Issue(ProjectBaseModel):
     )
 
     issue_objects = IssueManager()
+
+    @classmethod
+    def visible_in_plane(cls, *, prefix=""):
+        """Limit Plane display queries without affecting storage, imports or background jobs."""
+        return Q() if settings.PLANE_TASKS_ENABLED else ~Q(**{f"{prefix}work_item_type": cls.WorkItemType.TASK})
+
+    @classmethod
+    def visible_references(cls, *, entity_field="entity_name"):
+        """Recent visits, favorites and notifications store a generic entity ID."""
+        if settings.PLANE_TASKS_ENABLED:
+            return Q()
+        task = cls.objects.filter(pk=models.OuterRef("entity_identifier"), work_item_type=cls.WorkItemType.TASK)
+        return ~(Q(**{entity_field: "issue"}) & models.Exists(task))
 
     class Meta:
         verbose_name = "Issue"

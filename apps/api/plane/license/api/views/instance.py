@@ -27,9 +27,16 @@ class InstanceEndpoint(BaseAPIView):
             return [InstanceAdminPermission()]
         return [AllowAny()]
 
-    @cache_response(60 * 60 * 2, user=False)
     @method_decorator(cache_control(private=True, max_age=12))
     def get(self, request):
+        response = self._instance_info(request)
+        # Apply runtime flags even when the instance configuration is cached.
+        if "config" in response.data:
+            response.data["config"]["tasks_enabled"] = settings.PLANE_TASKS_ENABLED
+        return response
+
+    @cache_response(60 * 60 * 2, user=False)
+    def _instance_info(self, request):
         instance = Instance.objects.first()
 
         # get the instance

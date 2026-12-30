@@ -37,6 +37,7 @@ export interface IInstance {
 }
 
 export interface IInstanceConfig {
+  tasks_enabled?: boolean;
   enable_signup: boolean;
   is_workspace_creation_disabled: boolean;
   is_google_enabled: boolean;

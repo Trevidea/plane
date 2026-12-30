@@ -82,6 +82,7 @@ class ModuleIssueViewSet(BaseViewSet):
     def get_queryset(self):
         return (
             Issue.issue_objects.filter(
+                Issue.visible_in_plane(),
                 project_id=self.kwargs.get("project_id"),
                 workspace__slug=self.kwargs.get("slug"),
                 issue_module__module_id=self.kwargs.get("module_id"),

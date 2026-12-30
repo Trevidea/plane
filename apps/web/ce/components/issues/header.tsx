@@ -25,7 +25,7 @@ import { Breadcrumbs, Header } from "@plane/ui";
 // components
 import { CountChip } from "@/components/common/count-chip";
 import { HeaderFilters } from "@/components/issues/filters";
-import { EventFilters } from "@/components/issues/issue-layouts/calendar/event-filters";
+import { EventFilters, useTasksEnabled } from "@/components/issues/issue-layouts/calendar/event-filters";
 import { LayoutSelection } from "@/components/issues/issue-layouts/filters/header/layout-selection";
 import { CreateUpdateIssueModal } from "@/components/issues/issue-modal/modal";
 // helpers
@@ -56,6 +56,7 @@ export const IssuesHeader = observer(({ teamActivity = false, playAssignments = 
   const { currentProjectDetails, loader } = useProject();
 
   const { toggleCreateIssueModal } = useCommandPalette();
+  const tasksEnabled = useTasksEnabled();
   const [isTaskOpen, setIsTaskOpen] = useState(false);
   const { allowPermissions } = useUserPermissions();
   const { isMobile } = usePlatformOS();
@@ -136,7 +137,16 @@ export const IssuesHeader = observer(({ teamActivity = false, playAssignments = 
             />
           </div>
         ) : null}
-        {teamActivity && canUserCreateIssue && (
+        {teamActivity && canUserCreateIssue && !tasksEnabled && (
+          <Button
+            size="sm"
+            onClick={() => toggleCreateIssueModal(true, EIssuesStoreType.PROJECT)}
+            data-ph-element={WORK_ITEM_TRACKER_ELEMENTS.HEADER_ADD_BUTTON.WORK_ITEMS}
+          >
+            Add scheduled event
+          </Button>
+        )}
+        {teamActivity && canUserCreateIssue && tasksEnabled && (
           <>
             <Menu as="div" className="relative">
               <Menu.Button

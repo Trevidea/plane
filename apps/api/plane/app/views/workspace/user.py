@@ -154,6 +154,7 @@ class WorkspaceUserProfileIssuesEndpoint(BaseAPIView):
 
         order_by_param = request.GET.get("order_by", "-created_at")
         issue_queryset = Issue.issue_objects.filter(
+            Issue.visible_in_plane(),
             id__in=Issue.issue_objects.filter(
                 Q(assignees__in=[user_id]) | Q(created_by_id=user_id) | Q(issue_subscribers__subscriber_id=user_id),
                 workspace__slug=slug,
@@ -389,6 +390,7 @@ class WorkspaceUserActivityEndpoint(BaseAPIView):
         projects = request.query_params.getlist("project", [])
 
         queryset = IssueActivity.objects.filter(
+            Issue.visible_in_plane(prefix="issue__"),
             ~Q(field__in=["comment", "vote", "reaction", "draft"]),
             workspace__slug=slug,
             project__project_projectmember__member=request.user,
@@ -412,8 +414,9 @@ class WorkspaceUserProfileStatsEndpoint(BaseAPIView):
     def get(self, request, slug, user_id):
         filters = issue_filters(request.query_params, "GET")
 
+        visible_issues = Issue.issue_objects.filter(Issue.visible_in_plane())
         state_distribution = (
-            Issue.issue_objects.filter(
+            visible_issues.filter(
                 (Q(assignees__in=[user_id]) & Q(issue_assignee__deleted_at__isnull=True)),
                 workspace__slug=slug,
                 project__project_projectmember__member=request.user,
@@ -429,7 +432,7 @@ class WorkspaceUserProfileStatsEndpoint(BaseAPIView):
         priority_order = ["urgent", "high", "medium", "low", "none"]
 
         priority_distribution = (
-            Issue.issue_objects.filter(
+            visible_issues.filter(
                 (Q(assignees__in=[user_id]) & Q(issue_assignee__deleted_at__isnull=True)),
                 workspace__slug=slug,
                 project__project_projectmember__member=request.user,
@@ -450,7 +453,7 @@ class WorkspaceUserProfileStatsEndpoint(BaseAPIView):
         )
 
         created_issues = (
-            Issue.issue_objects.filter(
+            visible_issues.filter(
                 workspace__slug=slug,
                 project__project_projectmember__member=request.user,
                 project__project_projectmember__is_active=True,
@@ -461,7 +464,7 @@ class WorkspaceUserProfileStatsEndpoint(BaseAPIView):
         )
 
         assigned_issues_count = (
-            Issue.issue_objects.filter(
+            visible_issues.filter(
                 (Q(assignees__in=[user_id]) & Q(issue_assignee__deleted_at__isnull=True)),
                 workspace__slug=slug,
                 project__project_projectmember__member=request.user,
@@ -472,7 +475,7 @@ class WorkspaceUserProfileStatsEndpoint(BaseAPIView):
         )
 
         pending_issues_count = (
-            Issue.issue_objects.filter(
+            visible_issues.filter(
                 ~Q(state__group__in=["completed", "cancelled"]),
                 (Q(assignees__in=[user_id]) & Q(issue_assignee__deleted_at__isnull=True)),
                 workspace__slug=slug,
@@ -484,7 +487,7 @@ class WorkspaceUserProfileStatsEndpoint(BaseAPIView):
         )
 
         completed_issues_count = (
-            Issue.issue_objects.filter(
+            visible_issues.filter(
                 (Q(assignees__in=[user_id]) & Q(issue_assignee__deleted_at__isnull=True)),
                 workspace__slug=slug,
                 state__group="completed",
@@ -539,6 +542,7 @@ class UserActivityGraphEndpoint(BaseAPIView):
     def get(self, request, slug):
         issue_activities = (
             IssueActivity.objects.filter(
+                Issue.visible_in_plane(prefix="issue__"),
                 actor=request.user,
                 workspace__slug=slug,
                 created_at__date__gte=date.today() + relativedelta(months=-6),
@@ -558,6 +562,7 @@ class UserIssueCompletedGraphEndpoint(BaseAPIView):
 
         issues = (
             Issue.issue_objects.filter(
+                Issue.visible_in_plane(),
                 assignees__in=[request.user],
                 workspace__slug=slug,
                 completed_at__month=month,

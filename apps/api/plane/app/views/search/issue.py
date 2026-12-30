@@ -105,6 +105,7 @@ class IssueSearchEndpoint(BaseAPIView):
         issue_id = request.query_params.get("issue_id", False)
 
         issues = Issue.issue_objects.filter(
+            Issue.visible_in_plane(),
             workspace__slug=slug,
             project__project_projectmember__member=self.request.user,
             project__project_projectmember__is_active=True,
