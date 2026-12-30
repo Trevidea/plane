@@ -77,6 +77,7 @@ class IssueFlatSerializer(BaseSerializer):
             "work_item_type",
             "sg_event_id",
             "roster_player_id",
+            "roster_player_ids",
             "position_group",
             "coaching_card_data",
         ]
@@ -112,6 +113,7 @@ class IssueCreateSerializer(BaseSerializer):
         required=False,
     )
     roster_player_id = serializers.UUIDField(required=False, allow_null=True)
+    roster_player_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
     work_item_type = WorkItemTypeField()
     opposition_team = serializers.JSONField(required=False, allow_null=True)
     project_id = serializers.UUIDField(source="project.id", read_only=True)
@@ -154,18 +156,23 @@ class IssueCreateSerializer(BaseSerializer):
             attrs["sport"] = project_sport
 
         kind = validate_work_item_type(attrs, self.instance)
-        if "roster_player_id" in attrs:
-            if kind != Issue.WorkItemType.TASK:
-                attrs.pop("roster_player_id")
-            elif (
-                attrs["roster_player_id"]
-                and not RosterPlayer.objects.filter(
-                    pk=attrs["roster_player_id"],
-                    project_id=self.context["project_id"],
-                    status__in=[RosterPlayerStatus.ACTIVE, RosterPlayerStatus.INJURED],
-                ).exists()
-            ):
-                raise serializers.ValidationError({"roster_player_id": "Select a current player from this program."})
+        if kind != Issue.WorkItemType.TASK:
+            attrs.pop("roster_player_id", None)
+            attrs.pop("roster_player_ids", None)
+        elif "roster_player_ids" in attrs or "roster_player_id" in attrs:
+            # Older clients send and display only the first assigned player.
+            field = "roster_player_ids" if "roster_player_ids" in attrs else "roster_player_id"
+            single = attrs.get("roster_player_id")
+            players = list(dict.fromkeys(attrs.get("roster_player_ids", [single] if single else [])))
+            eligible = RosterPlayer.objects.filter(
+                pk__in=players,
+                project_id=self.context["project_id"],
+                status__in=[RosterPlayerStatus.ACTIVE, RosterPlayerStatus.INJURED],
+            )
+            if eligible.count() != len(players):
+                raise serializers.ValidationError({field: "Select current players from this program."})
+            attrs["roster_player_ids"] = players
+            attrs["roster_player_id"] = players[0] if players else None
 
         if kind == Issue.WorkItemType.SCHEDULED_EVENT:
             if season_error := get_issue_season_date_error(attrs, self.instance, project_season):
@@ -866,6 +873,7 @@ class IssueSerializer(DynamicBaseSerializer):
             "work_item_type",
             "sg_event_id",
             "roster_player_id",
+            "roster_player_ids",
             "position_group",
             "coaching_card_data",
         ]
@@ -929,6 +937,7 @@ class IssueListDetailSerializer(serializers.Serializer):
             "work_item_type": instance.work_item_type,
             "sg_event_id": instance.sg_event_id,
             "roster_player_id": instance.roster_player_id,
+            "roster_player_ids": instance.roster_player_ids,
             "position_group": instance.position_group,
             "coaching_card_data": instance.coaching_card_data,
         }

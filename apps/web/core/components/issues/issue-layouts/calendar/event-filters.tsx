@@ -2,11 +2,13 @@
 
 import type { ReactNode } from "react";
 import { createContext, useContext, useMemo, useState } from "react";
+import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { ChevronDown, ListFilter, Search } from "lucide-react";
 import { cn, getDate, renderFormattedPayloadDate } from "@plane/utils";
 import { DateRangeDropdown } from "@/components/dropdowns/date-range";
+import { useInstance } from "@/hooks/store/use-instance";
 import { IssueService } from "@/services/issue/issue.service";
 import { FiltersDropdown } from "../filters/header/helpers/dropdown";
 import { FilterHeader } from "../filters/header/helpers/filter-header";
@@ -34,16 +36,22 @@ function filterCount(filters: TEventFilters) {
 }
 
 type Props = {
+  tasksEnabled: boolean;
   value: TEventFilters;
   onChange: (filters: TEventFilters) => void;
 };
 
 const EventFiltersContext = createContext<Props | null>(null);
 
-export function EventFiltersProvider({ children }: { children: ReactNode }) {
+export const EventFiltersProvider = observer(function EventFiltersProvider({ children }: { children: ReactNode }) {
+  const tasksEnabled = useInstance().config?.tasks_enabled === true;
   const [value, onChange] = useState<TEventFilters>(EMPTY_EVENT_FILTERS);
-  const filters = useMemo(() => ({ value, onChange }), [value]);
+  const filters = useMemo(() => ({ value, onChange, tasksEnabled }), [value, tasksEnabled]);
   return <EventFiltersContext.Provider value={filters}>{children}</EventFiltersContext.Provider>;
+});
+
+export function useTasksEnabled() {
+  return useContext(EventFiltersContext)?.tasksEnabled ?? false;
 }
 
 export function useIsTeamActivity() {
@@ -120,7 +128,7 @@ function FilterSection({ label, children }: { label: string; children: ReactNode
   );
 }
 
-function EventFilterPanel({ value, onChange }: Props) {
+function EventFilterPanel({ value, onChange, tasksEnabled }: Props) {
   const { workspaceSlug, projectId } = useParams<{ workspaceSlug: string; projectId: string }>();
   const [search, setSearch] = useState("");
   const { data, isLoading, error, mutate } = useSWR(
@@ -178,6 +186,7 @@ function EventFilterPanel({ value, onChange }: Props) {
           </button>
         )}
         {sections.map(({ key, label, allLabel }) => {
+          if (key === "activity_types" && !tasksEnabled) return null;
           const selected = value[key];
           const labels = key === "activity_types" ? activityLabels : key === "coaches" ? coaches : undefined;
           const items = Array.from(new Set([...options[key], ...selected]))

@@ -69,16 +69,16 @@ function TaskAssignmentField({
   tabIndex: number;
 }) {
   const { field: coaches } = useController({ control, name: "assignee_ids", defaultValue: [] });
-  const { field: player } = useController({ control, name: "roster_player_id", defaultValue: null });
+  const { field: players } = useController({ control, name: "roster_player_ids", defaultValue: [] });
   return (
     <TaskAssignment
       workspaceSlug={workspaceSlug}
       projectId={projectId}
       tabIndex={tabIndex}
-      issue={{ assignee_ids: coaches.value, roster_player_id: player.value }}
+      issue={{ assignee_ids: coaches.value, roster_player_ids: players.value }}
       onChange={(data) => {
         if (data.assignee_ids !== undefined) coaches.onChange(data.assignee_ids);
-        if (data.roster_player_id !== undefined) player.onChange(data.roster_player_id);
+        if (data.roster_player_ids !== undefined) players.onChange(data.roster_player_ids);
         handleFormChange();
       }}
     />

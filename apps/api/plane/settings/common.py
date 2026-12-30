@@ -85,6 +85,8 @@ PLAYER_APP_API_URL = os.environ.get("PLAYER_APP_API_URL", "")
 PLAYER_APP_WEB_URL = os.environ.get("PLAYER_APP_WEB_URL", "")
 ROSTER_ACCOUNT_DELETION_ENABLED = os.environ.get("ROSTER_ACCOUNT_DELETION_ENABLED", "0") == "1"
 
+PLANE_TASKS_ENABLED = os.environ.get("PLANE_TASKS_ENABLED", "false").strip().lower() == "true"
+
 # Root Urls
 ROOT_URLCONF = "plane.urls"
 
