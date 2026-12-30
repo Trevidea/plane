@@ -29,7 +29,8 @@ export type PlayFilmStatus = PlayFilm & {
   id: string | null;
   state: "approved" | "unapproved" | "unavailable";
 };
-export type PlayFilmApproval = PlayFilm & { title: string; id: string; available: boolean };
+type PlayFilmApprovalReceipt = PlayFilm & { title: string; id: string };
+export type PlayFilmApproval = PlayFilmApprovalReceipt & { available: boolean };
 export type PlaySequenceStep = { id: string; text: string };
 export type PlayDraftContent = {
   basics?: PlayBasics;
@@ -264,7 +265,7 @@ class PlaybookService extends APIService {
 
   approveFilm(address: ProgramAddress, item: PlayFilm, approval_reference: string) {
     const { package_id, artifact_id } = item;
-    return this.write<PlayFilmApproval>("post", path(address, "film-approvals"), {
+    return this.write<PlayFilmApprovalReceipt>("post", path(address, "film-approvals"), {
       package_id,
       artifact_id,
       approval_reference,
