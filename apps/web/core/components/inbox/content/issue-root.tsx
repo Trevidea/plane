@@ -27,7 +27,7 @@ import { useMember } from "@/hooks/store/use-member";
 import { useProject } from "@/hooks/store/use-project";
 import { useProjectInbox } from "@/hooks/store/use-project-inbox";
 import { useUser } from "@/hooks/store/user";
-import useReloadConfirmations from "@/hooks/use-reload-confirmation";
+import { useNavigationConfirmation } from "@/hooks/use-navigation-confirmation";
 // store types
 import { DeDupeIssuePopoverRoot } from "@/plane-web/components/de-dupe/duplicate-popover";
 import { useDebouncedDuplicateIssues } from "@/plane-web/hooks/use-debounced-duplicate-issues";
@@ -59,19 +59,15 @@ export const InboxIssueMainContent: React.FC<Props> = observer((props) => {
   const { loader } = useProjectInbox();
   const { getProjectById } = useProject();
   const { removeIssue, archiveIssue } = useIssueDetail();
-  // reload confirmation
-  const { setShowAlert } = useReloadConfirmations(isSubmitting === "submitting");
+  const navigationConfirmation = useNavigationConfirmation(isSubmitting === "submitting");
 
   useEffect(() => {
     if (isSubmitting === "submitted") {
-      setShowAlert(false);
       setTimeout(async () => {
         setIsSubmitting("saved");
       }, 3000);
-    } else if (isSubmitting === "submitting") {
-      setShowAlert(true);
     }
-  }, [isSubmitting, setShowAlert, setIsSubmitting]);
+  }, [isSubmitting, setIsSubmitting]);
 
   // derived values
   const issue = inboxIssue.issue;
@@ -168,6 +164,7 @@ export const InboxIssueMainContent: React.FC<Props> = observer((props) => {
 
   return (
     <>
+      {navigationConfirmation}
       <div className="rounded-lg space-y-4">
         {duplicateIssues.length > 0 && (
           <DeDupeIssuePopoverRoot

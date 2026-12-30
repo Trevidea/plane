@@ -236,19 +236,18 @@ try {
   await modalTitle.waitFor({ state: "hidden" });
   assert.equal(await name.inputValue(), " ");
 
-  // An actual unload must still use the browser's native protection.
-  await name.click();
-  const unload = page.waitForEvent("dialog", { predicate: (dialog) => dialog.type() === "beforeunload" });
-  const reload = page.reload({ timeout: 10_000 }).catch(() => undefined);
-  await unload;
-  await reload;
-  assert.deepEqual(native, ["beforeunload"]);
-  assert.equal(await name.inputValue(), " ");
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 90_000 });
+  await name.waitFor();
+  assert.deepEqual(native, []);
+  assert.equal(await name.inputValue(), saved.name);
+  await name.fill("Unsaved after reload");
   await back.click();
   await modal.getByRole("button", { name: "Discard changes" }).click();
   await page.waitForURL((url) => url.pathname === pagesPath);
-  assert.deepEqual(native, ["beforeunload"]);
-  console.log("PASS: keep editing, discard, failed save, save and leave, invalid name, and native unload protection.");
+  assert.deepEqual(native, []);
+  console.log(
+    "PASS: keep editing, discard, failed save, save and leave, invalid name, and reload without a native dialog."
+  );
 } finally {
   await browser.close();
 }

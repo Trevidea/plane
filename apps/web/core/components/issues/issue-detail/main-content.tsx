@@ -14,7 +14,7 @@ import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useMember } from "@/hooks/store/use-member";
 import { useProject } from "@/hooks/store/use-project";
 import { useUser } from "@/hooks/store/user";
-import useReloadConfirmations from "@/hooks/use-reload-confirmation";
+import { useNavigationConfirmation } from "@/hooks/use-navigation-confirmation";
 import useSize from "@/hooks/use-window-size";
 // plane web components
 import { DeDupeIssuePopoverRoot } from "@/plane-web/components/de-dupe/duplicate-popover";
@@ -60,7 +60,7 @@ export const IssueMainContent: React.FC<Props> = observer((props) => {
     peekIssue,
   } = useIssueDetail();
   const { getProjectById } = useProject();
-  const { setShowAlert } = useReloadConfirmations(isSubmitting === "submitting");
+  const navigationConfirmation = useNavigationConfirmation(isSubmitting === "submitting");
   // derived values
   const projectDetails = getProjectById(projectId);
   const issue = issueId ? getIssueById(issueId) : undefined;
@@ -78,10 +78,9 @@ export const IssueMainContent: React.FC<Props> = observer((props) => {
 
   useEffect(() => {
     if (isSubmitting === "submitted") {
-      setShowAlert(false);
       setTimeout(async () => setIsSubmitting("saved"), 2000);
-    } else if (isSubmitting === "submitting") setShowAlert(true);
-  }, [isSubmitting, setShowAlert, setIsSubmitting]);
+    }
+  }, [isSubmitting, setIsSubmitting]);
 
   if (!issue || !issue.project_id) return <></>;
 
@@ -90,6 +89,7 @@ export const IssueMainContent: React.FC<Props> = observer((props) => {
 
   return (
     <>
+      {navigationConfirmation}
       <div className="rounded-lg space-y-4">
         {issue.parent_id && (
           <IssueParentDetail

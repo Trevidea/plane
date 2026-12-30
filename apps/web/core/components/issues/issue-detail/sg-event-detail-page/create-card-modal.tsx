@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronDown, PanelsTopLeft, UserRound, X } from "lucide-react";
 import { Dialog } from "@headlessui/react";
 import type { IRosterPlayer, TCoachingCardGroupAssignment } from "@plane/types";
 import { Button, EModalWidth, ModalCore } from "@plane/ui";
 import { cn } from "@plane/utils";
+import { ConfirmationDialog } from "@/components/common/confirmation-dialog";
+import type { Confirmation } from "@/components/common/confirmation-dialog";
 import { UserGroupIcon } from "@/components/icons/user-group-icon";
 import type { TCustomPlaylist } from "@/services/media-library.service";
 import type { PlayAssignmentDraft, PlayAssignmentValues, PlayPublishPayload } from "@/services/playbook.service";
@@ -114,6 +116,7 @@ export const CreateCardModal = ({
   const [draftNotice, setDraftNotice] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [retryPayload, setRetryPayload] = useState<PlayPublishPayload | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const linkedPlayers = useMemo(() => getLinkedCardPlayers(rosterPlayers), [rosterPlayers]);
   const selectedPlayers = useMemo(
     () => selectedPlayerIds.flatMap((id) => linkedPlayers.find((player) => player.id === id) ?? []),
@@ -149,13 +152,6 @@ export const CreateCardModal = ({
   const draftSnapshot = JSON.stringify(draftValues);
   const [savedSnapshot, setSavedSnapshot] = useState(draftSnapshot);
   const unsavedDraft = Boolean(playSource && draftSnapshot !== savedSnapshot);
-  const warnBeforeLeaving = unsavedDraft || Boolean(retryPayload);
-  useEffect(() => {
-    if (!warnBeforeLeaving) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [warnBeforeLeaving]);
   const canSubmit =
     !isSubmitting &&
     !savingDraft &&
@@ -168,11 +164,19 @@ export const CreateCardModal = ({
           !selectedGroupIds.length ||
           (!groupLoading && !groupError && !groupUnavailable))));
   const handleClose = () => {
-    if (isSubmitting || savingDraft) return;
-    if (retryPayload && !window.confirm("This assignment may already have been published. Close without checking?"))
+    if (isSubmitting || savingDraft || confirmation) return;
+    if (retryPayload || unsavedDraft) {
+      setConfirmation({
+        title: retryPayload ? "Close without checking publish?" : "Close without saving?",
+        description: retryPayload
+          ? "This assignment may already have been published. Retry the publish to check whether the cards were created."
+          : "Changes since your last save will be lost.",
+        confirmLabel: retryPayload ? "Close assignment" : "Close without saving",
+        cancelLabel: "Keep editing",
+        onConfirm: onClose,
+      });
       return;
-    if (!retryPayload && unsavedDraft && !window.confirm("Close without saving changes to this assignment draft?"))
-      return;
+    }
     onClose();
   };
   const checkDueDate = () => {
@@ -197,8 +201,7 @@ export const CreateCardModal = ({
     }
   };
   const discardDraft = async () => {
-    if (!playSource || isSubmitting || savingDraft || retryPayload || !window.confirm("Discard this assignment draft?"))
-      return;
+    if (!playSource || isSubmitting || savingDraft || retryPayload) return;
     setSavingDraft(true);
     try {
       await playSource.onDiscardDraft();
@@ -654,7 +657,14 @@ export const CreateCardModal = ({
                     variant="link-neutral"
                     size="sm"
                     disabled={isSubmitting || savingDraft || Boolean(retryPayload)}
-                    onClick={() => void discardDraft()}
+                    onClick={() =>
+                      setConfirmation({
+                        title: "Discard assignment draft?",
+                        description: "The saved draft and any unsaved changes will be deleted.",
+                        confirmLabel: "Discard draft",
+                        onConfirm: () => void discardDraft(),
+                      })
+                    }
                   >
                     Discard draft
                   </Button>
@@ -708,6 +718,7 @@ export const CreateCardModal = ({
           </div>
         </div>
       </form>
+      <ConfirmationDialog confirmation={confirmation} onClose={() => setConfirmation(null)} />
     </ModalCore>
   );
 };

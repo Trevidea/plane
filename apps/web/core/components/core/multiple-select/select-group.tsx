@@ -13,13 +13,18 @@ type Props = {
 export const MultipleSelectGroup: React.FC<Props> = observer((props) => {
   const { children, containerRef, disabled = false, entities } = props;
 
-  const helpers = useMultipleSelect({
+  const { helpers, confirmation } = useMultipleSelect({
     containerRef,
     disabled,
     entities,
   });
 
-  return <>{children(helpers)}</>;
+  return (
+    <>
+      {children(helpers)}
+      {confirmation}
+    </>
+  );
 });
 
 MultipleSelectGroup.displayName = "MultipleSelectGroup";

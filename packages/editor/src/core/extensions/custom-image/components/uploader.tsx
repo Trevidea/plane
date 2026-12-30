@@ -1,6 +1,7 @@
 import { ImageIcon } from "lucide-react";
 import { ChangeEvent, useCallback, useEffect, useMemo, useRef } from "react";
 // plane imports
+import { setToast, TOAST_TYPE } from "@plane/propel/toast";
 import { cn } from "@plane/utils";
 // constants
 import { ACCEPTED_IMAGE_MIME_TYPES } from "@/constants/config";
@@ -95,7 +96,7 @@ export const CustomImageUploader = (props: CustomImageUploaderProps) => {
   );
 
   const handleInvalidFile = useCallback((_error: EFileError, _file: File, message: string) => {
-    alert(message);
+    setToast({ type: TOAST_TYPE.ERROR, title: "Could not add image", message });
   }, []);
 
   // hooks

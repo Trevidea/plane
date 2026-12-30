@@ -17,7 +17,6 @@ type Params = {
   duration: number;
   canEdit: boolean;
   saving: boolean;
-  dirty: boolean;
   onPause?: () => void;
   onSeek?: (time: number) => void;
   isPlaying: boolean;
@@ -33,7 +32,6 @@ export const useNarrationWorkflow = ({
   duration,
   canEdit,
   saving,
-  dirty,
   onPause,
   onSeek,
   isPlaying,
@@ -205,12 +203,6 @@ export const useNarrationWorkflow = ({
   });
   useEffect(() => {
     if (!canEdit) return;
-    const unload = (event: BeforeUnloadEvent) => {
-      if (dirty || locked || draft) {
-        event.preventDefault();
-        event.returnValue = "";
-      }
-    };
     const navigate = (event: MouseEvent) => {
       if (!locked) return;
       const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
@@ -220,13 +212,9 @@ export const useNarrationWorkflow = ({
         onError("Stop recording before leaving this page.");
       }
     };
-    window.addEventListener("beforeunload", unload);
     document.addEventListener("click", navigate, true);
-    return () => {
-      window.removeEventListener("beforeunload", unload);
-      document.removeEventListener("click", navigate, true);
-    };
-  }, [canEdit, dirty, draft, locked, onError]);
+    return () => document.removeEventListener("click", navigate, true);
+  }, [canEdit, locked, onError]);
   useEffect(() => {
     if (!canEdit) recorder.cancel();
   }, [canEdit, recorder]);

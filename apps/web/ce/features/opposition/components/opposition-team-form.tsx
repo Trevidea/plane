@@ -5,6 +5,7 @@ import PhoneInput from "react-phone-input-2";
 import { v4 as uuidv4 } from "uuid";
 import { Pencil, Users } from "lucide-react";
 import { Button } from "@plane/propel/button";
+import { setToast, TOAST_TYPE } from "@plane/propel/toast";
 import { ImageWithFallback, Input, ModalCore, EModalPosition, Label } from "@plane/ui";
 import { updateEntity } from "../services/update-opposition";
 import { generateFileOppositionName, getAbsoluteImageUrl, uploadImageToServer } from "../services/upload-service";
@@ -107,7 +108,7 @@ export const OppositionTeamModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const handleSubmit = async () => {
     const block = await getOppositionTeamBlock();
     if (!block) {
-      alert("Opposition Team meta-type missing");
+      setToast({ type: TOAST_TYPE.ERROR, title: "Unable to add opposition team", message: "Team setup is missing." });
       return;
     }
 
@@ -125,7 +126,7 @@ export const OppositionTeamModal: React.FC<Props> = ({ isOpen, onClose }) => {
         logoPath = `${folderName}/${fileName}`;
       } catch (error) {
         console.error("Upload failed", error);
-        alert("Failed to upload image");
+        setToast({ type: TOAST_TYPE.ERROR, title: "Could not upload the team logo", message: "Try again." });
         return;
       }
     }
@@ -330,7 +331,7 @@ export const EditOppositionTeamModal: React.FC<Props> = ({ isOpen, onClose, team
         logoPath = `${folderName}/${fileName}`;
       } catch (error) {
         console.error("Upload failed", error);
-        alert("Failed to upload image");
+        setToast({ type: TOAST_TYPE.ERROR, title: "Could not upload the team logo", message: "Try again." });
         return;
       }
     }

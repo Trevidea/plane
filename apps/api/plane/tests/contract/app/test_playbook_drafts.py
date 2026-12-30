@@ -1241,6 +1241,12 @@ def test_published_film_is_private_and_revocation_does_not_change_the_play(
     assert session_client.post(f"{approval_url}{approval}/revoke/", {}, format="json").status_code == 204
     assert session_client.post(approval_url, approval_payload, format="json").json()["id"] != approval
     assert session_client.get(copy).json() == {**before, "film": [{**before["film"][0], "playback_url": None}]}
+    rejected = session_client.post(
+        endpoint, {**values, "request_id": str(uuid4()), "film_approval_ids": [approval]}, format="json"
+    )
+    assert rejected.status_code == 400
+    assert "changed or lost approval" in rejected.json()["film_approval_ids"]
+    assert PlaybookPublication.objects.filter(project=project).count() == 1
     session_client.force_authenticate(user=player.user)
     assert session_client.get(f"{player_copy}film/1/").status_code == 404
     assert session_client.get(f"{player_copy}?view=mobile").json()["film"] == []

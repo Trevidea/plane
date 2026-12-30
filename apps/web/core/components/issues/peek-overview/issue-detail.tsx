@@ -13,7 +13,7 @@ import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useMember } from "@/hooks/store/use-member";
 import { useProject } from "@/hooks/store/use-project";
 import { useUser } from "@/hooks/store/user";
-import useReloadConfirmations from "@/hooks/use-reload-confirmation";
+import { useNavigationConfirmation } from "@/hooks/use-navigation-confirmation";
 // plane web components
 import { DeDupeIssuePopoverRoot } from "@/plane-web/components/de-dupe/duplicate-popover";
 import { IssueTypeSwitcher } from "@/plane-web/components/issues/issue-details/issue-type-switcher";
@@ -54,19 +54,15 @@ export const PeekOverviewIssueDetails: FC<Props> = observer((props) => {
   } = useIssueDetail();
   const { getProjectById } = useProject();
   const { getUserDetails } = useMember();
-  // reload confirmation
-  const { setShowAlert } = useReloadConfirmations(isSubmitting === "submitting");
+  const navigationConfirmation = useNavigationConfirmation(isSubmitting === "submitting");
 
   useEffect(() => {
     if (isSubmitting === "submitted") {
-      setShowAlert(false);
       setTimeout(async () => {
         setIsSubmitting("saved");
       }, 2000);
-    } else if (isSubmitting === "submitting") {
-      setShowAlert(true);
     }
-  }, [isSubmitting, setShowAlert, setIsSubmitting]);
+  }, [isSubmitting, setIsSubmitting]);
 
   // derived values
   const issue = issueId ? getIssueById(issueId) : undefined;
@@ -94,6 +90,7 @@ export const PeekOverviewIssueDetails: FC<Props> = observer((props) => {
 
   return (
     <div className="space-y-2">
+      {navigationConfirmation}
       {issue.parent_id && (
         <IssueParentDetail
           workspaceSlug={workspaceSlug}

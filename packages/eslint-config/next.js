@@ -22,6 +22,7 @@ module.exports = {
   },
   ignorePatterns: [".*.js", "node_modules/"],
   rules: {
+    "no-alert": "error",
     "no-useless-escape": "off",
     "prefer-const": "error",
     "no-irregular-whitespace": "error",

@@ -106,17 +106,6 @@ export function PlayEditor({
   }, [imageUrl]);
 
   useEffect(() => {
-    if (!dirty && !saving) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      if (!warnBeforeLeaving.current) return;
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty, saving]);
-
-  useEffect(() => {
     const interceptLink = (event: MouseEvent) => {
       if (
         !warnBeforeLeaving.current ||
@@ -147,7 +136,6 @@ export function PlayEditor({
     const navigation = getHistoryNavigation();
     const interceptHistory = (event: Event) => {
       const { navigationType, destination } = event as HistoryNavigateEvent;
-      // Full document unloads continue to use the browser's beforeunload confirmation.
       if (
         !warnBeforeLeaving.current ||
         event.defaultPrevented ||

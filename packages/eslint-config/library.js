@@ -23,6 +23,7 @@ module.exports = {
     },
   },
   rules: {
+    "no-alert": "error",
     "no-useless-escape": "off",
     "prefer-const": "error",
     "no-irregular-whitespace": "error",
@@ -77,5 +78,8 @@ module.exports = {
     ],
   },
 
+  overrides: [
+    { files: ["**/*.stories.{js,jsx,ts,tsx}"], rules: { "no-alert": "off" } },
+  ],
   ignorePatterns: [".*.js", "node_modules/", "dist/"],
 };

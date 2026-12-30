@@ -20,6 +20,8 @@ import {
   Users,
 } from "lucide-react";
 import { Tooltip } from "@plane/propel/tooltip";
+import { ConfirmationDialog } from "@/components/common/confirmation-dialog";
+import type { Confirmation } from "@/components/common/confirmation-dialog";
 import type { PlayDraft, PlaybookConfig, ProgramAddress, SavedPlay } from "@/services/playbook.service";
 import {
   diagramUrl,
@@ -94,6 +96,7 @@ export function DraftForm({
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const [discard, setDiscard] = useState(false);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [pendingCrops, setPendingCrops] = useState<string[]>([]);
   const scroll = useRef<HTMLDivElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -154,13 +157,6 @@ export function DraftForm({
     const timeout = window.setTimeout(() => void save().catch(() => undefined), 650);
     return () => window.clearTimeout(timeout);
   }, [busy, conflict, content, dirty, error, save]);
-
-  useEffect(() => {
-    if (!dirty && !saving && !busy && !pendingCrops.length) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty, saving, busy, pendingCrops.length]);
 
   useEffect(() => {
     const request = stepFocus.current;
@@ -248,13 +244,23 @@ export function DraftForm({
     saved.illustrated_steps.includes(id) ? diagramUrl(address, saved.id, "drafts", saved.revision, id) : undefined;
   const setCropPending = (id: string, pending: boolean) =>
     setPendingCrops((ids) => (pending ? (ids.includes(id) ? ids : [...ids, id]) : ids.filter((item) => item !== id)));
-  const confirmDiscardCrops = (ids = pendingCrops) =>
-    !ids.length || window.confirm("Discard the unapplied diagram changes?");
+  const discardCropsThen = (action: () => void, hasPendingCrop = pendingCrops.length > 0) => {
+    if (!hasPendingCrop) return action();
+    setConfirmation({
+      title: "Discard diagram changes?",
+      description: "The crop you haven't applied will be lost.",
+      confirmLabel: "Discard changes",
+      cancelLabel: "Keep editing",
+      onConfirm: action,
+    });
+  };
   const moveToStep = (index: number, field?: DraftField) => {
-    if (index === step || !confirmDiscardCrops()) return;
-    setPendingCrops([]);
-    stepFocus.current = { field };
-    setStep(index);
+    if (index === step) return;
+    discardCropsThen(() => {
+      setPendingCrops([]);
+      stepFocus.current = { field };
+      setStep(index);
+    });
   };
 
   return (
@@ -270,9 +276,7 @@ export function DraftForm({
               aria-label="Back to Pages"
               className={`${buttonClass} size-9 shrink-0 px-0`}
               disabled={busy || conflict}
-              onClick={() => {
-                if (confirmDiscardCrops()) void withSave(async () => onExit()).catch(() => undefined);
-              }}
+              onClick={() => discardCropsThen(() => void withSave(async () => onExit()).catch(() => undefined))}
             >
               <ArrowLeft size={16} />
             </button>
@@ -413,10 +417,14 @@ export function DraftForm({
                     type="button"
                     className={buttonClass}
                     disabled={busy}
-                    onClick={() => {
-                      if (window.confirm("Reload the saved draft and discard these unsaved changes?"))
-                        void reload().catch(() => undefined);
-                    }}
+                    onClick={() =>
+                      setConfirmation({
+                        title: "Reload saved draft?",
+                        description: "This will replace your unsaved changes with the latest saved version.",
+                        confirmLabel: "Reload draft",
+                        onConfirm: () => void reload().catch(() => undefined),
+                      })
+                    }
                   >
                     Reload saved draft
                   </button>
@@ -472,11 +480,12 @@ export function DraftForm({
                           />
                           <RemoveButton
                             label={`Remove sequence step ${index + 1}`}
-                            onClick={() => {
-                              if (!confirmDiscardCrops(pendingCrops.filter((id) => id === item.id))) return;
-                              setCropPending(item.id, false);
-                              update({ sequence: content.sequence?.filter((row) => row.id !== item.id) });
-                            }}
+                            onClick={() =>
+                              discardCropsThen(() => {
+                                setCropPending(item.id, false);
+                                update({ sequence: latest.current.sequence?.filter((row) => row.id !== item.id) });
+                              }, pendingCrops.includes(item.id))
+                            }
                           />
                         </div>
                         <details className="group">
@@ -659,6 +668,7 @@ export function DraftForm({
           )}
         </div>
       </footer>
+      <ConfirmationDialog confirmation={confirmation} onClose={() => setConfirmation(null)} />
     </div>
   );
 }
