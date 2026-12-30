@@ -126,9 +126,12 @@ The regular project automation does not archive or close Play cards.
 
 ### Film sharing
 
-Linking film to a Play page does not make it available to players. In
-**Create Card** a coach can include approved links or browse the current
-Program's Media Library for other clips. Only local MP4 exports in that
+Linking film to a Play page does not make it available to players until a coach
+publishes an assignment. **Create Card** prefills up to eight linked clips with
+current approval in a new assignment. A coach can remove any clip, see why a
+linked clip was excluded, or browse the current Program's Media Library for
+other clips. Saved drafts restore the exact clip selection, even if empty.
+Only local MP4 exports in that
 Program are supported; linked streams, external URLs, and HLS are not sent.
 An eligible Program Admin must confirm the file can be
 shared with players and record an approval reference. This records their

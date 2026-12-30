@@ -1,5 +1,6 @@
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { v4 as uuidv4 } from "uuid";
+import { setToast, TOAST_TYPE } from "@plane/propel/toast";
 // constants
 import { ACCEPTED_IMAGE_MIME_TYPES } from "@/constants/config";
 // helpers
@@ -65,7 +66,7 @@ export const CustomImageExtension = (props: Props) => {
                 acceptedMimeTypes: ACCEPTED_IMAGE_MIME_TYPES,
                 file: props.file,
                 maxFileSize: this.storage.maxFileSize,
-                onError: (_error, message) => alert(message),
+                onError: (_error, message) => setToast({ type: TOAST_TYPE.ERROR, title: "Invalid image", message }),
               })
             ) {
               return false;

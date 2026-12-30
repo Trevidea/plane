@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo } from "react";
 // hooks
 import { useMultipleSelectStore } from "@/hooks/store/use-multiple-select-store";
 //
-import useReloadConfirmations from "./use-reload-confirmation";
+import { useNavigationConfirmation } from "./use-navigation-confirmation";
 
 export type TEntityDetails = {
   entityID: string;
@@ -54,13 +54,10 @@ export const useMultipleSelect = (props: Props) => {
     getEntityDetailsFromEntityID,
   } = useMultipleSelectStore();
 
-  useReloadConfirmations(
-    selectedEntityIds && selectedEntityIds.length > 0,
-    "Are you sure you want to leave? Your current bulk operation selections will be lost.",
-    true,
-    () => {
-      clearSelection();
-    }
+  const confirmation = useNavigationConfirmation(
+    !disabled && selectedEntityIds.length > 0,
+    "Your current bulk operation selections will be lost.",
+    clearSelection
   );
 
   const groups = useMemo(() => Object.keys(entities), [entities]);
@@ -403,5 +400,5 @@ export const useMultipleSelect = (props: Props) => {
     ]
   );
 
-  return helpers;
+  return { helpers, confirmation };
 };

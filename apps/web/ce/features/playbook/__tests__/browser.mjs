@@ -206,8 +206,11 @@ try {
   const corner = cropSelection.locator(".ReactCrop__drag-handle.ord-nw");
   const resetCrop = page.getByRole("button", { name: "Reset crop" });
   await corner.waitFor();
-  page.once("dialog", (dialog) => dialog.dismiss());
   await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Discard diagram changes?" })
+    .getByRole("button", { name: "Keep editing" })
+    .click();
   await corner.waitFor();
   const original = await cropSelection.boundingBox();
   const dragCorner = async () => {
@@ -382,8 +385,11 @@ try {
   await composer.getByLabel("Coaching note (optional)").fill("An unsaved edit");
   await composer.getByText("Unsaved changes", { exact: true }).waitFor();
   assert.equal(await composer.getByText("Draft saved", { exact: true }).count(), 0);
-  page.once("dialog", (dialog) => dialog.dismiss());
   await composer.getByRole("button", { name: "Cancel" }).click();
+  await page
+    .getByRole("dialog", { name: "Close without saving?" })
+    .getByRole("button", { name: "Keep editing" })
+    .click();
   assert.equal(await composer.getByLabel("Coaching note (optional)").inputValue(), "An unsaved edit");
   await composer.getByLabel("Coaching note (optional)").fill(savedNote);
   await composer.getByRole("button", { name: "Cancel" }).click();

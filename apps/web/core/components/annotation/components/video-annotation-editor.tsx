@@ -364,7 +364,6 @@ export const VideoAnnotationEditor = ({
     duration: durationSeconds ?? 0,
     canEdit,
     saving: isSavingAnnotations,
-    dirty: hasAnnotationChanges,
     onPause: onRequestPause,
     onSeek,
     isPlaying,

@@ -1,6 +1,6 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { v4 as uuidv4 } from "uuid";
 import { Dialog } from "@headlessui/react";
 import { TOAST_TYPE, setToast } from "@plane/propel/toast";
@@ -15,7 +15,8 @@ import { useUser } from "@/hooks/store/user";
 import type { ProgramAddress, SavedPlay } from "@/services/playbook.service";
 import { diagramUrl, playbookError, playbookService, playbookStatus } from "@/services/playbook.service";
 import { RosterService } from "@/services/roster.service";
-import { AssignmentFilm, filmStatusKey } from "./assignment-film";
+import { AssignmentFilm } from "./assignment-film";
+import { prefillAssignmentFilm } from "./assignment-film-selection";
 import { playAssignmentsPath } from "./routes";
 import { usePlaybookConfig } from "./use-playbook-config";
 
@@ -71,7 +72,9 @@ export function PlayAssignment({
   const { getProjectById } = useProject();
   const { fetchProjectStates } = useProjectState();
   const { data: user } = useUser();
+  const { mutate } = useSWRConfig();
   const attempt = useRef<{ key: string; id: string } | null>(null);
+  const [skipFilmPrefill, setSkipFilmPrefill] = useState(false);
   const project = getProjectById(projectId);
   const config = usePlaybookConfig(address);
   const players = useSWR(
@@ -86,22 +89,37 @@ export function PlayAssignment({
     () => playbookService.assignmentDraft(address, play.id),
     { revalidateOnMount: true, revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false }
   );
+  const linkedFilm = play.film_cards;
+  const checkingFilm =
+    !draft.error && !draft.isValidating && draft.data?.content === null && linkedFilm.length > 0 && !skipFilmPrefill;
   const film = useSWR(
-    play.film.length ? filmStatusKey(address, play.film) : null,
-    () => playbookService.filmStatus(address, play.film),
-    { shouldRetryOnError: false }
+    checkingFilm ? ["playbook-assignment-film-defaults", workspaceSlug, projectId, play.id, play.revision] : null,
+    () => playbookService.filmStatus(address, linkedFilm),
+    {
+      dedupingInterval: 0,
+      revalidateOnMount: true,
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      shouldRetryOnError: false,
+    }
   );
-  if (draft.error || draft.isValidating || !draft.data || film.isLoading) {
+  const filmError = checkingFilm && !film.isValidating && film.error;
+  if (
+    draft.error ||
+    draft.isValidating ||
+    !draft.data ||
+    (checkingFilm && (film.isValidating || !film.data || filmError))
+  ) {
     return (
-      <ModalCore isOpen handleClose={onClose} width={draft.error ? EModalWidth.LG : EModalWidth.XXXXL}>
+      <ModalCore isOpen handleClose={onClose} width={draft.error || filmError ? EModalWidth.LG : EModalWidth.XXXXL}>
         <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
           <Dialog.Title as="h2" className="shrink-0 px-5 pb-3 pt-4 text-xl font-semibold">
             Create Card
           </Dialog.Title>
           <div className="min-h-0 overflow-y-auto px-5 pb-5">
-            {draft.error ? (
+            {draft.error || filmError ? (
               <p role="alert" className="text-sm">
-                {playbookError(draft.error)}
+                {draft.error ? playbookError(draft.error) : "Could not check sharing approval for the linked clips."}
               </p>
             ) : (
               <CreateCardSkeleton />
@@ -111,8 +129,17 @@ export function PlayAssignment({
             <Button variant="neutral-primary" size="sm" onClick={onClose}>
               Cancel
             </Button>
-            {draft.error && (
-              <Button variant="primary" size="sm" onClick={() => void draft.mutate().catch(() => undefined)}>
+            {filmError && (
+              <Button variant="neutral-primary" size="sm" onClick={() => setSkipFilmPrefill(true)}>
+                Continue without film
+              </Button>
+            )}
+            {(draft.error || filmError) && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => void (draft.error ? draft.mutate() : film.mutate()).catch(() => undefined)}
+              >
                 Retry
               </Button>
             )}
@@ -142,11 +169,11 @@ export function PlayAssignment({
         timeZone: user?.user_timezone || "UTC",
         publishBlockedReason:
           config.data && !config.data.sport ? "Set a sport in Program settings before publishing." : undefined,
-        initialFilm: film.data?.results.flatMap((clip) => (clip.id ? [clip.id] : [])) ?? [],
+        initialFilm: checkingFilm ? prefillAssignmentFilm(linkedFilm, film.data?.results ?? []) : [],
         renderFilm: (selected, onChange, disabled) => (
           <AssignmentFilm
             address={address}
-            linked={play.film}
+            linked={linkedFilm}
             selected={selected}
             onChange={onChange}
             disabled={disabled}
@@ -200,6 +227,15 @@ export function PlayAssignment({
           } catch (error) {
             if ([400, 401, 403, 404, 409].includes(playbookStatus(error) ?? 0)) {
               attempt.current = null;
+              if (payload.film_approval_ids.length) {
+                void mutate(
+                  (key) =>
+                    Array.isArray(key) &&
+                    key[1] === workspaceSlug &&
+                    key[2] === projectId &&
+                    (key[0] === "playbook-film-status" || key[0] === "playbook-selected-film")
+                ).catch(() => undefined);
+              }
               throw new PlayPublishRejected(playbookError(error));
             }
             throw new Error(playbookError(error));
