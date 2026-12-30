@@ -9,6 +9,7 @@ import subprocess
 import time
 from datetime import datetime, timezone as dt_timezone
 from contextlib import contextmanager
+from hashlib import sha1
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -21,7 +22,6 @@ from dateutil.parser import parse as dateutil_parse
 from rest_framework.serializers import ValidationError
 
 MANIFEST_VERSION = 1
-
 _SEGMENT_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 logger = logging.getLogger(__name__)
 META_FILTER_EXCLUDED_KEYS = {
@@ -741,6 +741,11 @@ def validate_segment(value: str, field: str) -> str:
     if not value or not _SEGMENT_RE.match(value):
         raise ValidationError({field: "Invalid value."})
     return value
+
+
+def transcode_asset_id(project_id, package_id, artifact_id):
+    digest = sha1(f"{project_id}:{package_id}:{artifact_id}".encode("utf-8")).hexdigest()
+    return f"media-{digest}"
 
 
 def media_library_root() -> Path:

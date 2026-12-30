@@ -67,6 +67,7 @@ from plane.utils.media_library import (
     package_root,
     read_manifest,
     resolve_artifact_metadata,
+    transcode_asset_id as _transcode_asset_id,
     transcode_video_to_mp4,
     transcode_mp4_to_hls,
     validate_segment,
@@ -1162,11 +1163,6 @@ def _hydrate_manifest_artifact(manifest: dict, artifact: dict) -> dict:
     hydrated = artifact.copy()
     hydrated["meta"] = meta
     return hydrated
-
-
-def _transcode_asset_id(project_id: str, package_id: str, artifact_id: str) -> str:
-    digest = sha1(f"{project_id}:{package_id}:{artifact_id}".encode("utf-8")).hexdigest()
-    return f"media-{digest}"
 
 
 def _artifact_transcode_format(artifact: dict) -> str:

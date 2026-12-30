@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from plane.app.views.playbook import DraftPagination, DraftSerializer, FilmReference, PlaybookAPIView
 from plane.db.models import PlaybookFilmApproval, Project
 from plane.utils.playbook import can_author_playbook_drafts
-from plane.utils.playbook_film import approved_video, can_manage_film, local_play_video
+from plane.utils.playbook_film import approved_video, can_manage_film, checked_film_playlist, local_play_video
 
 
 class FilmApprovalRequest(FilmReference):
@@ -68,10 +68,13 @@ class PlaybookFilmApprovalEndpoint(PlaybookAPIView):
         project = lock_approval_project(self)
         values = form.validated_data
         package_id, artifact_id = values["package_id"], values["artifact_id"]
-        asset, title = local_play_video(project.id, package_id, artifact_id)
-        with asset.open() as handle:
-            if handle.read(12)[4:8] != b"ftyp":
-                raise serializers.ValidationError({"film": "Choose a valid local MP4 export."})
+        asset, title = local_play_video(project.id, package_id, artifact_id, allow_hls=True)
+        if asset.is_hls:
+            checked_film_playlist(asset)
+        else:
+            with asset.open() as handle:
+                if handle.read(12)[4:8] != b"ftyp":
+                    raise serializers.ValidationError({"film": "Choose a valid local MP4 export."})
         existing = PlaybookFilmApproval.objects.filter(
             project=project, package_id=package_id, artifact_id=artifact_id, revoked_at__isnull=True
         ).first()
@@ -111,7 +114,7 @@ class PlaybookFilmStatusEndpoint(PlaybookAPIView):
         for item in items:
             current = versions.get((item["package_id"], item["artifact_id"]))
             try:
-                asset, title = local_play_video(project_id, **item)
+                asset, title = local_play_video(project_id, **item, allow_hls=True)
             except NotFound:
                 result.append({**item, "state": "unavailable", "id": None})
                 continue

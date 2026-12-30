@@ -1141,7 +1141,9 @@ def local_playbook_film(playbook, settings, tmp_path):
     return film
 
 
-def test_film_approval_requires_coach_admin_confirmation_and_local_mp4(session_client, playbook, local_playbook_film):
+def test_film_approval_requires_coach_admin_confirmation_and_supported_storage(
+    session_client, playbook, local_playbook_film
+):
     project, url, membership = playbook
     coach = membership.member
     approval_url = f"{url}film-approvals/"
@@ -1251,3 +1253,107 @@ def test_published_film_is_private_and_revocation_does_not_change_the_play(
     assert session_client.get(f"{player_copy}film/1/").status_code == 404
     assert session_client.get(f"{player_copy}?view=mobile").json()["film"] == []
     assert APIClient().get(signed_film[0]["url"]).status_code == 404
+
+
+def test_managed_hls_can_be_approved_published_and_streamed_to_the_assignee(
+    session_client, playbook, complete_draft, local_playbook_film, settings, tmp_path
+):
+    from plane.utils.media_library import transcode_asset_id
+
+    project, url, membership = playbook
+    coach = membership.member
+    ProjectMember.objects.filter(project=project, member=coach).update(role=20)
+    settings.MEDIA_TRANSCODE_OUTPUT_BASE_URL = "/api/blobs/media"
+    settings.MEDIA_TRANSCODE_OUTPUT_ROOT = tmp_path / "transcoded"
+    artifact_id = "managed-hls"
+    asset_id = transcode_asset_id(project.pk, "training", artifact_id)
+    output = settings.MEDIA_TRANSCODE_OUTPUT_ROOT / asset_id
+    variant = output / "render"
+    variant.mkdir(parents=True)
+    master = output / "master.m3u8"
+    master.write_text("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nrender/video.m3u8\n")
+    (variant / "video.m3u8").write_text('#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:4.0,\npart.m4s\n#EXT-X-ENDLIST\n')
+    (variant / "init.mp4").write_bytes(bytes(range(16)))
+    (variant / "part.m4s").write_bytes(bytes(range(32)))
+    manifest_path = local_playbook_film.parent.parent / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    artifact = {
+        "name": artifact_id,
+        "title": "Managed drill",
+        "path": f"/api/blobs/media/{asset_id}/master.m3u8",
+        "format": "m3u8",
+        "action": "play_hls",
+    }
+    manifest["artifacts"].extend([artifact, {**artifact, "name": "unmatched-output"}])
+    manifest_path.write_text(json.dumps(manifest))
+
+    approval_url = f"{url}film-approvals/"
+    film = {"package_id": "training", "artifact_id": artifact_id}
+    status = f"{approval_url}status/"
+    checked = session_client.post(status, {"items": [film, {**film, "artifact_id": "unmatched-output"}]}, format="json")
+    assert [row["state"] for row in checked.json()["results"]] == ["unapproved", "unavailable"]
+    approval_payload = {**film, "confirms_player_sharing": True, "approval_reference": "Managed HLS fixture"}
+    approval = session_client.post(approval_url, approval_payload, format="json")
+    assert approval.status_code == 201, approval.data
+    approval_id = approval.json()["id"]
+    assert session_client.post(status, {"items": [film]}, format="json").json()["results"][0]["state"] == "approved"
+
+    route, draft = complete_draft
+    play = session_client.post(f"{route}create-page/", {"expected_revision": draft["revision"]}, format="json").json()
+    player = linked_play_recipient(project, "HLS Guard")
+    other = linked_play_recipient(project, "Other HLS Guard")
+    play_url = f"{url}plays/{play['id']}/"
+    selection = {"expected_revision": 1, "player_ids": [str(player.pk)]}
+    preview = session_client.post(f"{play_url}recipient-preview/", selection, format="json").json()
+    published = session_client.post(
+        f"{play_url}publish/",
+        {
+            **selection,
+            "request_id": str(uuid4()),
+            "preview_player_ids": [str(player.pk)],
+            "recipient_version": preview["recipient_version"],
+            "title": "Review managed drill",
+            "film_approval_ids": [approval_id],
+        },
+        format="json",
+    )
+    assert published.status_code == 201, published.data
+    card = published.json()["card_ids"][0]
+    coach_copy = f"{url}cards/{card}/copy/"
+    coach_hls = f"{coach_copy}film/1/hls/"
+    coach_film = session_client.get(coach_copy).json()["film"][0]
+    assert coach_film["playback_url"] == f"{coach_hls}master.m3u8"
+    assert coach_film["content_type"] == "hls"
+    assert session_client.get(coach_film["playback_url"]).content == master.read_bytes()
+    assert session_client.get(f"{coach_copy}film/1/").status_code == 404
+
+    player_root = url.replace("/api/", "/api/player/").replace("/playbook/", "/")
+    player_copy = f"{player_root}activities/{card}/play-copy/"
+    playback = f"{player_copy}film/1/playback/"
+    session_client.force_authenticate(user=other.user)
+    assert session_client.get(playback).status_code == 404
+    session_client.force_authenticate(user=player.user)
+    assert session_client.get(player_copy).json()["film"] == [
+        {"index": 1, "title": "Managed drill", "playback_url": None, "hls_playback_url": playback}
+    ]
+    assert session_client.get(f"{player_copy}?view=mobile").json()["film"] == []
+    grant = session_client.get(playback).json()
+    assert grant["delivery"] == "signed" and grant["content_type"] == "hls"
+    assert asset_id not in grant["source_url"]
+    endpoint = grant["source_url"].removesuffix("master.m3u8")
+    master_response = APIClient().get(grant["source_url"])
+    assert master_response.content == master.read_bytes()
+    assert master_response["Content-Type"] == "application/vnd.apple.mpegurl"
+    assert master_response["Cache-Control"] == "private, no-store"
+    assert APIClient().get(f"{endpoint}render/video.m3u8").content == (variant / "video.m3u8").read_bytes()
+    segment = APIClient().get(f"{endpoint}render/part.m4s", HTTP_RANGE="bytes=0-3")
+    assert segment.status_code == 206
+    assert b"".join(segment.streaming_content) == bytes(range(4))
+
+    master.write_text(master.read_text() + "# Replaced by a newer managed export\n")
+    assert session_client.get(playback).status_code == 404
+    assert APIClient().get(f"{endpoint}render/part.m4s").status_code == 404
+    session_client.force_authenticate(user=coach)
+    refreshed = session_client.post(approval_url, approval_payload, format="json")
+    assert refreshed.status_code == 201 and refreshed.json()["id"] != approval_id
+    assert session_client.get(coach_copy).json()["film"][0]["playback_url"] is None

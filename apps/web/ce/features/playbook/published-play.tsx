@@ -115,14 +115,18 @@ export function PublishedPlayView({
         />
       </div>
       <FilmGallery
-        clips={(copy.film ?? []).map((clip) => ({
-          id: String(clip.index),
-          title: clip.title,
-          src:
-            clip.playback_url === `${playbookCopyPath(address, issueId)}film/${clip.index}/`
+        clips={(copy.film ?? []).map((clip) => {
+          const filmPath = `${playbookCopyPath(address, issueId)}film/${clip.index}/`;
+          const hls = clip.content_type === "hls";
+          const src = hls
+            ? clip.playback_url === `${filmPath}hls/master.m3u8`
+              ? clip.playback_url
+              : undefined
+            : clip.playback_url === filmPath
               ? `${API_BASE_URL.replace(/\/$/, "")}${clip.playback_url}`
-              : undefined,
-        }))}
+              : undefined;
+          return { id: String(clip.index), title: clip.title, src, hls };
+        })}
       />
     </article>
   );
