@@ -10,6 +10,7 @@ import { ChartViewRoot } from "./chart/root";
 type GanttChartRootProps = {
   border?: boolean;
   title: string;
+  headerContent?: React.ReactNode;
   loaderTitle: string;
   blockIds: string[];
   blockUpdateHandler: (block: any, payload: IBlockUpdateData) => void;
@@ -69,6 +70,7 @@ export const GanttChartRoot: FC<GanttChartRootProps> = observer((props) => {
     <ChartViewRoot
       border={border}
       title={title}
+      headerContent={props.headerContent}
       blockIds={blockIds}
       loadMoreBlocks={loadMoreBlocks}
       canLoadMoreBlocks={canLoadMoreBlocks}
