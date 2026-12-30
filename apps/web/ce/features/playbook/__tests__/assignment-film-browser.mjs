@@ -147,7 +147,7 @@ try {
           });
         }
         approved = true;
-        return route.fulfill({ json: { ...approval, available: true } });
+        return route.fulfill({ status: 201, json: approval });
       }
       if (pathname.endsWith("/film-approvals/"))
         return route.fulfill({ json: { results: [{ ...approval, available: approved }] } });

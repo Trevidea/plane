@@ -236,7 +236,6 @@ export function AssignmentFilm({
           onClose={() => setReviewing(null)}
           onApprove={async (reference) => {
             const approved = await playbookService.approveFilm(address, reviewing, reference);
-            if (!approved.available) throw new Error("This clip is no longer available for player sharing.");
             if (!limitReached && !selected.includes(approved.id)) onChange([...selected, approved.id]);
             void status
               .mutate(
