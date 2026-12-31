@@ -1021,14 +1021,24 @@ def test_publish_freezes_content_and_creates_individual_cards_with_retry_safety(
         "outcome": "ok",
     }
     with patch("plane.app.views.playbook_diagnostics.logger.info") as emit:
-        assert session_client.post(own + "diagnostics/", measurement, format="json").status_code == 200
-        assert emit.call_args.kwargs["extra"]["attributes"] == {"action": "playbook-mobile-review"}
+        steps = [
+            "playbook-mobile-review",
+            "playbook-mobile-open",
+            "playbook-mobile-film-prepare",
+            "playbook-mobile-hls-first-frame",
+            "playbook-mobile-mp4-first-frame",
+            "playbook-mobile-buffering",
+        ]
+        for index, step in enumerate(steps):
+            event = {**measurement, "workflow_step": step, "operation_id": f"player-test-{index}"}
+            assert session_client.post(own + "diagnostics/", event, format="json").status_code == 200
+            assert emit.call_args.kwargs["extra"]["attributes"] == {"action": step}
         assert session_client.post(others + "diagnostics/", measurement, format="json").status_code == 404
         assert (
             session_client.post(own + "diagnostics/", {**measurement, "title": "private"}, format="json").status_code
             == 400
         )
-        assert emit.call_count == 1
+        assert emit.call_count == len(steps)
     feed = mine_path
     mine = session_client.get(f"{feed}?card_type=play").json()["results"]
     own_card = next(row for row in mine if row["id"] == str(cards[first.id].id))

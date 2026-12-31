@@ -1,9 +1,10 @@
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 import requests
-from plane.utils.diagnostic_logging import dependency_call
+from plane.utils.diagnostic_logging import context, current, dependency_call, emit
 from celery import shared_task
 from django.conf import settings
 from django.db import transaction
@@ -111,13 +112,13 @@ def _http_error_text(http_error: requests.HTTPError) -> str:
     return sg._gateway_error_message(response_json) or response.text or ""
 
 
-def _set_issue_sg_event_id(event_data: Dict[str, Any], sg_event_id: Optional[int]) -> None:
+def _set_issue_sg_event_id(event_data: Dict[str, Any], sg_event_id: Optional[int]) -> bool:
     issue_id = event_data.get("id")
     if not issue_id:
-        return
+        return False
 
     try:
-        Issue.all_objects.filter(pk=issue_id).update(sg_event_id=sg_event_id)
+        return Issue.all_objects.filter(pk=issue_id).update(sg_event_id=sg_event_id) == 1
     except Exception as exc:
         logger.warning(
             "Could not update sg_event_id for Plane work-item %s to %s: %s",
@@ -125,6 +126,7 @@ def _set_issue_sg_event_id(event_data: Dict[str, Any], sg_event_id: Optional[int
             sg_event_id,
             exc,
         )
+        return False
 
 
 def _resolve_existing_gateway_rows(
@@ -287,7 +289,7 @@ def _sync_created_event(
     timeout: int,
     default_team_id: int,
     sync_ctx: _EventSyncContext,
-) -> None:
+) -> Optional[str]:
     event_payload = sg._make_event_payload(
         sync_ctx.event_data,
         contact=sync_ctx.contact,
@@ -306,14 +308,13 @@ def _sync_created_event(
     service_gateway_event_id = sg._extract_created_id(event_response_json)
     if not service_gateway_event_id:
         logger.error(
-            "Failed to parse event id from service-gateway response status=%s body=%s",
+            "Failed to parse event id from service-gateway response status=%s",
             event_response.status_code,
-            event_response.text,
         )
-        return
+        return "missing_event_id"
 
     _force_upcoming_status(session, event_api, service_gateway_event_id, timeout)
-    _set_issue_sg_event_id(sync_ctx.event_data, service_gateway_event_id)
+    linked = _set_issue_sg_event_id(sync_ctx.event_data, service_gateway_event_id)
 
     if scheduled_event_api and sync_ctx.event_date is not None and sync_ctx.event_time is not None:
         scheduled_payload = sg._make_scheduled_event_payload(
@@ -345,7 +346,7 @@ def _sync_created_event(
             issue_id=sync_ctx.event_data.get("id"),
             timeout=timeout,
         )
-        return
+        return _schedule_confirmation(scheduled_event_id, linked)
 
     if scheduled_event_api:
         logger.warning(
@@ -364,7 +365,7 @@ def _sync_created_event(
             issue_id=sync_ctx.event_data.get("id"),
             timeout=timeout,
         )
-        return
+        return "missing_event_time"
 
     logger.warning(
         (
@@ -382,6 +383,15 @@ def _sync_created_event(
         issue_id=sync_ctx.event_data.get("id"),
         timeout=timeout,
     )
+    return "missing_schedule_endpoint"
+
+
+def _schedule_confirmation(scheduled_event_id, linked):
+    if not scheduled_event_id:
+        return "missing_schedule_id"
+    if not linked:
+        return "local_link_unverified"
+    return None
 
 
 def _sync_updated_event(
@@ -392,7 +402,7 @@ def _sync_updated_event(
     timeout: int,
     default_team_id: int,
     sync_ctx: _EventSyncContext,
-) -> None:
+) -> Optional[str]:
     linked_rows = _resolve_existing_gateway_rows(
         session=session,
         scheduled_event_api=scheduled_event_api,
@@ -410,13 +420,13 @@ def _sync_updated_event(
                 ),
                 sync_ctx.event_data.get("id"),
             )
-            return
+            return "missing_mapping"
 
         logger.warning(
             "No existing service-gateway mapping found for Plane work-item %s. Falling back to create flow.",
             sync_ctx.event_data.get("id"),
         )
-        _sync_created_event(
+        return _sync_created_event(
             session=session,
             event_api=event_api,
             event_send_api=event_send_api,
@@ -425,7 +435,6 @@ def _sync_updated_event(
             default_team_id=default_team_id,
             sync_ctx=sync_ctx,
         )
-        return
 
     base_event_payload = sg._make_event_payload(
         sync_ctx.event_data,
@@ -444,7 +453,7 @@ def _sync_updated_event(
             timeout=timeout,
         )
         _force_upcoming_status(session, event_api, service_gateway_event_id, timeout)
-    _set_issue_sg_event_id(sync_ctx.event_data, event_ids[0])
+    linked = _set_issue_sg_event_id(sync_ctx.event_data, event_ids[0])
 
     if not scheduled_event_api:
         logger.warning(
@@ -459,7 +468,7 @@ def _sync_updated_event(
             issue_id=sync_ctx.event_data.get("id"),
             timeout=timeout,
         )
-        return
+        return "missing_schedule_endpoint"
 
     scheduled_event_ids = sg._unique_positive_ints([row.get("scheduled_event_id") for row in linked_rows])
 
@@ -489,7 +498,7 @@ def _sync_updated_event(
             issue_id=sync_ctx.event_data.get("id"),
             timeout=timeout,
         )
-        return
+        return "partial_delete" if removed_scheduled_count != len(scheduled_event_ids) else None
 
     scheduled_to_event = {
         row.get("scheduled_event_id"): row.get("event_id")
@@ -530,7 +539,7 @@ def _sync_updated_event(
             issue_id=sync_ctx.event_data.get("id"),
             timeout=timeout,
         )
-        return
+        return None if linked else "local_link_unverified"
 
     scheduled_payload = sg._make_scheduled_event_payload(
         sync_ctx.event_data,
@@ -560,6 +569,7 @@ def _sync_updated_event(
         issue_id=sync_ctx.event_data.get("id"),
         timeout=timeout,
     )
+    return _schedule_confirmation(scheduled_event_id, linked)
 
 
 def _delete_scheduled_rows_if_supported(
@@ -628,7 +638,7 @@ def _sync_deleted_event(
     scheduled_event_api: str,
     timeout: int,
     event_data: Dict[str, Any],
-) -> None:
+) -> Optional[str]:
     linked_rows = _resolve_existing_gateway_rows(
         session=session,
         scheduled_event_api=scheduled_event_api,
@@ -644,7 +654,7 @@ def _sync_deleted_event(
             "No service-gateway mapping found for deleted Plane work-item %s; nothing to delete.",
             event_data.get("id"),
         )
-        return
+        return "missing_mapping"
 
     _trigger_event_send_for_ids(
         session=session,
@@ -683,13 +693,43 @@ def _sync_deleted_event(
         deleted_scheduled_count,
     )
     _set_issue_sg_event_id(event_data, None)
+    if not scheduled_event_api:
+        return "missing_schedule_endpoint"
+    if deleted_scheduled_count != len(scheduled_event_ids):
+        return "partial_delete"
+    return None
+
+
+SYNC_STEPS = {
+    "created": "team-activity-stream-create",
+    "updated": "team-activity-stream-update",
+    "deleted": "team-activity-stream-cancel",
+}
+
+
+def _observe_sync(scope, verb, started, result, reason=None):
+    if not scope or not settings.CUSTOMER_DIAGNOSTICS_ENABLED:
+        return
+    try:
+        from plane.app.views.workspace.diagnostics import diagnostics_workspace_allowed
+
+        if not diagnostics_workspace_allowed(scope[0]):
+            return
+        emit(
+            "team-activity.stream-sync",
+            duration_ms=(time.perf_counter() - started) * 1000,
+            outcome={"confirmed": "ok", "failed": "error"}.get(result, "unknown"),
+            fields={"action": SYNC_STEPS[verb], "dependency": "gateway", "result": result, "error_code": reason},
+            context_override={**(current.get() or context()), "scope": f"{scope[0]}/{scope[1]}"},
+        )
+    except Exception:
+        pass  # The measurement must never change the scheduling result.
 
 
 @shared_task
-def service_gateway_event_sync(event: str, verb: str, event_data: Optional[Dict[str, Any]]) -> None:
-    if not getattr(settings, "SERVICE_GATEWAY_WEBHOOK_ENABLED", False):
-        return
-
+def service_gateway_event_sync(
+    event: str, verb: str, event_data: Optional[Dict[str, Any]], *, diagnostic_scope=None
+) -> None:
     if event not in SUPPORTED_EVENTS or verb not in SUPPORTED_VERBS:
         return
 
@@ -707,6 +747,11 @@ def service_gateway_event_sync(event: str, verb: str, event_data: Optional[Dict[
         )
         return
 
+    started = time.perf_counter()
+    if not getattr(settings, "SERVICE_GATEWAY_WEBHOOK_ENABLED", False):
+        _observe_sync(diagnostic_scope, verb, started, "skipped", "gateway_sync_disabled")
+        return
+
     if verb == "created":
         existing_sg_event_id = sg._int_field(event_data.get("sg_event_id"))
         if existing_sg_event_id is not None and existing_sg_event_id > 0:
@@ -715,11 +760,13 @@ def service_gateway_event_sync(event: str, verb: str, event_data: Optional[Dict[
                 event_data.get("id"),
                 existing_sg_event_id,
             )
+            _observe_sync(diagnostic_scope, verb, started, "skipped", "already_linked")
             return
 
     event_api = getattr(settings, "SERVICE_GATEWAY_EVENT_API", "")
     if not event_api:
         logger.warning("SERVICE_GATEWAY_EVENT_API is empty, skipping service-gateway sync")
+        _observe_sync(diagnostic_scope, verb, started, "unverified", "gateway_endpoint_missing")
         return
 
     event_send_api = getattr(settings, "SERVICE_GATEWAY_EVENT_SEND_API", "")
@@ -743,6 +790,7 @@ def service_gateway_event_sync(event: str, verb: str, event_data: Optional[Dict[
                 verb,
                 sync_ctx.event_data.get("id"),
             )
+            _observe_sync(diagnostic_scope, verb, started, "skipped", "missing_event_time")
             return
 
         with requests.Session() as session:
@@ -775,23 +823,29 @@ def service_gateway_event_sync(event: str, verb: str, event_data: Optional[Dict[
                     event_data=sync_ctx.event_data,
                 ),
             }
-            handlers[verb]()
+            reason = handlers[verb]()
+            _observe_sync(diagnostic_scope, verb, started, "unverified" if reason else "confirmed", reason)
 
     except ServiceGatewaySyncError:
+        _observe_sync(diagnostic_scope, verb, started, "failed", "gateway_sync_failed")
         raise
     except requests.HTTPError as http_error:
         response = getattr(http_error, "response", None)
         if response is not None:
             logger.error(
-                "Service-gateway webhook sync failed with HTTP %s body=%s",
+                "Service-gateway webhook sync failed with HTTP %s",
                 response.status_code,
-                response.text,
             )
         else:
             logger.error("Service-gateway webhook sync failed with HTTP error: %s", http_error)
         log_exception(http_error)
+        _observe_sync(diagnostic_scope, verb, started, "failed", "gateway_http_error")
         raise ServiceGatewaySyncError(_sync_error_message(http_error)) from http_error
     except Exception as exc:
         log_exception(exc)
         logger.error("Service-gateway webhook sync failed: %s", exc)
+        if isinstance(exc, requests.exceptions.Timeout):
+            _observe_sync(diagnostic_scope, verb, started, "unverified", "gateway_timeout")
+        else:
+            _observe_sync(diagnostic_scope, verb, started, "failed", "gateway_sync_failed")
         raise ServiceGatewaySyncError(_sync_error_message(exc)) from exc

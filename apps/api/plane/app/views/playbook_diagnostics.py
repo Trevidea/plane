@@ -16,7 +16,15 @@ from plane.app.views.playbook_copies import player_published_card
 from plane.app.views.workspace.diagnostics import diagnostics_workspace_allowed
 from plane.utils.diagnostic_logging import logger
 
-MOBILE_STEPS = {"playbook-mobile-review", "playbook-mobile-sync"}
+MOBILE_STEPS = {
+    "playbook-mobile-review",
+    "playbook-mobile-sync",
+    "playbook-mobile-open",
+    "playbook-mobile-film-prepare",
+    "playbook-mobile-hls-first-frame",
+    "playbook-mobile-mp4-first-frame",
+    "playbook-mobile-buffering",
+}
 
 
 def player_playbook_measurement(body, scope, workspace_id):

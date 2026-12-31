@@ -17,6 +17,48 @@ from plane.bgtasks.service_gateway_webhook_task import (
 )
 
 
+@override_settings(
+    SERVICE_GATEWAY_WEBHOOK_ENABLED=True,
+    SERVICE_GATEWAY_EVENT_API="http://gateway/api/event",
+    CUSTOMER_DIAGNOSTICS_ENABLED=True,
+    CUSTOMER_DIAGNOSTICS_WORKSPACE="school",
+    CUSTOMER_DIAGNOSTICS_WORKSPACES="",
+)
+@pytest.mark.parametrize(
+    "verb,handler,result,expected",
+    [
+        ("created", "_sync_created_event", None, "confirmed"),
+        ("updated", "_sync_updated_event", "missing_schedule_id", "unverified"),
+        ("deleted", "_sync_deleted_event", "partial_delete", "unverified"),
+    ],
+)
+def test_schedule_reports_gateway_confirmation_without_event_data(verb, handler, result, expected):
+    module = "plane.bgtasks.service_gateway_webhook_task"
+    with (
+        patch(f"{module}.{handler}", return_value=result) as sync,
+        patch(f"{module}.requests.Session"),
+        patch(f"{module}.emit") as emit,
+    ):
+        service_gateway_event_sync(
+            "issue",
+            verb,
+            {
+                "work_item_type": "scheduled_event",
+                "start_date": "2028-09-17",
+                "start_time": "15:30",
+                "name": "private fixture",
+            },
+            diagnostic_scope=("school", "program"),
+        )
+        sync.assert_called_once()
+        emit.assert_called_once()
+        assert emit.call_args.args == ("team-activity.stream-sync",)
+        assert emit.call_args.kwargs["fields"]["result"] == expected
+        assert emit.call_args.kwargs["fields"]["error_code"] == result
+        assert emit.call_args.kwargs["context_override"]["scope"] == "school/program"
+        assert "private fixture" not in repr(emit.call_args)
+
+
 @pytest.mark.unit
 @pytest.mark.parametrize("date_field", ["start_date", "target_date"])
 def test_gateway_payload_preserves_date_even_outside_season(date_field):

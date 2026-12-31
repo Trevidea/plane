@@ -509,6 +509,7 @@ class IssueViewSet(BaseViewSet):
             service_gateway_event_sync(
                 event="issue",
                 verb="created",
+                diagnostic_scope=(slug, project_id),
                 event_data=Issue.issue_objects.filter(pk=serializer.data["id"])
                 .values(
                     "id",
@@ -814,6 +815,7 @@ class IssueViewSet(BaseViewSet):
             service_gateway_event_sync(
                 event="issue",
                 verb="updated",
+                diagnostic_scope=(slug, project_id),
                 event_data=Issue.issue_objects.filter(pk=serializer.data["id"])
                 .values(
                     "id",
@@ -888,7 +890,9 @@ class IssueViewSet(BaseViewSet):
         }
 
         issue.delete()
-        service_gateway_event_sync(event="issue", verb="deleted", event_data=deleted_issue_event_data)
+        service_gateway_event_sync(
+            event="issue", verb="deleted", event_data=deleted_issue_event_data, diagnostic_scope=(slug, project_id)
+        )
         webhook_activity.delay(
             event="issue",
             verb="deleted",
@@ -973,7 +977,9 @@ class BulkDeleteIssuesEndpoint(BaseAPIView):
         issues.delete()
 
         for deleted_issue_payload in deleted_issue_payloads:
-            service_gateway_event_sync(event="issue", verb="deleted", event_data=deleted_issue_payload)
+            service_gateway_event_sync(
+                event="issue", verb="deleted", event_data=deleted_issue_payload, diagnostic_scope=(slug, project_id)
+            )
             webhook_activity.delay(
                 event="issue",
                 verb="deleted",
@@ -1305,9 +1311,9 @@ class IssueDetailEndpoint(BaseAPIView):
             order_by=order_by_param,
             queryset=issue,
             total_count_queryset=total_issue_queryset,
-            on_results=lambda issue: IssueListDetailSerializer(
-                issue, many=True, fields=self.fields, expand=self.expand
-            ).data,
+            on_results=lambda issue: (
+                IssueListDetailSerializer(issue, many=True, fields=self.fields, expand=self.expand).data
+            ),
         )
 
 

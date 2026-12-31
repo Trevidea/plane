@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { ChevronDown, PanelsTopLeft, UserRound, X } from "lucide-react";
+import useSWR from "swr";
+import { ChevronDown, PanelsTopLeft, UserRound, UserRoundPlus, X } from "lucide-react";
 import { Dialog } from "@headlessui/react";
 import type { IRosterPlayer, TCoachingCardGroupAssignment } from "@plane/types";
 import { Button, EModalWidth, ModalCore } from "@plane/ui";
@@ -35,6 +36,8 @@ export type PlayRecipientPreview = {
   recipient_version: string;
 };
 type PlaySource = {
+  id: string;
+  revision: number;
   name: string;
   diagram: string;
   unit: string;
@@ -97,7 +100,7 @@ export const CreateCardModal = ({
   const [filmIds, setFilmIds] = useState(
     playSource?.draft.content ? (playSource.draft.content.film_approval_ids ?? []) : (playSource?.initialFilm ?? [])
   );
-  const [preview, setPreview] = useState<(PlayRecipientPreview & { selection: string }) | null>(null);
+  const [reviewChangedRecipients, setReviewChangedRecipients] = useState(false);
   const [cardType, setCardType] = useState<CardType>("Correction");
   const [priority, setPriority] = useState<CardPriority>("Standard");
   const [contextOverrides, setContextOverrides] = useState<Partial<CardContextValues>>({});
@@ -132,8 +135,43 @@ export const CreateCardModal = ({
   const groupUnavailable = selectedGroups.filter((group) => group.playerCount > 0).length !== selectedGroupIds.length;
   const pickedIds = assignmentType === "player" ? selectedPlayers.map((player) => player.id) : [];
   const pickedGroups = assignmentType === "group" ? selectedGroups.map((group) => group.assignment) : [];
-  const selection = JSON.stringify([pickedIds, pickedGroups]);
-  const confirmed = preview?.selection === selection ? preview : null;
+  const hasRecipientSelection =
+    assignmentType === "player"
+      ? pickedIds.length > 0 && !isRosterLoading && !hasRosterError
+      : pickedGroups.length > 0 && !groupLoading && !groupError && !groupUnavailable;
+  const recipientPreview = useSWR(
+    playSource && hasRecipientSelection
+      ? [
+          "play-assignment-recipients",
+          workspaceSlug,
+          projectId,
+          playSource.id,
+          playSource.revision,
+          pickedIds,
+          pickedGroups,
+        ]
+      : null,
+    playSource ? () => playSource.onPreview(pickedIds, pickedGroups) : null,
+    {
+      dedupingInterval: 0,
+      keepPreviousData: false,
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      shouldRetryOnError: false,
+    }
+  );
+  const confirmed =
+    hasRecipientSelection && !recipientPreview.isValidating && !recipientPreview.error
+      ? recipientPreview.data
+      : undefined;
+  const recipientLabel = confirmed
+    ? `${confirmed.card_count} ${confirmed.card_count === 1 ? "player" : "players"}`
+    : null;
+  const resetRecipientFeedback = () => {
+    if (!playSource) return;
+    setReviewChangedRecipients(false);
+    setSubmitError("");
+  };
   const minimumDueDate = playSource ? playDueDateMinimum(playSource.timeZone, dateCheckedAt) : undefined;
   const dueDateInPast = Boolean(minimumDueDate && dueDate && dueDate < minimumDueDate && !retryPayload);
   const draftValues: PlayAssignmentValues = {
@@ -157,7 +195,7 @@ export const CreateCardModal = ({
     !savingDraft &&
     !dueDateInPast &&
     (Boolean(retryPayload) ||
-      ((playSource ? pickedIds.length + pickedGroups.length > 0 : Boolean(onSubmit) && totalTags > 0) &&
+      ((playSource ? Boolean(confirmed?.card_count) : Boolean(onSubmit) && totalTags > 0) &&
         !playSource?.publishBlockedReason &&
         title.trim().length > 0 &&
         (assignmentType !== "group" ||
@@ -229,34 +267,36 @@ export const CreateCardModal = ({
           setSubmitError("");
           try {
             if (playSource) {
-              if (retryPayload || confirmed) {
-                const payload = retryPayload ?? {
+              const payload =
+                retryPayload ??
+                (confirmed && {
                   player_ids: pickedIds,
                   recipient_groups: pickedGroups,
-                  preview_player_ids: confirmed!.recipients.map((player) => player.id),
-                  recipient_version: confirmed!.recipient_version,
+                  preview_player_ids: confirmed.recipients.map((player) => player.id),
+                  recipient_version: confirmed.recipient_version,
                   assignment_draft_revision: playSource.draft.revision,
                   assignment_draft_id: playSource.draft.id,
                   title: title.trim(),
                   note: feedback.trim(),
                   due_date: dueDate || null,
                   film_approval_ids: filmIds,
-                };
-                setRetryPayload(payload);
-                try {
-                  await playSource.onPublish(payload);
-                  onClose();
-                } catch (error) {
-                  if (error instanceof PlayPublishRejected) {
-                    setRetryPayload(null);
-                    setPreview(null);
+                });
+              if (!payload) return;
+              setRetryPayload(payload);
+              try {
+                await playSource.onPublish(payload);
+                onClose();
+              } catch (error) {
+                if (error instanceof PlayPublishRejected) {
+                  const refreshed = await recipientPreview.mutate().catch(() => undefined);
+                  setRetryPayload(null);
+                  if (refreshed && refreshed.recipient_version !== payload.recipient_version) {
+                    setReviewChangedRecipients(true);
+                    return;
                   }
-                  throw error;
                 }
-                return;
+                throw error;
               }
-              setPreview(null);
-              setPreview({ ...(await playSource.onPreview(pickedIds, pickedGroups)), selection });
               return;
             }
             if (!onSubmit) return;
@@ -286,7 +326,7 @@ export const CreateCardModal = ({
             setSubmitError(
               messages[0] ||
                 (playSource
-                  ? "Unable to preview these recipients."
+                  ? "Unable to assign this play."
                   : "Unable to send this card. Your selections and feedback are still here; please try again.")
             );
           } finally {
@@ -352,6 +392,7 @@ export const CreateCardModal = ({
                       onChange={() => {
                         setAssignmentType("player");
                         setSelectedGroupIds([]);
+                        resetRecipientFeedback();
                       }}
                       className="peer sr-only"
                     />
@@ -369,6 +410,7 @@ export const CreateCardModal = ({
                       onChange={() => {
                         setAssignmentType("group");
                         setSelectedPlayerIds([]);
+                        resetRecipientFeedback();
                       }}
                       className="peer sr-only"
                     />
@@ -383,8 +425,12 @@ export const CreateCardModal = ({
                 <CreateCardRosterPicker
                   players={linkedPlayers}
                   selectedPlayers={selectedPlayers}
-                  onChange={setSelectedPlayerIds}
-                  isLoading={isRosterLoading || Boolean(retryPayload)}
+                  onChange={(ids) => {
+                    if (playSource && (isSubmitting || savingDraft || retryPayload)) return;
+                    setSelectedPlayerIds(ids);
+                    resetRecipientFeedback();
+                  }}
+                  isLoading={isRosterLoading || Boolean(retryPayload) || (Boolean(playSource) && isSubmitting)}
                   hasError={hasRosterError}
                   onRetry={onRetryRoster}
                 />
@@ -392,7 +438,10 @@ export const CreateCardModal = ({
                 <CreateCardGroupPicker
                   groups={groupOptions.groups}
                   selectedIds={selectedGroupIds}
-                  onChange={setSelectedGroupIds}
+                  onChange={(ids) => {
+                    setSelectedGroupIds(ids);
+                    resetRecipientFeedback();
+                  }}
                   isLoading={groupLoading}
                   hasError={groupError}
                   onRetry={() => {
@@ -401,6 +450,63 @@ export const CreateCardModal = ({
                   }}
                   disabled={isSubmitting || savingDraft || Boolean(retryPayload)}
                 />
+              )}
+              {playSource && hasRecipientSelection && !retryPayload && (
+                <div className="space-y-2 text-xs text-custom-text-200">
+                  {recipientPreview.isValidating && (
+                    <div role="status">
+                      <span className="sr-only">Checking recipients</span>
+                      <div
+                        aria-hidden="true"
+                        className="h-3 w-28 rounded bg-custom-background-80 motion-safe:animate-pulse"
+                      />
+                    </div>
+                  )}
+                  {!recipientPreview.isValidating && recipientPreview.error && (
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <p role="alert" className="text-red-600 dark:text-red-400">
+                        {recipientPreview.error instanceof Error
+                          ? recipientPreview.error.message
+                          : "Unable to check recipients."}
+                      </p>
+                      <Button
+                        unstyled
+                        type="button"
+                        onClick={() => void recipientPreview.mutate().catch(() => undefined)}
+                        className="text-custom-primary-100 hover:underline"
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  )}
+                  {confirmed && reviewChangedRecipients && (
+                    <p role="alert" className="font-medium">
+                      Recipients changed. Review the updated list before assigning.
+                    </p>
+                  )}
+                  {confirmed && (assignmentType === "group" || reviewChangedRecipients) && (
+                    <details
+                      key={confirmed.recipient_version}
+                      className="group"
+                      open={reviewChangedRecipients || undefined}
+                    >
+                      <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded py-1 font-medium hover:text-custom-text-100 focus-visible:ring-1 focus-visible:ring-custom-primary-100 [&::-webkit-details-marker]:hidden">
+                        <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 -rotate-90 group-open:rotate-0" />
+                        View recipients ({confirmed.card_count})
+                      </summary>
+                      <ul
+                        aria-label="Assignment recipients"
+                        className="max-h-32 space-y-1 overflow-y-auto overscroll-contain border-l border-custom-border-200 pl-3"
+                      >
+                        {confirmed.recipients.map((player) => (
+                          <li key={player.id} className="break-words">
+                            {player.name}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
               )}
               {!playSource && (
                 <CreateCardContextFields
@@ -613,16 +719,15 @@ export const CreateCardModal = ({
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-custom-border-200 px-5 py-3">
-          <div className="min-w-0 flex-1 text-[11px] text-custom-text-300">
+          <div
+            className={cn(
+              "min-w-0 text-[11px] text-custom-text-300",
+              playSource ? "basis-full sm:flex-1 sm:basis-0" : "flex-1"
+            )}
+          >
             {playSource ? (
               <div id="create-card-submit-status">
                 {playSource.publishBlockedReason && <p role="status">{playSource.publishBlockedReason}</p>}
-                {confirmed && (
-                  <p aria-live="polite" className="break-words">
-                    {confirmed.card_count} {confirmed.card_count === 1 ? "card" : "cards"} for{" "}
-                    {confirmed.recipients.map((player) => player.name).join(", ")}
-                  </p>
-                )}
                 {retryPayload && submitError && <p>Retry this publish to confirm whether the cards were created.</p>}
                 {(unsavedDraft || draftNotice) && <p role="status">{unsavedDraft ? "Unsaved changes" : draftNotice}</p>}
               </div>
@@ -648,7 +753,7 @@ export const CreateCardModal = ({
               </p>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={cn("flex flex-wrap items-center gap-2", playSource && "ml-auto justify-end")}>
             {playSource && (
               <>
                 {playSource.draft.revision > 0 && (
@@ -694,19 +799,24 @@ export const CreateCardModal = ({
               type="submit"
               disabled={!canSubmit}
               aria-describedby={playSource || !onSubmit ? "create-card-submit-status" : undefined}
-              className="inline-flex items-center gap-2 rounded-lg bg-custom-primary-100 px-3 py-2 text-sm font-medium text-white hover:bg-custom-primary-200 disabled:cursor-not-allowed disabled:opacity-50"
+              className={cn(
+                "inline-flex items-center gap-2 rounded-lg bg-custom-primary-100 px-3 py-2 text-sm font-medium text-white hover:bg-custom-primary-200 disabled:cursor-not-allowed disabled:opacity-50",
+                playSource && "min-w-40 justify-center"
+              )}
             >
-              <PanelsTopLeft className="h-3.5 w-3.5" />
+              {playSource ? (
+                <UserRoundPlus aria-hidden="true" className="size-3.5 shrink-0" />
+              ) : (
+                <PanelsTopLeft className="h-3.5 w-3.5" />
+              )}
               {playSource
                 ? isSubmitting
-                  ? confirmed || retryPayload
-                    ? "Publishing…"
-                    : "Checking…"
+                  ? "Assigning…"
                   : retryPayload
                     ? "Retry publish"
-                    : confirmed
-                      ? `Publish ${confirmed.card_count} ${confirmed.card_count === 1 ? "card" : "cards"}`
-                      : "Preview recipients"
+                    : recipientLabel
+                      ? `Assign to ${recipientLabel}`
+                      : "Assign play"
                 : isSubmitting
                   ? "Saving…"
                   : groupName

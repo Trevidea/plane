@@ -80,12 +80,14 @@ try {
       import {MediaLibraryProvider,useMediaLibrary} from './ce/features/media-library/store/media-library-context';
       import {IssueService} from './core/services/issue/issue.service';
       import {playbookService} from './core/services/playbook.service';
+      import {teamOverviewService} from './ce/features/team-overview/services/team-overview.service';
       import {observeVideoReadiness} from './helpers/workflow-diagnostics';
       const issue=new IssueService();
       function MovePlay(){return <button onClick={()=>void playbookService.advanceAssignment({workspaceSlug:'school',projectId:'${project}'},'assignment','play','practiced').catch(()=>undefined)}>Move play</button>;}
+      function SprintReads(){return <><button onClick={()=>void issue.getCalendarFilterOptions('school','${project}').catch(()=>undefined)}>Load calendar filters</button><button onClick={()=>void teamOverviewService.load('school','${project}').catch(()=>undefined)}>Load overview</button></>;}
       function Video(){const ref=React.useRef(null);React.useEffect(()=>{const diagnostic=observeVideoReadiness(ref.current,true);return()=>diagnostic.dispose();},[]);return <video aria-label="Playback fixture" ref={ref} autoPlay muted playsInline src="/ready.mp4" style={{width:320,maxWidth:'100%'}}/>;}
       function Controls(){const library=useMediaLibrary();const [playing,setPlaying]=React.useState(false);window.harness={jobs:()=>library.uploadJobs};return <main><h1>Workflow verification</h1><button onClick={()=>void issue.transitionCoachingCard('school','${project}','card','resolved').catch(()=>undefined)}>Move card</button><button onClick={()=>library.enqueueUploadBatch({workspaceSlug:'school',projectId:'${project}',files:[new File([new Uint8Array(32768)],'synthetic.mp4',{type:'video/mp4'})],meta:{source:'web'}})}>Upload video</button><button onClick={()=>library.trackTranscodeJob({workspaceSlug:'school',projectId:'${project}',packageId:'package',artifactId:'artifact',jobId:'job'})}>Track job</button><button onClick={()=>setPlaying(true)}>Play preview</button>{playing?<Video/>:null}</main>;}
-      createRoot(document.getElementById('root')).render(<MediaLibraryProvider><WorkflowReporting/><Controls/><MovePlay/></MediaLibraryProvider>);
+      createRoot(document.getElementById('root')).render(<MediaLibraryProvider><WorkflowReporting/><Controls/><MovePlay/><SprintReads/></MediaLibraryProvider>);
     `,
     },
     bundle: true,
@@ -165,7 +167,15 @@ try {
   });
   const passed = [];
   for (const width of [1440, 390])
-    for (const scenario of ["card", "playbook", "upload", "finalization", "playback"]) {
+    for (const scenario of [
+      "card",
+      "playbook",
+      "team-activity",
+      "team-overview",
+      "upload",
+      "finalization",
+      "playback",
+    ]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       page.setDefaultTimeout(20000);
       const errors = [],
@@ -227,6 +237,10 @@ try {
           await new Promise((resolve) => release.push(resolve));
           return route.fulfill({ json: { id: "play", stage: "practiced" } });
         }
+        if (url.searchParams.get("calendar_filter_options") === "1" || url.pathname.endsWith("/team-overview/")) {
+          await new Promise((resolve) => release.push(resolve));
+          return route.fulfill({ json: {} });
+        }
         if (url.pathname.endsWith("/media-library/")) return route.fulfill({ json: { id: "package" } });
         if (url.pathname.endsWith("/artifacts/")) {
           if (scenario === "upload") await new Promise((resolve) => release.push(resolve));
@@ -259,36 +273,41 @@ try {
       await page.waitForFunction(() => window.harness);
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await page.clock.install();
-      const action =
-        scenario === "card" || scenario === "playbook"
-          ? "coaching-card"
-          : scenario === "finalization"
-            ? "media-finalization"
-            : scenario;
+      const action = ["card", "playbook", "team-activity", "team-overview"].includes(scenario)
+        ? "coaching-card"
+        : scenario === "finalization"
+          ? "media-finalization"
+          : scenario;
       const trigger = {
         card: "Move card",
         playbook: "Move play",
+        "team-activity": "Load calendar filters",
+        "team-overview": "Load overview",
         upload: "Upload video",
         finalization: "Track job",
         playback: "Play preview",
       }[scenario];
-      const requestStarted = page.waitForRequest((request) =>
-        scenario === "playback"
-          ? request.url().endsWith("/ready.mp4")
-          : scenario === "card"
-            ? request.url().includes("/coaching-cards/")
-            : scenario === "playbook"
-              ? request.url().endsWith("/stage/")
-              : scenario === "upload"
-                ? request.url().endsWith("/artifacts/")
-                : request.url().includes("/transcode/jobs/")
-      );
+      const requestPath = {
+        playback: "/ready.mp4",
+        card: "/coaching-cards/",
+        playbook: "/stage/",
+        upload: "/artifacts/",
+        finalization: "/transcode/jobs/",
+        "team-activity": "calendar_filter_options=1",
+        "team-overview": "/team-overview/",
+      }[scenario];
+      const requestStarted = page.waitForRequest((request) => request.url().includes(requestPath));
       await page.getByRole("button", { name: trigger, exact: true }).click();
       await requestStarted;
       await page.clock.fastForward(budgets[action][0] + 500);
       await page.getByRole("complementary", { name: "Operation confirmation issue" }).waitFor();
       if (scenario === "playbook")
         await page.getByText("Play stage change is taking longer than expected", { exact: true }).waitFor();
+      const sprint = {
+        "team-activity": { label: "Team Activity filters", step: "team-activity-filter" },
+        "team-overview": { label: "Team Overview loading", step: "team-overview-load" },
+      }[scenario];
+      if (sprint) await page.getByText(`${sprint.label} is taking longer than expected`, { exact: true }).waitFor();
       await page.getByRole("button", { name: "Report issue", exact: true }).click();
       const sendReport = page.getByRole("button", { name: "Send to Kanavio Support", exact: true });
       assert.equal(reports.length, 0, "Opening the dialog must not register or share a report");
@@ -320,6 +339,8 @@ try {
         playback: "playback.ready",
         card: "coaching-card.acknowledged",
         playbook: "coaching-card.acknowledged",
+        "team-activity": "coaching-card.acknowledged",
+        "team-overview": "coaching-card.acknowledged",
         finalization: "media-finalization.completed",
       }[scenario];
       await page.evaluate(() => Promise.resolve());
@@ -333,6 +354,11 @@ try {
       if (scenario === "playbook") {
         assert.equal(event.workflow_step, "playbook-stage");
         assert.equal(business.length, 1, "No automatic Play stage write retry");
+        assert.equal(business[0].headers["x-kanavio-operation-id"], event.operation_id);
+      }
+      if (sprint) {
+        assert.equal(event.workflow_step, sprint.step);
+        assert.equal(business.length, 1, "Diagnostic reporting does not repeat the read");
         assert.equal(business[0].headers["x-kanavio-operation-id"], event.operation_id);
       }
       if (scenario === "upload")

@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import Hls from "hls.js";
 
 import { beginCurrentWorkflow, observeVideoReadiness } from "@/helpers/workflow-diagnostics";
-import type { PlaybookWorkflowStep } from "@/helpers/workflow-diagnostics";
+import type { WorkflowStep } from "@/helpers/workflow-diagnostics";
 import { resolveHlsPlaybackSource } from "../utils/hls-playback";
 
 type THlsVideoProps = {
@@ -16,7 +16,7 @@ type THlsVideoProps = {
   controls?: boolean;
   videoRef?: RefObject<HTMLVideoElement>;
   onError?: () => void;
-  diagnosticStep?: PlaybookWorkflowStep;
+  diagnosticStep?: WorkflowStep;
 };
 
 export const HlsVideo = ({

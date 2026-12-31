@@ -23,6 +23,7 @@ const {
   validWorkflowPolicy,
   observeVideoReadiness,
   playbookRequestWorkflow,
+  sprintRequestWorkflow,
 } = await import(pathToFileURL(output));
 await rm(directory, { recursive: true, force: true });
 const policy = {
@@ -92,7 +93,10 @@ test("Playbook routes use specific workflow labels without retaining request con
     ["drafts/id/diagram/", "put", "upload", "playbook-diagram"],
     ["drafts/id/create-page/", "post", "coaching-card", "playbook-create"],
     ["plays/id/", "patch", "coaching-card", "playbook-save"],
-    ["plays/id/publish/", "post", "coaching-card", "playbook-assignment"],
+    ["plays/id/publish/", "post", "coaching-card", "playbook-publish"],
+    ["plays/id/recipient-preview/", "post", "coaching-card", "playbook-recipient-check"],
+    ["plays/id/assignment-draft/", "put", "coaching-card", "playbook-assignment-draft"],
+    ["assignments/board/", "get", "coaching-card", "playbook-board-load"],
     ["assignments/id/cards/card/stage/", "post", "coaching-card", "playbook-stage"],
   ]) {
     assert.deepEqual(playbookRequestWorkflow(prefix + path + "?private=value", method), {
@@ -110,6 +114,29 @@ test("Playbook routes use specific workflow labels without retaining request con
   operation.fail();
   assert.ok(value.events.every((event) => event.workflow_step === "playbook-stage"));
   assert.equal(value.events.at(-1).event_name, "coaching-card.failed");
+});
+
+test("sprint request classification excludes ordinary issue reads and never copies private values", () => {
+  const project = "12345678-1234-1234-1234-123456789abc";
+  const prefix = `/api/workspaces/school/projects/${project}/`;
+  const calendar = { layout: "calendar", calendar_filters: '{"opponents":["Private name"]}' };
+  const task = { work_item_type: "task", name: "Private title" };
+  for (const [path, method, params, data, step] of [
+    ["team-overview/", "get", undefined, undefined, "team-overview-load"],
+    ["issues/", "get", { layout: "calendar" }, undefined, "team-activity-load"],
+    ["issues/", "get", calendar, undefined, "team-activity-filter"],
+    ["issues/", "post", undefined, task, "team-activity-task"],
+    ["issues/", "post", undefined, { work_item_type: "scheduled_event" }, "team-activity-stream"],
+  ]) {
+    assert.deepEqual(sprintRequestWorkflow(prefix + path, method, params, data), {
+      workspace: "school",
+      project,
+      action: "coaching-card",
+      step,
+    });
+  }
+  assert.equal(sprintRequestWorkflow(prefix + "issues/", "get", { layout: "kanban" }), null);
+  assert.equal(sprintRequestWorkflow("https://elsewhere.example" + prefix + "issues/", "get", calendar), null);
 });
 test("large progressing uploads are not marked slow by total duration", () => {
   const value = setup(),

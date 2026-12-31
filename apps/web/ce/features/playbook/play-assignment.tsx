@@ -162,6 +162,8 @@ export function PlayAssignment({
       onClose={onClose}
       initialContext={{ sport: project?.sport ?? null, level: null, program: project?.name ?? null, season: null }}
       playSource={{
+        id: play.id,
+        revision: play.revision,
         name: play.name,
         diagram: diagramUrl(address, play.id, "plays"),
         unit: play.unit,

@@ -24,7 +24,7 @@ export function getDraftIssues(
   } else if (unit?.categories.length && !unit.categories.includes(basics.category || "")) {
     issues.push({ step: 0, field: "category", message: "Choose a category for the selected unit." });
   }
-  if (!hasDiagram) issues.push({ step: 1, field: "diagram", message: "Add a diagram and select Use diagram." });
+  if (!hasDiagram) issues.push({ step: 1, field: "diagram", message: "Add a diagram and select Add image." });
 
   const positions = assignments.map(({ position }) => position?.trim().toLowerCase() || "");
   const unnamed = positions.findIndex((position) => !position);
