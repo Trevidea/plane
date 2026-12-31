@@ -6,7 +6,11 @@ from plane.app.views.playbook_assignments import (
     PlaybookPublishEndpoint,
     PlaybookRecipientPreviewEndpoint,
 )
-from plane.app.views.playbook_copies import CoachPlaybookCopyEndpoint, PlayerPlaybookCopyEndpoint
+from plane.app.views.playbook_copies import (
+    CoachPlaybookCopyEndpoint,
+    PlayerPlaybookCopyEndpoint,
+    PlayerPlaybookFilmPlaybackEndpoint,
+)
 from plane.app.views.playbook_diagnostics import PlaybookPlayerDiagnosticsEndpoint
 from plane.app.views.playbook_film import (
     PlaybookFilmApprovalEndpoint,
@@ -116,6 +120,16 @@ urlpatterns = [
     path(player_copy, PlayerPlaybookCopyEndpoint.as_view(), name="player-playbook-copy"),
     path(player_copy + "diagnostics/", PlaybookPlayerDiagnosticsEndpoint.as_view(), name="player-playbook-diagnostics"),
     path(coach_copy + "film/<int:film_index>/", CoachPlaybookCopyEndpoint.as_view(), name="project-playbook-copy-film"),
+    path(
+        coach_copy + "film/<int:film_index>/hls/<path:resource>",
+        CoachPlaybookCopyEndpoint.as_view(),
+        name="project-playbook-copy-hls",
+    ),
+    path(
+        player_copy + "film/<int:film_index>/playback/",
+        PlayerPlaybookFilmPlaybackEndpoint.as_view(),
+        name="player-playbook-film-playback",
+    ),
     path(
         player_copy + "film/<int:film_index>/", PlayerPlaybookCopyEndpoint.as_view(), name="player-playbook-copy-film"
     ),

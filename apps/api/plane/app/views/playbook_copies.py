@@ -1,36 +1,62 @@
+from datetime import timedelta
+
 from bs4 import BeautifulSoup
 from django.core import signing
 from django.db.models import F
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from plane.app.views.playbook import PlaybookAPIView
 from plane.app.views.player_activity import PlayerActivityBase
-from plane.app.views.player_media import GRANT_SALT, _file_response
+from plane.app.views.player_media import GRANT_SALT, GRANT_SECONDS, _file_response
 from plane.db.models import PlaybookPublishedCard, PlaybookPublishedFilm, PlaybookPublishedImage, User
 from plane.utils.player_access import player_card_roster_queryset
-from plane.utils.playbook_film import approved_video
+from plane.utils.playbook_film import HLS_MASTER, approved_video, checked_film_playlist, hls_film_resource
 from plane.utils.playbook_publication import bind_snapshot_images
 
 
+def _published_film(copy, project_id, index):
+    return get_object_or_404(
+        PlaybookPublishedFilm.objects.select_related("approval"),
+        publication=copy,
+        index=index,
+        approval__project_id=project_id,
+    )
+
+
+def _private_asset(response):
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+def _film_response(request, asset, resource=None):
+    if resource is not None:
+        asset = hls_film_resource(asset, resource)
+        if asset.is_hls:
+            return _private_asset(
+                HttpResponse(checked_film_playlist(asset), content_type="application/vnd.apple.mpegurl")
+            )
+    elif asset.is_hls:
+        # Legacy clients expect progressive MP4 bytes at the original film route.
+        raise NotFound()
+    return _private_asset(_file_response(request, asset))
+
+
 class PlaybookCopyResponse:
-    def get(self, request, slug, project_id, issue_id, image_index=None, film_index=None):
+    hls_route = None
+
+    def get(self, request, slug, project_id, issue_id, image_index=None, film_index=None, resource=None):
         published_card = self.published_card(request, slug, project_id, issue_id)
         copy = published_card.publication
         if film_index is not None:
-            clip = get_object_or_404(
-                PlaybookPublishedFilm.objects.select_related("approval"),
-                publication=copy,
-                index=film_index,
-                approval__project_id=project_id,
-            )
-            response = _file_response(request, approved_video(clip.approval))
-            response["X-Content-Type-Options"] = "nosniff"
-            response["Referrer-Policy"] = "no-referrer"
-            return response
+            clip = _published_film(copy, project_id, film_index)
+            return _film_response(request, approved_video(clip.approval), resource)
         if image_index is not None:
             image = get_object_or_404(PlaybookPublishedImage, publication=copy, index=image_index)
             response = HttpResponse(bytes(image.image), content_type="image/webp")
@@ -38,15 +64,21 @@ class PlaybookCopyResponse:
             return response
         film = []
         for clip in copy.film.select_related("approval").filter(approval__project_id=project_id):
+            row = {"index": clip.index, "title": clip.approval.title, "playback_url": None}
+            context = {"slug": slug, "project_id": project_id, "issue_id": issue_id, "film_index": clip.index}
             try:
-                approved_video(clip.approval)
-                url = reverse(
-                    self.film_route,
-                    kwargs={"slug": slug, "project_id": project_id, "issue_id": issue_id, "film_index": clip.index},
-                )
+                asset = approved_video(clip.approval)
             except NotFound:
-                url = None
-            film.append({"index": clip.index, "title": clip.approval.title, "playback_url": url})
+                pass
+            else:
+                if not asset.is_hls:
+                    row["playback_url"] = reverse(self.film_route, kwargs=context)
+                elif self.hls_route:
+                    row["playback_url"] = reverse(self.hls_route, kwargs={**context, "resource": HLS_MASTER})
+                    row["content_type"] = "hls"
+                else:
+                    row["hls_playback_url"] = reverse("player-playbook-film-playback", kwargs=context)
+            film.append(row)
         return Response(
             {
                 "id": copy.pk,
@@ -66,6 +98,7 @@ class PlaybookCopyResponse:
 class CoachPlaybookCopyEndpoint(PlaybookCopyResponse, PlaybookAPIView):
     image_route = "project-playbook-copy-image"
     film_route = "project-playbook-copy-film"
+    hls_route = "project-playbook-copy-hls"
 
     def published_card(self, request, slug, project_id, issue_id):
         return get_object_or_404(
@@ -97,8 +130,10 @@ class PlayerPlaybookCopyEndpoint(PlaybookCopyResponse, PlayerActivityBase):
         film = []
         for clip in copy.film.select_related("approval").filter(approval__project_id=project_id):
             try:
-                approved_video(clip.approval)
+                asset = approved_video(clip.approval)
             except NotFound:
+                continue
+            if asset.is_hls:
                 continue
             film.append(
                 {
@@ -110,6 +145,22 @@ class PlayerPlaybookCopyEndpoint(PlaybookCopyResponse, PlayerActivityBase):
         return Response(
             {"blocks": _mobile_blocks(copy.rendered_html, images), "film": film},
             headers={"Cache-Control": "private, no-store"},
+        )
+
+
+class PlayerPlaybookFilmPlaybackEndpoint(PlayerActivityBase):
+    def get(self, request, slug, project_id, issue_id, film_index):
+        card = player_published_card(request.user, slug, project_id, issue_id)
+        clip = _published_film(card.publication, project_id, film_index)
+        if not approved_video(clip.approval).is_hls:
+            raise NotFound()
+        return Response(
+            {
+                "source_url": _play_media_url(request.user, slug, project_id, card, "hls", film_index),
+                "content_type": "hls",
+                "delivery": "signed",
+                "expires_at": (timezone.now() + timedelta(seconds=GRANT_SECONDS)).isoformat(),
+            }
         )
 
 
@@ -166,7 +217,7 @@ def _mobile_blocks(html, images):
     return blocks
 
 
-_PLAY_RESOURCES = {"image": "diagram.webp", "film": "video.mp4"}
+_PLAY_RESOURCES = {"image": "diagram.webp", "film": "video.mp4", "hls": HLS_MASTER}
 
 
 def _play_media_url(user, slug, project_id, card, kind, index):
@@ -187,24 +238,14 @@ def _play_media_url(user, slug, project_id, card, kind, index):
 
 def signed_play_media(request, grant, resource):
     kind = grant["play_asset"]
-    if _PLAY_RESOURCES.get(kind) != resource:
+    if kind != "hls" and _PLAY_RESOURCES.get(kind) != resource:
         raise NotFound()
     user = get_object_or_404(User, pk=grant["user"])
     card = player_published_card(user, grant["slug"], grant["project"], grant["card"])
     if str(card.publication_id) != grant["publication"]:
         raise NotFound()
-    if kind == "film":
-        clip = get_object_or_404(
-            PlaybookPublishedFilm.objects.select_related("approval"),
-            publication=card.publication,
-            index=grant["index"],
-            approval__project_id=grant["project"],
-        )
-        response = _file_response(request, approved_video(clip.approval))
-    else:
-        image = get_object_or_404(PlaybookPublishedImage, publication=card.publication, index=grant["index"])
-        response = HttpResponse(bytes(image.image), content_type="image/webp")
-    response["Cache-Control"] = "private, no-store"
-    response["X-Content-Type-Options"] = "nosniff"
-    response["Referrer-Policy"] = "no-referrer"
-    return response
+    if kind in {"film", "hls"}:
+        clip = _published_film(card.publication, grant["project"], grant["index"])
+        return _film_response(request, approved_video(clip.approval), resource if kind == "hls" else None)
+    image = get_object_or_404(PlaybookPublishedImage, publication=card.publication, index=grant["index"])
+    return _private_asset(HttpResponse(bytes(image.image), content_type="image/webp"))

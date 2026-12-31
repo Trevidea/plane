@@ -64,7 +64,7 @@ export type SavedPlay = PlaySummary & {
 };
 export type PublishedPlay = Pick<PlaySummary, "id" | "name" | "revision" | "unit" | "category" | "labels"> & {
   rendered_html: string;
-  film: { index: number; title: string; playback_url: string | null }[];
+  film: { index: number; title: string; playback_url: string | null; content_type?: "hls" }[];
 };
 type List<T> = { results: T[]; next: string | null; previous: string | null; count?: number };
 export type ProgramAddress = { workspaceSlug: string; projectId: string };

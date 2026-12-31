@@ -131,8 +131,8 @@ publishes an assignment. **Create Card** prefills up to eight linked clips with
 current approval in a new assignment. A coach can remove any clip, see why a
 linked clip was excluded, or browse the current Program's Media Library for
 other clips. Saved drafts restore the exact clip selection, even if empty.
-Only local MP4 exports in that
-Program are supported; linked streams, external URLs, and HLS are not sent.
+Program-local MP4 exports and Media Library HLS output for the exact Program
+artifact are supported. Arbitrary external streams are not sent.
 An eligible Program Admin must confirm the file can be
 shared with players and record an approval reference. This records their
 decision; it does not independently verify distribution rights.
@@ -140,6 +140,9 @@ decision; it does not independently verify distribution rights.
 The draft saves the selected approval IDs. Publish checks them again and
 binds the copy to those approvals. Coaches and assigned players get
 card-specific playback URLs, not links to the source Page or Media Library.
+Managed HLS uses a card-scoped playlist on the coach web and a signed player
+grant for the playlist and segments. Older Player versions can still open the
+Play; they need the updated Player app to play its HLS clips.
 Revocation or file replacement prevents new playback requests, including on
 old cards. Reapproval creates a new record and does not restore old links.
 Revocation cannot recall bytes already delivered to a device. The frozen
