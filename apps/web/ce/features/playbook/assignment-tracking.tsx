@@ -27,6 +27,7 @@ import { CoachingCardKanbanDetails } from "@/components/issues/issue-layouts/kan
 import { COACHING_CARD_TYPES } from "@/components/issues/issue-layouts/kanban/coaching-card-types";
 import { KanbanColumn } from "@/components/issues/issue-layouts/kanban/column";
 import { HeaderGroupByCard } from "@/components/issues/issue-layouts/kanban/headers/group-by-card";
+import { beginWorkflow } from "@/helpers/workflow-diagnostics";
 import { useProject } from "@/hooks/store/use-project";
 import { buildArtifactFileUrl } from "@/plane-web/features/media-library/utils/media-artifact-url";
 import type {
@@ -506,6 +507,24 @@ function PlayBoard({
   const scroll = useRef<HTMLDivElement>(null);
   const labels = stageLabels(sport ?? "");
   const first = rows.data?.[0];
+  const boardDisplay = useRef<ReturnType<typeof beginWorkflow>>(null);
+  const { workspaceSlug, projectId } = address;
+  useEffect(() => {
+    if (!enabled || !assignment) return;
+    const operation = beginWorkflow(workspaceSlug, projectId, "coaching-card", "playbook-board-display");
+    boardDisplay.current = operation;
+    return () => {
+      operation?.abandon();
+      if (boardDisplay.current === operation) boardDisplay.current = null;
+    };
+  }, [enabled, workspaceSlug, projectId, assignment, status]);
+  useEffect(() => {
+    const operation = boardDisplay.current;
+    if (!operation || (!first && !rows.error)) return;
+    if (!rows.error && first?.results.some((card) => card.publication_id === assignment)) operation.complete();
+    else operation.unverified();
+    boardDisplay.current = null;
+  }, [first, rows.error, assignment, status, enabled]);
   const all = [...new Map(rows.data?.flatMap((page) => page.results.map((card) => [card.id, card] as const))).values()];
   const archived = status === "archived";
   const update = async (card: PlayBoardCard, stage: CoachStage, film?: PlayFilm) => {
@@ -515,19 +534,33 @@ function PlayBoard({
     setNotice("");
     try {
       const saved = await playbookService.advanceAssignment(address, card.publication_id, card.id, stage, film);
-      await rows.mutate(
-        (pages) =>
-          pages?.map((page) => ({
-            ...page,
-            counts: {
-              ...page.counts,
-              [card.stage]: Math.max(0, page.counts[card.stage] - 1),
-              [saved.stage]: page.counts[saved.stage] + 1,
-            },
-            results: page.results.map((item) => (item.id === card.id ? { ...item, ...saved } : item)),
-          })),
-        { revalidate: false }
+      const confirmation = beginWorkflow(
+        address.workspaceSlug,
+        address.projectId,
+        "coaching-card",
+        "playbook-board-sync"
       );
+      const updated = await rows
+        .mutate(
+          (pages) =>
+            pages?.map((page) => ({
+              ...page,
+              counts: {
+                ...page.counts,
+                [card.stage]: Math.max(0, page.counts[card.stage] - 1),
+                [saved.stage]: page.counts[saved.stage] + 1,
+              },
+              results: page.results.map((item) => (item.id === card.id ? { ...item, ...saved } : item)),
+            })),
+          { revalidate: false }
+        )
+        .catch((failure) => {
+          confirmation?.unverified();
+          throw failure;
+        });
+      if (updated?.some((page) => page.results.some((item) => item.id === card.id && item.stage === saved.stage)))
+        confirmation?.complete();
+      else confirmation?.unverified();
       setCollapsed((current) => current.filter((item) => item !== saved.stage));
       setVerify(undefined);
       setNotice(`${playPlayer(card)} moved to ${labels[saved.stage]}.`);

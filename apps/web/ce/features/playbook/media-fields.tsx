@@ -131,7 +131,7 @@ export function DiagramField({
               onClick={() => void upload()}
             >
               <Crop size={15} />
-              {busy ? "Saving diagram…" : "Use diagram"}
+              {busy ? "Saving diagram…" : "Add image"}
             </button>
             <button
               type="button"

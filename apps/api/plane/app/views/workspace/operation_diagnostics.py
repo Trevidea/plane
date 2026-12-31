@@ -34,7 +34,7 @@ ACTIONS = {
     "coaching-card": "acknowledged",
     "media-finalization": "completed",
 }
-PLAYBOOK_STEPS = {
+WORKFLOW_STEPS = {
     "playbook-draft": {"coaching-card"},
     "playbook-diagram": {"upload", "coaching-card"},
     "playbook-film": {"coaching-card"},
@@ -44,6 +44,21 @@ PLAYBOOK_STEPS = {
     "playbook-assignment": {"coaching-card"},
     "playbook-stage": {"coaching-card"},
     "playbook-load": {"coaching-card"},
+    "playbook-recipient-check": {"coaching-card"},
+    "playbook-assignment-draft": {"coaching-card"},
+    "playbook-publish": {"coaching-card"},
+    "playbook-board-load": {"coaching-card"},
+    "playbook-board-display": {"coaching-card"},
+    "playbook-board-sync": {"coaching-card"},
+    "team-activity-load": {"coaching-card"},
+    "team-activity-filter": {"coaching-card"},
+    "team-activity-task": {"coaching-card"},
+    "team-activity-stream": {"coaching-card"},
+    "team-overview-load": {"coaching-card"},
+    "team-overview-filter": {"coaching-card"},
+    "team-overview-drilldown": {"coaching-card"},
+    "team-overview-roster": {"coaching-card"},
+    "team-overview-reminder": {"coaching-card"},
 }
 
 
@@ -120,7 +135,7 @@ def browser_measurement(body, scope, workspace_id=None):
         raise ValueError("Invalid measurement")
     action, event = body["action"], body["event_name"]
     step = body.get("workflow_step")
-    if "workflow_step" in body and (not isinstance(step, str) or action not in PLAYBOOK_STEPS.get(step, ())):
+    if "workflow_step" in body and (not isinstance(step, str) or action not in WORKFLOW_STEPS.get(step, ())):
         raise ValueError("Invalid workflow step")
     if not isinstance(event, str):
         raise ValueError("Invalid event")

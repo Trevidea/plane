@@ -172,6 +172,23 @@ class TestOperationDiagnostics:
         assert response.status_code == 200
         assert emit.call_args.kwargs["extra"]["attributes"]["action"] == "playbook-film-playback"
 
+    @pytest.mark.parametrize("step", ["team-activity-filter", "team-overview-load", "playbook-board-sync"])
+    def test_sprint_workflow_is_scoped_and_records_only_the_step(self, session_client, workspace, program, step):
+        body = {
+            **measurement(),
+            "action": "coaching-card",
+            "event_name": "coaching-card.acknowledged",
+            "workflow_step": step,
+        }
+        with patch("plane.app.views.workspace.operation_diagnostics.logger.info") as emit:
+            response = session_client.post(
+                endpoint(workspace, program, "measurement"), body, format="json", HTTP_ORIGIN="https://testserver"
+            )
+        assert response.status_code == 200
+        record = emit.call_args.kwargs["extra"]
+        assert record["scope"] == f"{workspace.slug}/{program.id}"
+        assert record["attributes"] == {"action": step}
+
     @pytest.mark.parametrize(
         "change",
         [
@@ -184,6 +201,7 @@ class TestOperationDiagnostics:
             {"scope": "other/program"},
             {"workflow_step": "private play title"},
             {"workflow_step": "playbook-stage"},
+            {"workflow_step": "team-activity-stream-create"},
         ],
     )
     def test_invalid_measurement_never_reaches_logger(self, session_client, workspace, program, change):

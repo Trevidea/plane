@@ -225,7 +225,7 @@ try {
   await resetCrop.click();
   assert.equal((await cropSelection.boundingBox()).width, original.width);
   await dragCorner();
-  await page.getByRole("button", { name: "Use diagram" }).click();
+  await page.getByRole("button", { name: "Add image", exact: true }).click();
   const diagramEditor = page.getByRole("region", { name: "Diagram", exact: true });
   const savedDiagramImage = diagramEditor.getByAltText("Saved play diagram");
   await savedDiagramImage.waitFor();
@@ -295,7 +295,7 @@ try {
     mimeType: "image/png",
     buffer: Buffer.from(diagram, "base64"),
   });
-  await page.getByRole("button", { name: "Use diagram" }).click();
+  await page.getByRole("button", { name: "Add image", exact: true }).click();
   await page.getByAltText("Saved play diagram").waitFor();
   await page.getByRole("button", { name: "5 Coaching points" }).click();
   await page.getByRole("button", { name: "Add coaching point", exact: true }).click();
@@ -364,8 +364,7 @@ try {
     await composer.getByLabel("Search roster players").fill(PLAYBOOK_TEST_PLAYER);
     await composer.getByRole("checkbox", { name: new RegExp(PLAYBOOK_TEST_PLAYER) }).check();
     await composer.getByRole("button", { name: "Hide roster players" }).click();
-    await composer.getByRole("button", { name: "Preview recipients" }).click();
-    await composer.getByText(`1 card for ${PLAYBOOK_TEST_PLAYER}`, { exact: true }).waitFor();
+    await composer.getByRole("button", { name: "Assign to 1 player", exact: true }).waitFor();
   }
   const savedNote = "Private assignment draft kept after closing the dialog.";
   const assignmentTitle = "Study for Friday";
@@ -378,7 +377,7 @@ try {
   await dueDate.fill(yesterday);
   await composer.getByText("Due date must be today or later.", { exact: true }).waitFor();
   assert(await composer.getByRole("button", { name: "Save draft", exact: true }).isDisabled());
-  assert(await composer.getByRole("button", { name: /^(Preview recipients|Publish 1 card)$/ }).isDisabled());
+  assert(await composer.getByRole("button", { name: /^(Assign play|Assign to 1 player)$/ }).isDisabled());
   await dueDate.fill(minimumDueDate);
   await composer.getByRole("button", { name: "Save draft", exact: true }).click();
   await composer.getByText("Draft saved", { exact: true }).waitFor();
@@ -420,9 +419,8 @@ try {
   }
   let publishedCard;
   if (testPublishing) {
-    await composer.getByRole("button", { name: "Preview recipients" }).click();
     const result = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/publish/"));
-    await composer.getByRole("button", { name: "Publish 1 card" }).click();
+    await composer.getByRole("button", { name: "Assign to 1 player", exact: true }).click();
     const response = await result;
     assert.equal(response.status(), 201, await response.text());
     const body = await response.json();

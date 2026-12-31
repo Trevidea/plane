@@ -1,6 +1,6 @@
 // Browser-only, bounded diagnostics; no business request cancellation or retries.
 export type WorkflowAction = "upload" | "playback" | "coaching-card" | "media-finalization";
-export const playbookWorkflowLabels = {
+export const workflowLabels = {
   "playbook-draft": "Play draft",
   "playbook-diagram": "Play diagram",
   "playbook-film": "Play film selection",
@@ -10,14 +10,29 @@ export const playbookWorkflowLabels = {
   "playbook-assignment": "Play assignment",
   "playbook-stage": "Play stage change",
   "playbook-load": "Playbook loading",
+  "playbook-recipient-check": "Play recipient check",
+  "playbook-assignment-draft": "Play assignment draft",
+  "playbook-publish": "Play publishing",
+  "playbook-board-load": "Play assignments board",
+  "playbook-board-display": "Published Play on the board",
+  "playbook-board-sync": "Play stage refresh",
+  "team-activity-load": "Team Activity loading",
+  "team-activity-filter": "Team Activity filters",
+  "team-activity-task": "Team Activity task save",
+  "team-activity-stream": "Team Activity stream save",
+  "team-overview-load": "Team Overview loading",
+  "team-overview-filter": "Team Overview filters",
+  "team-overview-drilldown": "Team Overview detail",
+  "team-overview-roster": "Team Overview roster action",
+  "team-overview-reminder": "Team Overview film reminder",
 } as const;
-export type PlaybookWorkflowStep = keyof typeof playbookWorkflowLabels;
+export type WorkflowStep = keyof typeof workflowLabels;
 
 export function playbookRequestWorkflow(url: string, method: string) {
   const match = url.match(/^\/api\/workspaces\/([^/]+)\/projects\/([^/]+)\/playbook\/([^?]+?)(?:\?.*)?$/);
   if (!match) return null;
   const [, workspace, project, path] = match;
-  let step: PlaybookWorkflowStep = "playbook-load";
+  let step: WorkflowStep = "playbook-load";
   let action: WorkflowAction = "coaching-card";
   if (/^(?:drafts|plays)\/[^/]+\/diagram\/$/.test(path)) {
     step = "playbook-diagram";
@@ -25,10 +40,35 @@ export function playbookRequestWorkflow(url: string, method: string) {
   } else if (/^drafts\/[^/]+\/create-page\/$/.test(path)) step = "playbook-create";
   else if (/^drafts\/(?:[^/]+\/)?$/.test(path)) step = "playbook-draft";
   else if (/^film-approvals\//.test(path)) step = "playbook-film";
-  else if (/^plays\/[^/]+\/(?:publish|assignment-draft|recipient-preview)\/$/.test(path)) step = "playbook-assignment";
+  else if (/^plays\/[^/]+\/recipient-preview\/$/.test(path)) step = "playbook-recipient-check";
+  else if (/^plays\/[^/]+\/assignment-draft\/$/.test(path)) step = "playbook-assignment-draft";
+  else if (/^plays\/[^/]+\/publish\/$/.test(path)) step = "playbook-publish";
   else if (/^assignments\/[^/]+\/cards\/[^/]+\/stage\/$/.test(path)) step = "playbook-stage";
+  else if (method === "get" && /^assignments(?:\/[^/]+)?\/$/.test(path)) step = "playbook-board-load";
   else if (/^plays\/[^/]+\/$/.test(path) && method === "patch") step = "playbook-save";
   return { workspace, project, action, step };
+}
+
+export function sprintRequestWorkflow(url: string, method: string, params: unknown, data: unknown) {
+  const playbook = playbookRequestWorkflow(url, method);
+  if (playbook) return playbook;
+  const match = /^\/api\/workspaces\/([A-Za-z0-9_-]+)\/projects\/([a-f0-9-]{36})\/([^?]+)$/.exec(url);
+  if (!match) return null;
+  const [, workspace, project, path] = match;
+  const query = params as { layout?: unknown; calendar_filters?: unknown; calendar_filter_options?: unknown } | null;
+  const workItem = data as { work_item_type?: unknown } | null;
+  let step: WorkflowStep;
+  if (method === "get" && path === "team-overview/") step = "team-overview-load";
+  else if (method === "get" && path === "issues/" && query?.layout === "calendar")
+    step = query.calendar_filters || query.calendar_filter_options ? "team-activity-filter" : "team-activity-load";
+  else if (
+    ((method === "post" && path === "issues/") ||
+      (["patch", "put"].includes(method) && /^issues\/[a-f0-9-]{36}\/$/.test(path))) &&
+    (workItem?.work_item_type === "task" || workItem?.work_item_type === "scheduled_event")
+  )
+    step = workItem.work_item_type === "task" ? "team-activity-task" : "team-activity-stream";
+  else return null;
+  return { workspace, project, action: "coaching-card" as const, step };
 }
 type Budget = {
   warning_after_ms: number;
@@ -47,7 +87,7 @@ export type WorkflowPolicy = {
 export type WorkflowNotice = {
   operation_id: string;
   action: WorkflowAction;
-  workflow_step?: PlaybookWorkflowStep;
+  workflow_step?: WorkflowStep;
   occurred_at: string;
   elapsed_ms: number;
   status: "slow" | "completed-late" | "failed" | "unverified";
@@ -166,7 +206,7 @@ export class WorkflowObserver {
     this.publish(null);
     this.listeners.clear();
   };
-  start(action: WorkflowAction, workflowStep?: PlaybookWorkflowStep): WorkflowOperation | null {
+  start(action: WorkflowAction, workflowStep?: WorkflowStep): WorkflowOperation | null {
     try {
       if (this.disposed || this.records.size >= 32 || !validWorkflowPolicy(this.policy)) return null;
       const budget = this.policy.operations[action],
@@ -330,15 +370,10 @@ export function activateWorkflowDiagnostics(observer: WorkflowObserver) {
     observer.dispose();
   };
 }
-export function beginWorkflow(
-  workspace: string,
-  project: string,
-  action: WorkflowAction,
-  workflowStep?: PlaybookWorkflowStep
-) {
+export function beginWorkflow(workspace: string, project: string, action: WorkflowAction, workflowStep?: WorkflowStep) {
   return active?.scope === `${workspace}/${project}` ? active.observer.start(action, workflowStep) : null;
 }
-export function beginCurrentWorkflow(action: WorkflowAction, workflowStep?: PlaybookWorkflowStep) {
+export function beginCurrentWorkflow(action: WorkflowAction, workflowStep?: WorkflowStep) {
   return active?.observer.start(action, workflowStep) || null;
 }
 

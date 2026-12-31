@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { TOAST_TYPE, setToast } from "@plane/propel/toast";
+import { beginWorkflow, failWorkflow } from "@/helpers/workflow-diagnostics";
 import { RosterService } from "@/services/roster.service";
 import type { Behind, Card, Player } from "../model";
 import { isLinked, plural } from "../model";
@@ -31,6 +32,12 @@ export function useOverviewActions(
   const submit = async () => {
     if (!action || busy) return;
     setBusy(true);
+    const measurement = beginWorkflow(
+      workspaceSlug,
+      projectId,
+      "coaching-card",
+      action.kind === "nudge" ? "team-overview-reminder" : "team-overview-roster"
+    );
     try {
       if (action.kind === "nudge") {
         const sent: string[] = [];
@@ -52,6 +59,8 @@ export function useOverviewActions(
           }
         }
         setNudged((previous) => new Set([...previous, ...sent]));
+        if (failed) measurement?.unverified();
+        else measurement?.complete();
         setToast({
           type: failed ? TOAST_TYPE.ERROR : TOAST_TYPE.SUCCESS,
           title: `${plural(sent.length, "reminder")} sent${failed ? `, ${failed} failed` : ""}`,
@@ -68,9 +77,11 @@ export function useOverviewActions(
           ],
         });
         await refresh();
+        measurement?.complete();
       }
       setAction(null);
-    } catch {
+    } catch (error) {
+      failWorkflow(measurement, error);
       setToast({
         type: TOAST_TYPE.ERROR,
         title: "Could not update the roster",

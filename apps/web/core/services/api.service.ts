@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { AxiosInstance, AxiosRequestConfig } from "axios";
 import axios from "axios";
-import { beginWorkflow, failWorkflow, playbookRequestWorkflow } from "@/helpers/workflow-diagnostics";
+import { beginWorkflow, failWorkflow, sprintRequestWorkflow } from "@/helpers/workflow-diagnostics";
 import type { WorkflowOperation } from "@/helpers/workflow-diagnostics";
 
 export abstract class APIService {
@@ -21,7 +21,7 @@ export abstract class APIService {
   private setupInterceptors() {
     const operations = new WeakMap<object, WorkflowOperation>();
     this.axiosInstance.interceptors.request.use((config) => {
-      const workflow = playbookRequestWorkflow(config.url ?? "", config.method ?? "get");
+      const workflow = sprintRequestWorkflow(config.url ?? "", config.method ?? "get", config.params, config.data);
       if (workflow) {
         const operation = beginWorkflow(workflow.workspace, workflow.project, workflow.action, workflow.step);
         if (operation) {
@@ -58,8 +58,9 @@ export abstract class APIService {
       (error) => {
         if (error.config) {
           const operation = operations.get(error.config) || null;
-          if (error.config.method === "get" && playbookRequestWorkflow(error.config.url ?? "", "get")) {
-            if (axios.isCancel(error)) operation?.abandon();
+          if (axios.isCancel(error)) operation?.abandon();
+          else if (error.config.method === "get") {
+            if ([401, 403].includes(error.response?.status)) operation?.abandon();
             else operation?.fail();
           } else failWorkflow(operation, error);
           operations.delete(error.config);

@@ -23,12 +23,15 @@ const fixtures = {
     "export class RosterService { async getRoster(){return [{id:'player',user:'user',status:'active',player_name:'Demo Player'}];} }",
   "next/link": "export default (props) => <a {...props}/>;",
   "./use-playbook-config": "export const usePlaybookConfig = () => ({data:{sport:'Basketball'}});",
-  "./use-card-roster-groups": "export const useCardRosterGroups = () => ({groups:[]});",
+  "./use-card-roster-groups": `export const useCardRosterGroups = () => ({
+    groups:[{id:'offense',name:'Offense',playerCount:2,assignment:{roster_group_id:'offense'}}]
+  });`,
   "./create-card-roster-picker": `export const CreateCardRosterPicker = ({players,onChange}) =>
     <button type="button" onClick={()=>onChange([players[0].id])}>Select demo player</button>;`,
   "./create-card-preview": "export const CardClipThumbnail = () => null; export const CreateCardPreview = () => null;",
   "./create-card-context-fields": "export const CreateCardContextFields = () => null;",
-  "./create-card-group-picker": "export const CreateCardGroupPicker = () => null;",
+  "./create-card-group-picker": `export const CreateCardGroupPicker = ({onChange,disabled}) =>
+    <button type="button" disabled={disabled} onClick={()=>onChange(['offense'])}>Select offense group</button>;`,
   "./create-card-scroll-area": "export const CreateCardScrollArea = () => null;",
   "./media-fields": "export const FilmField = () => null;",
 };
@@ -103,6 +106,9 @@ try {
     let approvalRequests = 0;
     let revocations = 0;
     let discards = 0;
+    let groupPreviewRequests = 0;
+    let groupPublishRequests = 0;
+    let singlePublishRequests = 0;
     let draft = { id: null, revision: 0, content: null };
     const approval = { id: "approval", package_id: "practice", artifact_id: "eligible", title: "Approved drill" };
     await page.route("**/auth/get-csrf-token/", (route) => route.fulfill({ json: { csrf_token: "synthetic" } }));
@@ -152,13 +158,41 @@ try {
       if (pathname.endsWith("/film-approvals/"))
         return route.fulfill({ json: { results: [{ ...approval, available: approved }] } });
       if (pathname.endsWith("/recipient-preview/")) {
+        if (request.postDataJSON().recipient_groups.length) {
+          groupPreviewRequests++;
+          if (groupPreviewRequests === 1) {
+            return route.fulfill({ status: 503, json: { detail: "Could not check group recipients." } });
+          }
+          const recipients = [{ id: "player", name: "Demo Player" }];
+          if (!groupPublishRequests) recipients.push({ id: "second-player", name: "Second Player" });
+          return route.fulfill({
+            json: { card_count: recipients.length, recipients, recipient_version: `group-${recipients.length}` },
+          });
+        }
         return route.fulfill({
           json: { card_count: 1, recipients: [{ id: "player", name: "Demo Player" }], recipient_version: "preview" },
         });
       }
       if (pathname.endsWith("/publish/")) {
+        const payload = request.postDataJSON();
+        if (payload.recipient_groups.length) {
+          groupPublishRequests++;
+          assert.deepEqual(payload.recipient_groups, [{ roster_group_id: "offense" }]);
+          if (groupPublishRequests === 1) {
+            assert.equal(payload.recipient_version, "group-2");
+            assert.deepEqual(payload.preview_player_ids, ["player", "second-player"]);
+            return route.fulfill({ status: 409, json: { detail: "Eligible recipients changed." } });
+          }
+          assert.equal(groupPublishRequests, 2);
+          assert.equal(payload.recipient_version, "group-1");
+          assert.deepEqual(payload.preview_player_ids, ["player"]);
+          return route.fulfill({ status: 201, json: { publication_id: "publication", card_ids: ["card"] } });
+        }
+        singlePublishRequests++;
         assert.equal(approved, false);
-        assert.deepEqual(request.postDataJSON().film_approval_ids, [approval.id]);
+        assert.deepEqual(payload.film_approval_ids, [approval.id]);
+        assert.deepEqual(payload.preview_player_ids, ["player"]);
+        assert.equal(payload.recipient_version, "preview");
         return route.fulfill({
           status: 400,
           json: { film_approval_ids: "A selected clip changed or lost approval. Refresh the film selection." },
@@ -260,10 +294,13 @@ try {
     approved = true;
     await open.click();
     await clip.getByText("Included", { exact: true }).waitFor();
+    assert(await composer.getByRole("button", { name: "Assign play", exact: true }).isDisabled());
     await composer.getByRole("button", { name: "Select demo player" }).click();
-    await composer.getByRole("button", { name: "Preview recipients" }).click();
+    const assignOne = composer.getByRole("button", { name: "Assign to 1 player", exact: true });
+    await assignOne.waitFor();
+    assert.equal(singlePublishRequests, 0);
     approved = false;
-    await composer.getByRole("button", { name: "Publish 1 card" }).click();
+    await assignOne.click();
     await composer
       .getByRole("alert")
       .getByText("A selected clip changed or lost approval. Refresh the film selection.")
@@ -295,6 +332,38 @@ try {
     await composer.waitFor({ state: "hidden" });
     assert.equal(discards, 1);
     await open.click();
+    await composer.getByRole("radio", { name: "Group", exact: true }).press("Space");
+    await composer.getByRole("button", { name: "Select offense group" }).click();
+    await composer.getByRole("alert").getByText("Could not check group recipients.").waitFor();
+    assert(await composer.getByRole("button", { name: "Assign play", exact: true }).isDisabled());
+    await composer.getByRole("button", { name: "Retry", exact: true }).click();
+    const assignGroup = composer.getByRole("button", { name: "Assign to 2 players", exact: true });
+    await assignGroup.waitFor();
+    const recipientList = composer.getByRole("list", { name: "Assignment recipients" });
+    assert(!(await recipientList.isVisible()));
+    await composer.getByText("View recipients (2)", { exact: true }).click();
+    await recipientList.getByText("Second Player", { exact: true }).waitFor();
+    assert.equal(groupPublishRequests, 0);
+    await assignGroup.click();
+    await composer
+      .getByRole("alert")
+      .getByText("Recipients changed. Review the updated list before assigning.")
+      .waitFor();
+    await recipientList.getByText("Demo Player", { exact: true }).waitFor();
+    assert.equal(await recipientList.getByRole("listitem").count(), 1);
+    assert.equal(groupPublishRequests, 1);
+    if (process.env.PLAYBOOK_SCREENSHOT_PREFIX) {
+      await page.screenshot({
+        path: `${process.env.PLAYBOOK_SCREENSHOT_PREFIX}-recipients-${width}.png`,
+        animations: "disabled",
+      });
+    }
+    const groupPublished = page.waitForResponse((response) => response.url().endsWith("/publish/"));
+    await assignOne.click();
+    assert.equal((await groupPublished).status(), 201);
+    await composer.waitFor({ state: "hidden" });
+    assert.equal(groupPublishRequests, 2);
+    await open.click();
     await note.fill("Unsaved before refresh");
     await page.reload();
     await composer.waitFor({ state: "hidden" });
@@ -310,7 +379,7 @@ try {
     assert.deepEqual(nativeDialogs, []);
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(`Film, draft, reload, and navigation checks passed at ${width}px without native dialogs`);
+    console.log(`Recipient, film, draft, reload, and navigation checks passed at ${width}px without native dialogs`);
   }
 } finally {
   if (browser) await browser.close();
