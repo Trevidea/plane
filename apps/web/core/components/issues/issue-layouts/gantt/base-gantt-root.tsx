@@ -130,6 +130,7 @@ export const BaseGanttRoot: React.FC<IBaseGanttRoot> = observer((props: IBaseGan
           <GanttChartRoot
             border={false}
             headerContent={isTeamActivity && currentView === "week" ? <ActivityLegend /> : undefined}
+            segmentedControls={isTeamActivity}
             title={
               isTeamActivity ? "Team Activity" : isEpic ? t("epic.label", { count: 2 }) : t("issue.label", { count: 2 })
             }

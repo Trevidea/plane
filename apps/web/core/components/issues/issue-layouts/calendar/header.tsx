@@ -1,3 +1,4 @@
+import { addDays, addMonths, startOfMonth } from "date-fns";
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
 
@@ -9,6 +10,7 @@ import { useTranslation } from "@plane/i18n";
 import type { TCalendarLayouts, TSupportedFilterForUpdate } from "@plane/types";
 import { Button, Row } from "@plane/ui";
 import { cn } from "@plane/utils";
+import { dateViewControls } from "@/components/ui/date-view-controls";
 import { CALENDAR_LAYOUTS } from "@/constants/calendar";
 import { useCalendarView } from "@/hooks/store/use-calendar-view";
 import type { IProjectEpicsFilter } from "@/plane-web/store/issue/epic";
@@ -32,20 +34,18 @@ interface ICalendarHeader {
     filterType: TSupportedFilterTypeForUpdate,
     filters: TSupportedFilterForUpdate
   ) => Promise<void>;
-  setSelectedDate: (date: Date) => void;
 }
 
 export const CalendarHeader: React.FC<ICalendarHeader> = observer((props) => {
-  const { issuesFilterStore, updateFilters, setSelectedDate } = props;
+  const { issuesFilterStore, updateFilters } = props;
 
   const { t } = useTranslation();
   const isTeamActivity = useIsTeamActivity();
   const { projectId } = useParams();
-  const issueCalendarView = useCalendarView();
+  const { selectedDate, setSelectedDate } = useCalendarView();
 
   const calendar = issuesFilterStore.issueFilters?.displayFilters?.calendar;
   const calendarLayout = calendar?.layout ?? "month";
-  const { activeMonthDate, activeWeekDate } = issueCalendarView.calendarFilters;
 
   const handleLayoutChange = (layout: TCalendarLayouts) => {
     if (!updateFilters || layout === calendarLayout) return;
@@ -53,75 +53,35 @@ export const CalendarHeader: React.FC<ICalendarHeader> = observer((props) => {
     updateFilters(projectId?.toString(), EIssueFilterType.DISPLAY_FILTERS, {
       calendar: { ...calendar, layout },
     });
-    issueCalendarView.updateCalendarPayload(layout === "month" ? activeMonthDate : activeWeekDate);
   };
 
-  const handlePrevious = () => {
-    if (calendarLayout === "month") {
-      const previousMonthYear =
-        activeMonthDate.getMonth() === 0 ? activeMonthDate.getFullYear() - 1 : activeMonthDate.getFullYear();
-      const previousMonthMonth = activeMonthDate.getMonth() === 0 ? 11 : activeMonthDate.getMonth() - 1;
-
-      const previousMonthFirstDate = new Date(previousMonthYear, previousMonthMonth, 1);
-
-      issueCalendarView.updateCalendarFilters({
-        activeMonthDate: previousMonthFirstDate,
-      });
-    } else {
-      const previousWeekDate = new Date(
-        activeWeekDate.getFullYear(),
-        activeWeekDate.getMonth(),
-        activeWeekDate.getDate() - 7
-      );
-
-      issueCalendarView.updateCalendarFilters({
-        activeWeekDate: previousWeekDate,
-      });
-    }
-  };
-
-  const handleNext = () => {
-    if (calendarLayout === "month") {
-      const nextMonthYear =
-        activeMonthDate.getMonth() === 11 ? activeMonthDate.getFullYear() + 1 : activeMonthDate.getFullYear();
-      const nextMonthMonth = (activeMonthDate.getMonth() + 1) % 12;
-
-      const nextMonthFirstDate = new Date(nextMonthYear, nextMonthMonth, 1);
-
-      issueCalendarView.updateCalendarFilters({
-        activeMonthDate: nextMonthFirstDate,
-      });
-    } else {
-      const nextWeekDate = new Date(
-        activeWeekDate.getFullYear(),
-        activeWeekDate.getMonth(),
-        activeWeekDate.getDate() + 7
-      );
-
-      issueCalendarView.updateCalendarFilters({
-        activeWeekDate: nextWeekDate,
-      });
-    }
-  };
-
-  const handleToday = () => {
-    const today = new Date();
-    const firstDayOfCurrentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-
-    issueCalendarView.updateCalendarFilters({
-      activeMonthDate: firstDayOfCurrentMonth,
-      activeWeekDate: today,
-    });
-    setSelectedDate(today);
+  const navigate = (direction: -1 | 1) => {
+    const next =
+      calendarLayout === "month"
+        ? addMonths(startOfMonth(selectedDate), direction)
+        : addDays(selectedDate, direction * (calendarLayout === "week" ? 7 : 1));
+    setSelectedDate(next);
   };
 
   return (
     <Row className="mb-4 flex flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-1.5">
-        <Button unstyled type="button" className="grid place-items-center" onClick={handlePrevious}>
+        <Button
+          unstyled
+          type="button"
+          className="grid place-items-center"
+          aria-label={`Previous ${calendarLayout}`}
+          onClick={() => navigate(-1)}
+        >
           <ChevronLeft size={16} strokeWidth={2} />
         </Button>
-        <Button unstyled type="button" className="grid place-items-center" onClick={handleNext}>
+        <Button
+          unstyled
+          type="button"
+          className="grid place-items-center"
+          aria-label={`Next ${calendarLayout}`}
+          onClick={() => navigate(1)}
+        >
           <ChevronRight size={16} strokeWidth={2} />
         </Button>
         <CalendarMonthsDropdown issuesFilterStore={issuesFilterStore} />
@@ -131,15 +91,23 @@ export const CalendarHeader: React.FC<ICalendarHeader> = observer((props) => {
         <Button
           unstyled
           type="button"
-          className="h-6 rounded bg-custom-background-80 px-2.5 text-xs font-medium text-custom-text-200 hover:text-custom-text-100"
-          onClick={handleToday}
+          className={
+            isTeamActivity
+              ? dateViewControls.today
+              : "h-6 rounded bg-custom-background-80 px-2.5 text-xs font-medium text-custom-text-200 hover:text-custom-text-100"
+          }
+          onClick={() => setSelectedDate(new Date())}
         >
           {t("common.today")}
         </Button>
         <div
           role="group"
           aria-label="Calendar view"
-          className="grid grid-cols-2 self-stretch overflow-hidden rounded border border-custom-border-200 bg-custom-background-100"
+          className={
+            isTeamActivity
+              ? dateViewControls.group
+              : "grid h-6 grid-cols-3 overflow-hidden rounded border border-custom-border-200 bg-custom-background-100"
+          }
         >
           {Object.values(CALENDAR_LAYOUTS).map(({ key, title }) => (
             <button
@@ -149,10 +117,10 @@ export const CalendarHeader: React.FC<ICalendarHeader> = observer((props) => {
               disabled={!updateFilters}
               onClick={() => handleLayoutChange(key)}
               className={cn(
-                "px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-custom-primary-100",
-                calendarLayout === key
-                  ? "bg-custom-background-80 text-custom-text-100"
-                  : "text-custom-text-200 hover:bg-custom-background-90 hover:text-custom-text-100"
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-custom-primary-100",
+                isTeamActivity
+                  ? dateViewControls.option
+                  : "px-2.5 text-xs font-medium text-custom-text-200 transition-colors hover:bg-custom-background-90 hover:text-custom-text-100 aria-pressed:bg-custom-background-80 aria-pressed:text-custom-text-100"
               )}
             >
               {title}

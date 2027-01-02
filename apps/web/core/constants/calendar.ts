@@ -111,6 +111,10 @@ export const CALENDAR_LAYOUTS: {
     key: "month",
     title: "Month",
   },
+  week: {
+    key: "week",
+    title: "Week",
+  },
   day: {
     key: "day",
     title: "Day",

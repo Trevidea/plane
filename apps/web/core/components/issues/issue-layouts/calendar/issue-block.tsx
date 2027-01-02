@@ -7,6 +7,7 @@ import { useParams } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
 // plane helpers
 import { useOutsideClickDetector } from "@plane/hooks";
+import { PriorityIcon } from "@plane/propel/icons";
 // types
 import { Tooltip } from "@plane/propel/tooltip";
 import type { TIssue } from "@plane/types";
@@ -31,6 +32,7 @@ import type { CalendarStoreType } from "./base-calendar-root";
 import { formatCalendarIssueDateTime } from "./calendar-time";
 import { getCalendarCardTextLayout } from "./card-layout";
 import { useIsTeamActivity } from "./event-filters";
+import { useTaskPriority } from "./use-task-priority";
 
 type Props = {
   issue: TIssue;
@@ -58,6 +60,7 @@ export const CalendarIssueBlock = observer(
     const { getProjectIdentifierById } = useProject();
 
     const isTeamActivity = useIsTeamActivity();
+    const taskPriority = useTaskPriority(issue);
     const activity = ACTIVITY_TYPES[issue.work_item_type === "task" ? "task" : "scheduled_event"];
     const stateColor = getProjectStates(issue?.project_id)?.find((state) => state?.id == issue?.state_id)?.color || "";
     const projectIdentifier = getProjectIdentifierById(issue?.project_id);
@@ -114,16 +117,20 @@ export const CalendarIssueBlock = observer(
             ref={blockRef}
             className={cn(
               "group/calendar-block flex h-10 w-full items-center justify-between gap-1.5 rounded md:px-1 px-4 py-1",
+              taskPriority?.background,
               {
                 "bg-custom-background-90 shadow-custom-shadow-rg border-custom-primary-100": isDragging,
-                "bg-custom-background-100 hover:bg-custom-background-90": !isDragging,
+                "bg-custom-background-100 hover:bg-custom-background-90": !isDragging && !taskPriority,
                 "border border-custom-primary-70 hover:border-custom-primary-70": getIsIssuePeeked(issue.id),
               }
             )}
           >
             <div className="flex h-full min-w-0 flex-1 items-center gap-1.5">
               <span
-                className={cn("h-full w-0.5 flex-shrink-0 rounded", isTeamActivity && activity.color)}
+                className={cn(
+                  "h-full w-0.5 flex-shrink-0 rounded",
+                  isTeamActivity && (taskPriority?.color ?? activity.color)
+                )}
                 style={{ backgroundColor: isTeamActivity ? "currentColor" : stateColor }}
               />
               <div className="flex min-w-0 flex-1 flex-col justify-center">
@@ -151,8 +158,24 @@ export const CalendarIssueBlock = observer(
                     </div>
                   </Tooltip>
                 </div>
-                {scheduleLabel && (
-                  <div className="truncate text-[10px] leading-3 text-custom-text-300">{scheduleLabel}</div>
+                {(scheduleLabel || taskPriority) && (
+                  <div className="flex min-w-0 items-center gap-1">
+                    <span
+                      className={cn(
+                        "truncate text-[10px] leading-3",
+                        taskPriority ? "text-custom-text-200" : "text-custom-text-300"
+                      )}
+                    >
+                      {scheduleLabel}
+                    </span>
+                    {taskPriority && (
+                      <Tooltip tooltipContent={taskPriority.label} isMobile={isMobile}>
+                        <span className="ml-auto flex shrink-0" role="img" aria-label={taskPriority.label}>
+                          <PriorityIcon priority={taskPriority.priority} size={14} />
+                        </span>
+                      </Tooltip>
+                    )}
+                  </div>
                 )}
               </div>
             </div>

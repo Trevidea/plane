@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
+import { useEffect, useState } from "react";
 import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
 import { observer } from "mobx-react";
 // plane constants
@@ -12,7 +11,7 @@ import type {
   TIssue,
   TIssueMap,
   TPaginationData,
-  ICalendarWeek,
+  TCalendarLayouts,
   TSupportedFilterForUpdate,
 } from "@plane/types";
 import { EIssuesStoreType, EIssueLayoutTypes } from "@plane/types";
@@ -43,14 +42,14 @@ import { CalendarWeekHeader } from "./week-header";
 
 type Props = {
   issuesFilterStore:
-  | IProjectIssuesFilter
-  | IModuleIssuesFilter
-  | ICycleIssuesFilter
-  | IProjectViewIssuesFilter
-  | IProjectEpicsFilter;
+    | IProjectIssuesFilter
+    | IModuleIssuesFilter
+    | ICycleIssuesFilter
+    | IProjectViewIssuesFilter
+    | IProjectEpicsFilter;
   issues: TIssueMap | undefined;
   groupedIssueIds: TGroupedIssues;
-  layout: "month" | "week" | "day" | undefined;
+  layout: TCalendarLayouts;
   showWeekends: boolean;
   issueCalendarView: ICalendarStore;
   loadMoreIssues: (dateString: string) => void;
@@ -64,7 +63,7 @@ type Props = {
     sourceDate: string | undefined,
     destinationDate: string | undefined
   ) => Promise<void>;
-  addIssuesToView?: (issueIds: string[]) => Promise<any>;
+  addIssuesToView?: (issueIds: string[]) => Promise<unknown>;
   readOnly?: boolean;
   updateFilters?: (
     projectId: string,
@@ -96,11 +95,9 @@ export const CalendarChart: React.FC<Props> = observer((props) => {
     isEpic = false,
   } = props;
 
-  // states
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const { selectedDate, setSelectedDate } = issueCalendarView;
 
-  //refs
-  const scrollableContainerRef = useRef<HTMLDivElement | null>(null);
+  const [scrollContainer, setScrollContainer] = useState<HTMLDivElement | null>(null);
 
   // store hooks
   const {
@@ -111,23 +108,14 @@ export const CalendarChart: React.FC<Props> = observer((props) => {
 
   const { enableIssueCreation, enableQuickAdd } = viewFlags || {};
 
-  const calendarPayload = issueCalendarView.calendarPayload;
-  const allWeeksOfActiveMonth = issueCalendarView.allWeeksOfActiveMonth;
+  const weeks = layout === "week" ? [issueCalendarView.allDaysOfActiveWeek] : issueCalendarView.allWeeksOfActiveMonth;
   const formattedDatePayload = renderFormattedPayloadDate(selectedDate) ?? undefined;
 
   useEffect(() => {
-    const element = scrollableContainerRef.current;
+    if (scrollContainer) return autoScrollForElements({ element: scrollContainer });
+  }, [scrollContainer]);
 
-    if (!element) return;
-
-    return combine(
-      autoScrollForElements({
-        element,
-      })
-    );
-  }, [scrollableContainerRef?.current]);
-
-  if (!calendarPayload || !formattedDatePayload)
+  if (!formattedDatePayload)
     return (
       <div className="grid h-full w-full place-items-center">
         <Spinner />
@@ -136,90 +124,53 @@ export const CalendarChart: React.FC<Props> = observer((props) => {
 
   const issueIdList = groupedIssueIds ? groupedIssueIds[formattedDatePayload] : [];
 
-  // Handler for day view date changes
-  const handleChangeDate = (newDate: Date) => {
-    setSelectedDate(newDate);
-    // Keep calendar payload in sync so week/month navigation continues to work
-    issueCalendarView.updateCalendarPayload(newDate);
-  };
-
   return (
     <>
       <div className="flex h-full w-full flex-col overflow-hidden">
-        <CalendarHeader
-          setSelectedDate={setSelectedDate}
-          issuesFilterStore={issuesFilterStore}
-          updateFilters={updateFilters}
-        />
+        <CalendarHeader issuesFilterStore={issuesFilterStore} updateFilters={updateFilters} />
 
         <IssueLayoutHOC layout={EIssueLayoutTypes.CALENDAR}>
           <div
             className={cn("flex md:h-full w-full flex-col overflow-y-auto", {
               "vertical-scrollbar scrollbar-lg": windowWidth > 768,
             })}
-            ref={scrollableContainerRef}
+            ref={setScrollContainer}
           >
             {/* SHOW WEEK HEADER ONLY ON MONTH/WEEK */}
             {layout !== "day" && <CalendarWeekHeader isLoading={!issues} showWeekends={showWeekends} />}
 
             {/* SHOW DAY HEADER ONLY ON DAY VIEW */}
-            {layout === "day" && <CalendarDayHeader date={selectedDate} isLoading={!issues} onChangeDate={handleChangeDate} />}
+            {layout === "day" && (
+              <CalendarDayHeader date={selectedDate} isLoading={!issues} onChangeDate={setSelectedDate} />
+            )}
 
             <div className="h-full w-full">
-              {/* ---------------- MONTH VIEW ---------------- */}
-              {layout === "month" && (
+              {layout !== "day" && (
                 <div className="grid h-full w-full grid-cols-1 divide-y-[0.5px] divide-custom-border-200">
-                  {allWeeksOfActiveMonth &&
-                    Object.values(allWeeksOfActiveMonth).map((week: ICalendarWeek, weekIndex) => (
-                      <CalendarWeekDays
-                        selectedDate={selectedDate}
-                        setSelectedDate={setSelectedDate}
-                        handleDragAndDrop={handleDragAndDrop}
-                        issuesFilterStore={issuesFilterStore}
-                        key={weekIndex}
-                        week={week}
-                        issues={issues}
-                        groupedIssueIds={groupedIssueIds}
-                        loadMoreIssues={loadMoreIssues}
-                        getPaginationData={getPaginationData}
-                        getGroupIssueCount={getGroupIssueCount}
-                        enableQuickIssueCreate={enableQuickAdd}
-                        disableIssueCreation={!enableIssueCreation}
-                        quickActions={quickActions}
-                        quickAddCallback={quickAddCallback}
-                        addIssuesToView={addIssuesToView}
-                        readOnly={readOnly}
-                        canEditProperties={canEditProperties}
-                        isEpic={isEpic}
-                      />
-                    ))}
+                  {weeks.map((week, weekIndex) => (
+                    <CalendarWeekDays
+                      selectedDate={selectedDate}
+                      setSelectedDate={setSelectedDate}
+                      handleDragAndDrop={handleDragAndDrop}
+                      issuesFilterStore={issuesFilterStore}
+                      key={weekIndex}
+                      week={week}
+                      issues={issues}
+                      groupedIssueIds={groupedIssueIds}
+                      loadMoreIssues={loadMoreIssues}
+                      getPaginationData={getPaginationData}
+                      getGroupIssueCount={getGroupIssueCount}
+                      enableQuickIssueCreate={enableQuickAdd}
+                      disableIssueCreation={!enableIssueCreation}
+                      quickActions={quickActions}
+                      quickAddCallback={quickAddCallback}
+                      addIssuesToView={addIssuesToView}
+                      readOnly={readOnly}
+                      canEditProperties={canEditProperties}
+                      isEpic={isEpic}
+                    />
+                  ))}
                 </div>
-              )}
-
-              {/* ---------------- WEEK VIEW ---------------- */}
-              {layout === "week" && (
-                <>
-                  <CalendarWeekDays
-                    selectedDate={selectedDate}
-                    setSelectedDate={setSelectedDate}
-                    handleDragAndDrop={handleDragAndDrop}
-                    issuesFilterStore={issuesFilterStore}
-                    week={issueCalendarView.allDaysOfActiveWeek}
-                    issues={issues}
-                    groupedIssueIds={groupedIssueIds}
-                    loadMoreIssues={loadMoreIssues}
-                    getPaginationData={getPaginationData}
-                    getGroupIssueCount={getGroupIssueCount}
-                    enableQuickIssueCreate={enableQuickAdd}
-                    disableIssueCreation={!enableIssueCreation}
-                    quickActions={quickActions}
-                    quickAddCallback={quickAddCallback}
-                    addIssuesToView={addIssuesToView}
-                    readOnly={readOnly}
-                    canEditProperties={canEditProperties}
-                    isEpic={isEpic}
-                  />
-                </>
               )}
 
               {layout === "day" && (
@@ -244,39 +195,15 @@ export const CalendarChart: React.FC<Props> = observer((props) => {
                 </div>
               )}
             </div>
-
-            {/* mobile view */}
-            <div className="md:hidden">
-              <p className="p-4 text-xl font-semibold">
-                {`${selectedDate.getDate()} ${MONTHS_LIST[selectedDate.getMonth() + 1].title
-                  }, ${selectedDate.getFullYear()}`}
-              </p>
-              <CalendarIssueBlocks
-                date={selectedDate}
-                issueIdList={issueIdList}
-                loadMoreIssues={loadMoreIssues}
-                getPaginationData={getPaginationData}
-                getGroupIssueCount={getGroupIssueCount}
-                quickActions={quickActions}
-                enableQuickIssueCreate={enableQuickAdd}
-                disableIssueCreation={!enableIssueCreation}
-                quickAddCallback={quickAddCallback}
-                addIssuesToView={addIssuesToView}
-                readOnly={readOnly}
-                canEditProperties={canEditProperties}
-                isDragDisabled
-                isMobileView
-                isEpic={isEpic}
-              />
-            </div>
           </div>
         </IssueLayoutHOC>
 
         {/* mobile view */}
         <div className="md:hidden">
           <p className="p-4 text-xl font-semibold">
-            {`${selectedDate.getDate()} ${MONTHS_LIST[selectedDate.getMonth() + 1].title
-              }, ${selectedDate.getFullYear()}`}
+            {`${selectedDate.getDate()} ${
+              MONTHS_LIST[selectedDate.getMonth() + 1].title
+            }, ${selectedDate.getFullYear()}`}
           </p>
           <CalendarIssueBlocks
             date={selectedDate}

@@ -11,6 +11,7 @@ type GanttChartRootProps = {
   border?: boolean;
   title: string;
   headerContent?: React.ReactNode;
+  segmentedControls?: boolean;
   loaderTitle: string;
   blockIds: string[];
   blockUpdateHandler: (block: any, payload: IBlockUpdateData) => void;
@@ -71,6 +72,7 @@ export const GanttChartRoot: FC<GanttChartRootProps> = observer((props) => {
       border={border}
       title={title}
       headerContent={props.headerContent}
+      segmentedControls={props.segmentedControls}
       blockIds={blockIds}
       loadMoreBlocks={loadMoreBlocks}
       canLoadMoreBlocks={canLoadMoreBlocks}

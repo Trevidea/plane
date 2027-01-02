@@ -66,7 +66,7 @@ export const datePreview = (date: Date, includeTime: boolean = false) => {
 };
 
 // context data
-export const VIEWS_LIST: ChartDataType[] = [
+export const VIEWS_LIST = [
   {
     key: "week",
     i18n_title: "common.week",
@@ -100,7 +100,7 @@ export const VIEWS_LIST: ChartDataType[] = [
       dayWidth: 5,
     },
   },
-];
+] as const satisfies readonly ChartDataType[];
 
 export const currentViewDataWithView = (view: TGanttViews = "month") =>
   VIEWS_LIST.find((_viewData) => _viewData.key === view);

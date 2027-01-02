@@ -103,7 +103,7 @@ export type TIssueParams =
   | "expand"
   | "filters";
 
-export type TCalendarLayouts = "month" | "day";
+export type TCalendarLayouts = "month" | "week" | "day";
 
 /**
  * Keys for the work item filter properties

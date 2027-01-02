@@ -32,7 +32,7 @@ export type CalendarStoreType =
 
 interface IBaseCalendarRoot {
   QuickActions: FC<IQuickActionProps>;
-  addIssuesToView?: (issueIds: string[]) => Promise<any>;
+  addIssuesToView?: (issueIds: string[]) => Promise<unknown>;
   isCompletedCycle?: boolean;
   viewId?: string | undefined;
   isEpic?: boolean;
@@ -83,10 +83,7 @@ export const BaseCalendarRoot = observer((props: IBaseCalendarRoot) => {
 
   const layout = displayFilters?.calendar?.layout ?? "month";
   const calendarFilters = useCalendarEventFilters();
-  // Current persisted calendar layouts are month/day, and both fetch against
-  // the month range so day view retains data after reload.
-  const rangeLayout = "month" as const;
-  const { startDate, endDate } = issueCalendarView.getStartAndEndDate(rangeLayout) ?? {};
+  const { startDate, endDate } = issueCalendarView.getStartAndEndDate(layout) ?? {};
 
   useEffect(() => {
     if (startDate && endDate && layout) {
@@ -138,12 +135,12 @@ export const BaseCalendarRoot = observer((props: IBaseCalendarRoot) => {
 
   const getPaginationData = useCallback(
     (groupId: string | undefined) => issues?.getPaginationData(groupId, undefined),
-    [issues?.getPaginationData]
+    [issues]
   );
 
   const getGroupIssueCount = useCallback(
     (groupId: string | undefined) => issues?.getGroupIssueCount(groupId, undefined, false),
-    [issues?.getGroupIssueCount]
+    [issues]
   );
 
   const canEditProperties = useCallback(
@@ -163,7 +160,7 @@ export const BaseCalendarRoot = observer((props: IBaseCalendarRoot) => {
           issuesFilterStore={issuesFilter}
           issues={issueMap}
           groupedIssueIds={groupedIssueIds}
-          layout={displayFilters?.calendar?.layout}
+          layout={layout}
           showWeekends
           issueCalendarView={issueCalendarView}
           quickActions={({ issue, parentRef, customActionButton, placement }) => (

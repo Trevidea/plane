@@ -21,6 +21,7 @@ type ChartViewRootProps = {
   border: boolean;
   title: string;
   headerContent?: React.ReactNode;
+  segmentedControls?: boolean;
   loaderTitle: string;
   blockIds: string[];
   blockUpdateHandler: (block: any, payload: IBlockUpdateData) => void;
@@ -182,6 +183,7 @@ export const ChartViewRoot: FC<ChartViewRootProps> = observer((props) => {
       })}
     >
       <GanttChartHeader
+        segmentedControls={props.segmentedControls}
         blockIds={blockIds}
         fullScreenMode={fullScreenMode}
         toggleFullScreenMode={() => setFullScreenMode((prevData) => !prevData)}
