@@ -3,9 +3,10 @@
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
 // ui
+import { PriorityIcon } from "@plane/propel/icons";
 import { Tooltip } from "@plane/propel/tooltip";
 import { ControlLink } from "@plane/ui";
-import { findTotalDaysInRange, generateWorkItemLink } from "@plane/utils";
+import { cn, findTotalDaysInRange, generateWorkItemLink } from "@plane/utils";
 // components
 import { SIDEBAR_WIDTH } from "@/components/gantt-chart/constants";
 // helpers
@@ -23,6 +24,7 @@ import { IssueIdentifier } from "@/plane-web/components/issues/issue-details/iss
 import { IssueStats } from "@/plane-web/components/issues/issue-layouts/issue-stats";
 import { ACTIVITY_TYPES } from "../calendar/activity-types";
 import { useIsTeamActivity } from "../calendar/event-filters";
+import { useTaskPriority } from "../calendar/use-task-priority";
 import { getBlockViewDetails } from "../utils";
 import type { GanttStoreType } from "./base-gantt-root";
 
@@ -47,10 +49,12 @@ export const IssueGanttBlock: React.FC<Props> = observer((props) => {
 
   // derived values
   const issueDetails = getIssueById(issueId);
-  const stateDetails =
-    issueDetails && getProjectStates(issueDetails?.project_id)?.find((state) => state?.id == issueDetails?.state_id);
-
-  const { message, blockStyle } = getBlockViewDetails(issueDetails, stateDetails?.color ?? "");
+  const taskPriority = useTaskPriority(issueDetails);
+  const blockColor = taskPriority
+    ? "currentColor"
+    : issueDetails &&
+      getProjectStates(issueDetails.project_id)?.find((state) => state.id === issueDetails.state_id)?.color;
+  const { message, blockStyle } = getBlockViewDetails(issueDetails, blockColor ?? "");
 
   const handleIssuePeekOverview = () => handleRedirection(workspaceSlug, issueDetails, isMobile);
 
@@ -62,6 +66,7 @@ export const IssueGanttBlock: React.FC<Props> = observer((props) => {
       tooltipContent={
         <div className="space-y-1">
           <h5>{issueDetails?.name}</h5>
+          {taskPriority && <div>{taskPriority.label}</div>}
           <div>{message}</div>
         </div>
       }
@@ -70,16 +75,30 @@ export const IssueGanttBlock: React.FC<Props> = observer((props) => {
     >
       <div
         id={`issue-${issueId}`}
-        className="relative flex h-full w-full cursor-pointer items-center rounded space-between"
+        className={cn("relative flex h-full w-full cursor-pointer items-center rounded", taskPriority?.color)}
         style={blockStyle}
         onClick={handleIssuePeekOverview}
       >
-        <div className="absolute left-0 top-0 h-full w-full bg-custom-background-100/50 " />
         <div
-          className="sticky w-auto overflow-hidden truncate px-2.5 py-1 text-sm text-custom-text-100 flex-1"
+          className={cn(
+            "absolute inset-0 rounded",
+            taskPriority ? "left-[3px] rounded-l-none bg-custom-background-100/80" : "bg-custom-background-100/50"
+          )}
+        />
+        <div
+          className={cn(
+            "sticky flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden py-1 text-sm text-custom-text-100",
+            taskPriority ? "px-[min(10px,10%)]" : "px-2.5"
+          )}
           style={{ left: `${SIDEBAR_WIDTH}px` }}
         >
-          {issueDetails?.name}
+          {taskPriority && (
+            <>
+              <PriorityIcon priority={taskPriority.priority} size={16} />
+              <span className="sr-only">{taskPriority.label}</span>
+            </>
+          )}
+          <span className="truncate">{issueDetails?.name}</span>
         </div>
         {isEpic && (
           <IssueStats

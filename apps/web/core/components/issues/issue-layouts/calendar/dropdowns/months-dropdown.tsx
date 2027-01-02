@@ -8,7 +8,6 @@ import { Button as UnstyledButton } from "@plane/ui";
 //hooks
 // icons
 // constants
-import { getDate } from "@plane/utils";
 import { MONTHS_LIST } from "@/constants/calendar";
 import { useCalendarView } from "@/hooks/store/use-calendar-view";
 import type { IProjectEpicsFilter } from "@/plane-web/store/issue/epic";
@@ -17,6 +16,8 @@ import type { IModuleIssuesFilter } from "@/store/issue/module";
 import type { IProjectIssuesFilter } from "@/store/issue/project";
 import type { IProjectViewIssuesFilter } from "@/store/issue/project-views";
 // helpers
+
+const weekFormatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 interface Props {
   issuesFilterStore:
@@ -48,38 +49,12 @@ export const CalendarMonthsDropdown: React.FC<Props> = observer((props: Props) =
     ],
   });
 
-  const { activeMonthDate } = issueCalendarView.calendarFilters;
-
-  const getWeekLayoutHeader = (): string => {
-    const allDaysOfActiveWeek = issueCalendarView.allDaysOfActiveWeek;
-
-    if (!allDaysOfActiveWeek) return "Week view";
-
-    const daysList = Object.keys(allDaysOfActiveWeek);
-
-    const firstDay = getDate(daysList[0]);
-    const lastDay = getDate(daysList[daysList.length - 1]);
-
-    if (!firstDay || !lastDay) return "Week view";
-
-    if (firstDay.getMonth() === lastDay.getMonth() && firstDay.getFullYear() === lastDay.getFullYear())
-      return `${MONTHS_LIST[firstDay.getMonth() + 1].title} ${firstDay.getFullYear()}`;
-
-    if (firstDay.getFullYear() !== lastDay.getFullYear()) {
-      return `${MONTHS_LIST[firstDay.getMonth() + 1].shortTitle} ${firstDay.getFullYear()} - ${
-        MONTHS_LIST[lastDay.getMonth() + 1].shortTitle
-      } ${lastDay.getFullYear()}`;
-    } else
-      return `${MONTHS_LIST[firstDay.getMonth() + 1].shortTitle} - ${
-        MONTHS_LIST[lastDay.getMonth() + 1].shortTitle
-      } ${lastDay.getFullYear()}`;
-  };
-
-  const handleDateChange = (date: Date) => {
-    issueCalendarView.updateCalendarFilters({
-      activeMonthDate: date,
-    });
-  };
+  const { selectedDate, setSelectedDate } = issueCalendarView;
+  const week = calendarLayout === "week" ? issueCalendarView.allDaysOfActiveWeek : undefined;
+  const days = week && Object.values(week);
+  const title = days
+    ? weekFormatter.formatRange(days[0].date, days[days.length - 1].date)
+    : `${MONTHS_LIST[selectedDate.getMonth() + 1].title} ${selectedDate.getFullYear()}`;
 
   return (
     <Popover className="relative">
@@ -91,9 +66,7 @@ export const CalendarMonthsDropdown: React.FC<Props> = observer((props: Props) =
           className="text-xl font-semibold outline-none"
           disabled={calendarLayout === "day"}
         >
-          {calendarLayout === "month"
-            ? `${MONTHS_LIST[activeMonthDate.getMonth() + 1].title} ${activeMonthDate.getFullYear()}`
-            : getWeekLayoutHeader()}
+          {title}
         </UnstyledButton>
       </Popover.Button>
       <Transition
@@ -118,20 +91,20 @@ export const CalendarMonthsDropdown: React.FC<Props> = observer((props: Props) =
                 type="button"
                 className="grid place-items-center"
                 onClick={() => {
-                  const previousYear = new Date(activeMonthDate.getFullYear() - 1, activeMonthDate.getMonth(), 1);
-                  handleDateChange(previousYear);
+                  const previousYear = new Date(selectedDate.getFullYear() - 1, selectedDate.getMonth(), 1);
+                  setSelectedDate(previousYear);
                 }}
               >
                 <ChevronLeft size={14} />
               </UnstyledButton>
-              <span className="text-xs">{activeMonthDate.getFullYear()}</span>
+              <span className="text-xs">{selectedDate.getFullYear()}</span>
               <UnstyledButton
                 unstyled
                 type="button"
                 className="grid place-items-center"
                 onClick={() => {
-                  const nextYear = new Date(activeMonthDate.getFullYear() + 1, activeMonthDate.getMonth(), 1);
-                  handleDateChange(nextYear);
+                  const nextYear = new Date(selectedDate.getFullYear() + 1, selectedDate.getMonth(), 1);
+                  setSelectedDate(nextYear);
                 }}
               >
                 <ChevronRight size={14} />
@@ -145,8 +118,8 @@ export const CalendarMonthsDropdown: React.FC<Props> = observer((props: Props) =
                   type="button"
                   className="rounded py-0.5 text-xs hover:bg-custom-background-80"
                   onClick={() => {
-                    const newDate = new Date(activeMonthDate.getFullYear(), index, 1);
-                    handleDateChange(newDate);
+                    const newDate = new Date(selectedDate.getFullYear(), index, 1);
+                    setSelectedDate(newDate);
                   }}
                 >
                   {month.shortTitle}
